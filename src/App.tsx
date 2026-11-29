@@ -57,7 +57,6 @@ import {
   Moon,
   ReceiptText,
   ShieldAlert,
-  ShieldCheck,
   Sun,
   Trophy,
   UserCog,
@@ -133,6 +132,27 @@ function AppContent() {
     if (theme === 'dark') root.classList.add('dark');
     else root.classList.remove('dark');
   }, [theme]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      if (typeof window === 'undefined') return;
+      if (window.location.hash === '#admin' || new URLSearchParams(window.location.search).get('view') === 'admin') {
+        if (userProfile) {
+          if (adminRecord) {
+            setView('admin');
+          } else {
+            pushToast(
+              lang === 'bn' ? 'এই অ্যাকাউন্টে অ্যাডমিন অ্যাক্সেস নেই।' : 'This account does not have admin access.',
+              'error'
+            );
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        }
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [userProfile, adminRecord, lang]);
 
   useEffect(() => {
     let unsubs: (() => void)[] = [];
@@ -336,12 +356,24 @@ function AppContent() {
 
   const handleSignOut = async () => {
     clearOfflineSnapshot();
+    pendingAdminRef.current = false;
     setOfflineReadOnly(false);
+    setMobileMenuOpen(false);
+    setNotifOpen(false);
+    setQuickGameId(null);
+    setActiveTournament(null);
+    setView('dashboard');
     setUserProfile(null);
     setPrivateInfo(null);
     setAdminRecord(null);
     setTransactions([]);
+    setPersonalNotifs([]);
+    setBroadcastNotifs([]);
+    setSupportTickets([]);
     setLastSyncedAt(null);
+    if (typeof window !== 'undefined' && window.location.hash === '#admin') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     if (auth.currentUser) {
       await signOut(auth);
     }
@@ -428,7 +460,6 @@ function AppContent() {
           onToggleLang={handleToggleLang}
           onToggleTheme={handleToggleTheme}
           onSignIn={() => handleGoogleSignIn(false)}
-          onAdminSignIn={() => handleGoogleSignIn(true)}
           signingIn={signingIn}
           offlineSnapshotAvailable={Boolean(cachedSnapshot)}
           onEnterOfflineView={handleEnterOfflineView}
@@ -446,12 +477,12 @@ function AppContent() {
     { id: 'wallet', label: t.nav.wallet, icon: <Wallet className="w-4 h-4" />, visible: true },
     { id: 'transactions', label: t.nav.transactions, icon: <ReceiptText className="w-4 h-4" />, visible: true },
     { id: 'profile', label: t.nav.profile, icon: <UserCog className="w-4 h-4" />, visible: true },
-    { id: 'support', label: t.nav.support, icon: <HelpCircle className="w-4 h-4" />, visible: true },
-    { id: 'admin', label: t.nav.admin, icon: <ShieldCheck className="w-4 h-4" />, visible: Boolean(adminRecord) }
+    { id: 'support', label: t.nav.support, icon: <HelpCircle className="w-4 h-4" />, visible: true }
   ];
   const navItems = allNavItems.filter((item) => item.visible);
 
-  const activeNavLabel = navItems.find((i) => i.id === view)?.label || t.nav.dashboard;
+  const activeNavLabel =
+    view === 'admin' ? t.nav.admin : navItems.find((i) => i.id === view)?.label || t.nav.dashboard;
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -571,9 +602,10 @@ function AppContent() {
               </div>
               <button
                 onClick={handleSignOut}
-                className="w-full py-2 text-xs font-semibold text-rose-600"
+                className="w-full py-2 px-3 rounded-lg border border-rose-200 dark:border-rose-900/60 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center gap-2 cursor-pointer"
               >
-                {t.nav.signOut}
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{t.nav.signOut}</span>
               </button>
             </div>
           </div>
@@ -598,30 +630,6 @@ function AppContent() {
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 relative">
-            {adminRecord && (
-              <a
-                href="#admin"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setQuickGameId(null);
-                  setActiveTournament(null);
-                  setView('admin');
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  view === 'admin'
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                    : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400'
-                }`}
-              >
-                <ShieldCheck
-                  className={`w-3.5 h-3.5 ${
-                    view === 'admin' ? '' : 'text-emerald-600 dark:text-emerald-400'
-                  }`}
-                />
-                <span>{t.nav.admin}</span>
-              </a>
-            )}
-
             <button
               onClick={() => setView('wallet')}
               className="hidden sm:inline-flex px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
@@ -644,9 +652,20 @@ function AppContent() {
 
             <button
               onClick={() => setView('profile')}
+              aria-label={t.nav.profile}
               className="flex items-center gap-2 cursor-pointer"
             >
               <AvatarDisplay avatarUrl={userProfile.avatarUrl} name={userProfile.displayName} size="sm" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              title={t.nav.signOut}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>{t.nav.signOut}</span>
             </button>
 
             {notifOpen && (
@@ -773,6 +792,7 @@ function AppContent() {
               lang={lang}
               theme={theme}
               onNotifyToast={pushToast}
+              onSignOut={handleSignOut}
             />
           )}
 

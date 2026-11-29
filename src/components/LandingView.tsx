@@ -11,7 +11,6 @@ interface LandingViewProps {
   onToggleLang: () => void;
   onToggleTheme: () => void;
   onSignIn: () => void;
-  onAdminSignIn?: () => void;
   signingIn: boolean;
   offlineSnapshotAvailable?: boolean;
   onEnterOfflineView?: () => void;
@@ -23,7 +22,6 @@ export const LandingView: React.FC<LandingViewProps> = ({
   onToggleLang,
   onToggleTheme,
   onSignIn,
-  onAdminSignIn,
   signingIn,
   offlineSnapshotAvailable = false,
   onEnterOfflineView
@@ -101,33 +99,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <a href="#help" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0">
               {t.landing.navHelp}
             </a>
-            <a
-              href="#admin"
-              onClick={(e) => {
-                e.preventDefault();
-                if (onAdminSignIn) onAdminSignIn();
-                else onSignIn();
-              }}
-              className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-300 font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              {t.nav.admin}
-            </a>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <a
-              href="#admin"
-              onClick={(e) => {
-                e.preventDefault();
-                if (onAdminSignIn) onAdminSignIn();
-                else onSignIn();
-              }}
-              className="md:hidden inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              {lang === 'bn' ? 'অ্যাডমিন' : 'Admin'}
-            </a>
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               onClick={onSignIn}
               disabled={signingIn}

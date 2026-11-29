@@ -9,7 +9,7 @@ import {
 import { createTotpSetup, TotpSetupPayload, verifyTotpToken } from '../utils/totp';
 import { AvatarDisplay } from './AvatarDisplay';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { Check, Copy, KeyRound, ShieldCheck, ShieldOff, WifiOff } from 'lucide-react';
+import { Check, Copy, KeyRound, LogOut, ShieldCheck, ShieldOff, WifiOff } from 'lucide-react';
 
 interface ProfileSecurityViewProps {
   user: UserProfile;
@@ -17,6 +17,7 @@ interface ProfileSecurityViewProps {
   lang: Language;
   theme: ThemeMode;
   onNotifyToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
+  onSignOut?: () => void;
 }
 
 export const ProfileSecurityView: React.FC<ProfileSecurityViewProps> = ({
@@ -24,7 +25,8 @@ export const ProfileSecurityView: React.FC<ProfileSecurityViewProps> = ({
   privateInfo,
   lang,
   theme,
-  onNotifyToast
+  onNotifyToast,
+  onSignOut
 }) => {
   const t = useT(lang);
   const isOnline = useOnlineStatus();
@@ -126,9 +128,21 @@ export const ProfileSecurityView: React.FC<ProfileSecurityViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="font-display text-2xl font-bold tracking-tight">{t.profile.title}</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">{t.profile.subtitle}</p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold tracking-tight">{t.profile.title}</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">{t.profile.subtitle}</p>
+        </div>
+        {onSignOut && (
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>{t.nav.signOut}</span>
+          </button>
+        )}
       </div>
 
       {!isOnline && (
