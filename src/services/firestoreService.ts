@@ -1,0 +1,1041 @@
+import { User as FirebaseUser } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  limit,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where
+} from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  ActivityLog,
+  AdminPermission,
+  AdminRecord,
+  AVATAR_PRESETS,
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  DEFAULT_GAME_SETTINGS,
+  GameControlSettings,
+  GameId,
+  GatewaySettings,
+  Language,
+  PaymentGateway,
+  ROLE_DEFAULT_PERMISSIONS,
+  SupportTicket,
+  ThemeMode,
+  Tournament,
+  TransactionRecord,
+  UserPrivateInfo,
+  UserProfile,
+  UserRole
+} from '../types';
+
+function makeId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`;
+}
+
+function sanitizeUsername(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24);
+  return cleaned.length >= 2 ? cleaned : `player_${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+export async function logActivity(
+  userId: string,
+  username: string,
+  action: string,
+  details: string,
+  severity: 'info' | 'warning' | 'critical' = 'info'
+) {
+  const logId = makeId('log');
+  const path = `activityLogs/${logId}`;
+  try {
+    await setDoc(doc(db, 'activityLogs', logId), {
+      id: logId,
+      userId,
+      username: username.slice(0, 30),
+      action: action.slice(0, 80),
+      details: details.slice(0, 300),
+      severity,
+      createdAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function ensureUserProvisioned(fbUser: FirebaseUser): Promise<{
+  profile: UserProfile;
+  privateInfo: UserPrivateInfo;
+  adminRecord: AdminRecord | null;
+}> {
+  const uid = fbUser.uid;
+  const userRef = doc(db, 'users', uid);
+  const privRef = doc(db, 'users', uid, 'private', 'info');
+  const adminRef = doc(db, 'admins', uid);
+
+  let profileSnap;
+  try {
+    profileSnap = await getDoc(userRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+  }
+
+  const isBootAdmin =
+    fbUser.emailVerified && fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+
+  if (!profileSnap.exists()) {
+    const baseName = fbUser.displayName?.trim() || fbUser.email?.split('@')[0] || 'Player';
+    const username = sanitizeUsername(baseName.toLowerCase().replace(/\s+/g, '_'));
+    const newProfile: Record<string, unknown> = {
+      uid,
+      displayName: baseName.slice(0, 60),
+      username,
+      avatarUrl: fbUser.photoURL && fbUser.photoURL.length <= 500 ? fbUser.photoURL : AVATAR_PRESETS[0],
+      bio: '',
+      language: 'bn',
+      theme: 'light',
+      role: 'user',
+      status: 'active',
+      balance: 100,
+      lockedBalance: 0,
+      totalDeposited: 0,
+      totalWithdrawn: 0,
+      totalGameWins: 0,
+      totalTournamentPrizes: 0,
+      totalReferralBonus: 100,
+      gamesPlayed: 0,
+      twoFactorEnabled: false,
+      lastReadBroadcastMs: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+
+    try {
+      await setDoc(userRef, newProfile);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
+    }
+
+    const txId = `welcome_${uid}`;
+    try {
+      await setDoc(doc(db, 'transactions', txId), {
+        txId,
+        userId: uid,
+        username,
+        type: 'bonus',
+        amount: 100,
+        gateway: 'wallet',
+        referenceId: `WELCOME_${uid.slice(0, 8)}`,
+        status: 'completed',
+        balanceBefore: 0,
+        balanceAfter: 100,
+        note: 'Welcome Starter Bonus (৳100)',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    } catch {
+      // Skip if already created
+    }
+
+    await logActivity(uid, username, 'account_created', 'New player account provisioned with starter wallet.');
+  } else if (typeof navigator === 'undefined' || navigator.onLine) {
+    logActivity(uid, profileSnap.data().username || 'player', 'user_login', 'Signed in via Google Authentication.').catch(
+      () => {}
+    );
+  }
+
+  let privSnap;
+  try {
+    privSnap = await getDoc(privRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${uid}/private/info`);
+  }
+
+  if (!privSnap.exists()) {
+    const newPriv = {
+      uid,
+      email: (fbUser.email || 'user@khelapay.local').slice(0, 150),
+      bkashNumber: '',
+      nagadNumber: '',
+      rocketNumber: '',
+      twoFactorSecret: '',
+      twoFactorEnabled: false,
+      backupCodes: [],
+      updatedAt: serverTimestamp()
+    };
+    try {
+      await setDoc(privRef, newPriv);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${uid}/private/info`);
+    }
+  }
+
+  let adminRecord: AdminRecord | null = null;
+  try {
+    const adminSnap = await getDoc(adminRef);
+    if (adminSnap.exists()) {
+      adminRecord = adminSnap.data() as AdminRecord;
+    } else if (isBootAdmin) {
+      const bootAdmin: Record<string, unknown> = {
+        uid,
+        email: fbUser.email || BOOTSTRAPPED_ADMIN_EMAIL,
+        displayName: (fbUser.displayName || 'Super Admin').slice(0, 60),
+        role: 'super_admin',
+        permissions: ROLE_DEFAULT_PERMISSIONS.super_admin,
+        assignedBy: 'system_bootstrap',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      await setDoc(adminRef, bootAdmin);
+      await updateDoc(userRef, { role: 'super_admin', updatedAt: serverTimestamp() });
+      adminRecord = bootAdmin as unknown as AdminRecord;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `admins/${uid}`);
+  }
+
+  if (isBootAdmin && !adminRecord) {
+    adminRecord = {
+      uid,
+      email: fbUser.email || BOOTSTRAPPED_ADMIN_EMAIL,
+      displayName: fbUser.displayName || 'Super Admin',
+      role: 'super_admin',
+      permissions: ROLE_DEFAULT_PERMISSIONS.super_admin,
+      assignedBy: 'system_bootstrap'
+    };
+  }
+
+  const finalProfileSnap = await getDoc(userRef);
+  const finalPrivSnap = await getDoc(privRef);
+
+  return {
+    profile: finalProfileSnap.data() as UserProfile,
+    privateInfo: finalPrivSnap.data() as UserPrivateInfo,
+    adminRecord
+  };
+}
+
+export async function seedInitialPlatformData(adminUid: string) {
+  try {
+    const gwRef = doc(db, 'systemConfig', 'gatewaySettings');
+    const gwSnap = await getDoc(gwRef);
+    if (!gwSnap.exists()) {
+      await setDoc(gwRef, {
+        bkashMerchant: '01711-009988',
+        nagadMerchant: '01811-223344',
+        rocketMerchant: '01911-556677',
+        minDeposit: 50,
+        minWithdraw: 100,
+        maintenanceMode: false,
+        updatedBy: adminUid,
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    const gameCfgRef = doc(db, 'systemConfig', 'gameSettings');
+    const gameCfgSnap = await getDoc(gameCfgRef);
+    if (!gameCfgSnap.exists()) {
+      await setDoc(gameCfgRef, {
+        globalMaintenance: DEFAULT_GAME_SETTINGS.globalMaintenance,
+        globalNotice: DEFAULT_GAME_SETTINGS.globalNotice,
+        games: DEFAULT_GAME_SETTINGS.games,
+        updatedBy: adminUid,
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    const tQuery = query(collection(db, 'tournaments'), limit(1));
+    const tSnap = await getDocs(tQuery);
+    if (tSnap.empty) {
+      const now = Date.now();
+      const defaults: Omit<Tournament, 'createdAt' | 'updatedAt'>[] = [
+        {
+          id: 'cup_dhaka_2048',
+          title: 'Dhaka Tile 2048 Championship',
+          titleBn: 'ঢাকা টাইল ২০৪৮ চ্যাম্পিয়নশিপ',
+          gameId: 'mosaic_2048',
+          entryFee: 25,
+          prizePool: 2500,
+          maxParticipants: 100,
+          participantCount: 0,
+          status: 'live',
+          startTime: new Date(now - 3600 * 1000).toISOString(),
+          endTime: new Date(now + 48 * 3600 * 1000).toISOString(),
+          rules: 'Highest score across up to 3 attempts wins 50% (1st), 30% (2nd), 20% (3rd) of the pool.',
+          rulesBn: 'সর্বোচ্চ ৩টি প্রচেষ্টায় সর্বাধিক স্কোরকারী ১ম (৫০%), ২য় (৩০%) ও ৩য় (২০%) পুরস্কার পাবেন।',
+          createdBy: adminUid
+        },
+        {
+          id: 'cup_royal_21',
+          title: 'Royal 21 Weekend Cup',
+          titleBn: 'রয়্যাল ২১ উইকেন্ড কাপ',
+          gameId: 'cards21',
+          entryFee: 50,
+          prizePool: 5000,
+          maxParticipants: 64,
+          participantCount: 0,
+          status: 'live',
+          startTime: new Date(now - 7200 * 1000).toISOString(),
+          endTime: new Date(now + 72 * 3600 * 1000).toISOString(),
+          rules: 'Beat the dealer and accumulate maximum points across your tournament rounds.',
+          rulesBn: 'ডিলারকে হারিয়ে আপনার টুর্নামেন্ট রাউন্ডগুলোতে সর্বোচ্চ পয়েন্ট অর্জন করুন।',
+          createdBy: adminUid
+        },
+        {
+          id: 'cup_speed_blitz',
+          title: 'Rapid Logic & Math Sprint',
+          titleBn: 'র‍্যাপিড লজিক ও ম্যাথ স্প্রিন্ট',
+          gameId: 'speed_blitz',
+          entryFee: 0,
+          prizePool: 1000,
+          maxParticipants: 200,
+          participantCount: 0,
+          status: 'upcoming',
+          startTime: new Date(now + 3600 * 1000).toISOString(),
+          endTime: new Date(now + 96 * 3600 * 1000).toISOString(),
+          rules: 'Free entry community sprint! Top 3 speed scorers split the ৳1,000 prize pool.',
+          rulesBn: 'সম্পূর্ণ ফ্রি এন্ট্রি! দ্রুততম শীর্ষ ৩ জন স্কোরার ৳১,০০০ প্রাইজ পুল ভাগ করে নেবেন।',
+          createdBy: adminUid
+        }
+      ];
+
+      for (const item of defaults) {
+        await setDoc(doc(db, 'tournaments', item.id), {
+          ...item,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+  } catch (error) {
+    console.warn('Seed skipped or non-admin:', error);
+  }
+}
+
+export async function updateUserPreferences(
+  uid: string,
+  updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'avatarUrl' | 'bio' | 'language' | 'theme' | 'lastReadBroadcastMs'>>
+) {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      ...updates,
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updatePaymentAccounts(
+  uid: string,
+  accounts: { bkashNumber: string; nagadNumber: string; rocketNumber: string }
+) {
+  const path = `users/${uid}/private/info`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'private', 'info'), {
+      bkashNumber: accounts.bkashNumber.slice(0, 20),
+      nagadNumber: accounts.nagadNumber.slice(0, 20),
+      rocketNumber: accounts.rocketNumber.slice(0, 20),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function saveTwoFactorConfig(
+  uid: string,
+  username: string,
+  enabled: boolean,
+  secret: string,
+  backupCodes: string[]
+) {
+  try {
+    await updateDoc(doc(db, 'users', uid, 'private', 'info'), {
+      twoFactorEnabled: enabled,
+      twoFactorSecret: enabled ? secret : '',
+      backupCodes: enabled ? backupCodes : [],
+      updatedAt: serverTimestamp()
+    });
+    await updateDoc(doc(db, 'users', uid), {
+      twoFactorEnabled: enabled,
+      updatedAt: serverTimestamp()
+    });
+    await logActivity(
+      uid,
+      username,
+      enabled ? '2fa_enabled' : '2fa_disabled',
+      enabled ? 'TOTP two-factor authentication enabled.' : 'Two-factor authentication disabled.',
+      enabled ? 'info' : 'warning'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/private/info`);
+  }
+}
+
+export async function submitDepositRequest(
+  user: UserProfile,
+  gateway: PaymentGateway,
+  amount: number,
+  senderNumber: string,
+  trxId: string
+) {
+  const txId = makeId('dep');
+  const path = `transactions/${txId}`;
+  try {
+    await setDoc(doc(db, 'transactions', txId), {
+      txId,
+      userId: user.uid,
+      username: user.username,
+      type: 'deposit',
+      amount,
+      gateway,
+      accountNumber: senderNumber.slice(0, 30),
+      referenceId: trxId.trim().slice(0, 64),
+      status: 'pending',
+      balanceBefore: user.balance,
+      balanceAfter: user.balance,
+      note: `${gateway.toUpperCase()} deposit request submitted`,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    await logActivity(user.uid, user.username, 'deposit_request', `Submitted ${gateway} deposit of ৳${amount} (TrxID: ${trxId})`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function submitWithdrawalRequest(
+  user: UserProfile,
+  gateway: PaymentGateway,
+  amount: number,
+  accountNumber: string
+) {
+  const txId = makeId('wdr');
+  const userRef = doc(db, 'users', user.uid);
+  const txRef = doc(db, 'transactions', txId);
+
+  try {
+    await runTransaction(db, async (trx) => {
+      const uSnap = await trx.get(userRef);
+      if (!uSnap.exists()) throw new Error('User profile not found');
+      const uData = uSnap.data() as UserProfile;
+      if (uData.status !== 'active') throw new Error('Account is blocked');
+      if (uData.balance < amount) throw new Error('Insufficient balance');
+
+      const newBalance = Number((uData.balance - amount).toFixed(2));
+      const newLocked = Number((uData.lockedBalance + amount).toFixed(2));
+
+      trx.update(userRef, {
+        balance: newBalance,
+        lockedBalance: newLocked,
+        updatedAt: serverTimestamp()
+      });
+
+      trx.set(txRef, {
+        txId,
+        userId: user.uid,
+        username: user.username,
+        type: 'withdrawal',
+        amount,
+        gateway,
+        accountNumber: accountNumber.slice(0, 30),
+        referenceId: `WDR_${Date.now().toString().slice(-6)}`,
+        status: 'pending',
+        balanceBefore: uData.balance,
+        balanceAfter: newBalance,
+        note: `Fast withdrawal to ${gateway.toUpperCase()} (${accountNumber})`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+
+    await logActivity(user.uid, user.username, 'withdrawal_request', `Requested ৳${amount} withdrawal via ${gateway}`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `transactions/${txId}`);
+  }
+}
+
+export async function settleGameRound(params: {
+  uid: string;
+  username: string;
+  gameId: GameId;
+  stake: number;
+  payout: number;
+  score: number;
+  outcome: 'win' | 'loss' | 'draw' | 'cashed_out';
+  tournamentId?: string;
+}) {
+  const { uid, username, gameId, stake, payout, score, outcome, tournamentId } = params;
+  const sessionId = makeId('gs');
+  const userRef = doc(db, 'users', uid);
+
+  try {
+    let balanceBefore = 0;
+    let balanceAfter = 0;
+
+    if (stake > 0 || payout > 0) {
+      await runTransaction(db, async (trx) => {
+        const uSnap = await trx.get(userRef);
+        if (!uSnap.exists()) throw new Error('User not found');
+        const u = uSnap.data() as UserProfile;
+        if (u.status !== 'active') throw new Error('Account blocked');
+        if (u.balance < stake) throw new Error('Insufficient balance');
+
+        balanceBefore = u.balance;
+        const delta = Number((payout - stake).toFixed(2));
+        balanceAfter = Math.max(0, Number((u.balance + delta).toFixed(2)));
+        const winCredit = payout > stake ? Number((payout - stake).toFixed(2)) : 0;
+
+        trx.update(userRef, {
+          balance: balanceAfter,
+          totalGameWins: Number((u.totalGameWins + winCredit).toFixed(2)),
+          gamesPlayed: u.gamesPlayed + 1,
+          updatedAt: serverTimestamp()
+        });
+      });
+
+      if (stake > 0) {
+        const entryTxId = makeId('gme');
+        await setDoc(doc(db, 'transactions', entryTxId), {
+          txId: entryTxId,
+          userId: uid,
+          username,
+          type: 'game_entry',
+          amount: stake,
+          gateway: 'wallet',
+          referenceId: sessionId,
+          status: 'completed',
+          balanceBefore,
+          balanceAfter: Math.max(0, Number((balanceBefore - stake).toFixed(2))),
+          note: `${gameId} match stake`,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      }
+
+      if (payout > 0) {
+        const winTxId = makeId('gmw');
+        await setDoc(doc(db, 'transactions', winTxId), {
+          txId: winTxId,
+          userId: uid,
+          username,
+          type: 'game_win',
+          amount: payout,
+          gateway: 'wallet',
+          referenceId: sessionId,
+          status: 'completed',
+          balanceBefore: Math.max(0, Number((balanceBefore - stake).toFixed(2))),
+          balanceAfter,
+          note: `${gameId} payout (${outcome})`,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      }
+    } else {
+      await updateDoc(userRef, {
+        gamesPlayed: increment(1),
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    await setDoc(doc(db, 'gameSessions', sessionId), {
+      id: sessionId,
+      userId: uid,
+      gameId,
+      stake,
+      payout,
+      netResult: Number((payout - stake).toFixed(2)),
+      score,
+      outcome,
+      ...(tournamentId ? { tournamentId } : {}),
+      createdAt: serverTimestamp()
+    });
+
+    if (tournamentId) {
+      const partRef = doc(db, 'tournaments', tournamentId, 'participants', uid);
+      const partSnap = await getDoc(partRef);
+      if (partSnap.exists()) {
+        const prev = partSnap.data();
+        await updateDoc(partRef, {
+          bestScore: Math.max(prev.bestScore || 0, score),
+          matchesPlayed: (prev.matchesPlayed || 0) + 1,
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `gameSessions/${sessionId}`);
+  }
+}
+
+export async function joinTournament(user: UserProfile, tournament: Tournament) {
+  const tRef = doc(db, 'tournaments', tournament.id);
+  const pRef = doc(db, 'tournaments', tournament.id, 'participants', user.uid);
+  const uRef = doc(db, 'users', user.uid);
+
+  try {
+    await runTransaction(db, async (trx) => {
+      const [tSnap, pSnap, uSnap] = await Promise.all([trx.get(tRef), trx.get(pRef), trx.get(uRef)]);
+      if (!tSnap.exists()) throw new Error('Tournament not found');
+      if (pSnap.exists()) throw new Error('Already joined');
+      if (!uSnap.exists()) throw new Error('User not found');
+
+      const tData = tSnap.data() as Tournament;
+      const uData = uSnap.data() as UserProfile;
+
+      if (tData.participantCount >= tData.maxParticipants) throw new Error('Tournament full');
+      if (uData.balance < tData.entryFee) throw new Error('Insufficient balance');
+
+      const newBalance = Number((uData.balance - tData.entryFee).toFixed(2));
+      if (tData.entryFee > 0) {
+        trx.update(uRef, {
+          balance: newBalance,
+          updatedAt: serverTimestamp()
+        });
+      }
+
+      trx.update(tRef, {
+        participantCount: tData.participantCount + 1,
+        updatedAt: serverTimestamp()
+      });
+
+      trx.set(pRef, {
+        uid: user.uid,
+        tournamentId: tournament.id,
+        username: user.username,
+        avatarUrl: user.avatarUrl,
+        bestScore: 0,
+        matchesPlayed: 0,
+        prizeAwarded: 0,
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+
+    if (tournament.entryFee > 0) {
+      const txId = makeId('trn');
+      await setDoc(doc(db, 'transactions', txId), {
+        txId,
+        userId: user.uid,
+        username: user.username,
+        type: 'tournament_entry',
+        amount: tournament.entryFee,
+        gateway: 'wallet',
+        referenceId: tournament.id,
+        status: 'completed',
+        balanceBefore: user.balance,
+        balanceAfter: Number((user.balance - tournament.entryFee).toFixed(2)),
+        note: `Joined tournament: ${tournament.title}`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    await logActivity(user.uid, user.username, 'tournament_joined', `Joined ${tournament.title}`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `tournaments/${tournament.id}/participants/${user.uid}`);
+  }
+}
+
+export async function createSupportTicket(
+  user: UserProfile,
+  subject: string,
+  category: SupportTicket['category'],
+  initialMessage: string
+): Promise<string> {
+  const ticketId = makeId('tkt');
+  const msgId = makeId('msg');
+  try {
+    await setDoc(doc(db, 'supportTickets', ticketId), {
+      id: ticketId,
+      userId: user.uid,
+      username: user.username,
+      subject: subject.trim().slice(0, 120),
+      category,
+      status: 'open',
+      lastMessage: initialMessage.trim().slice(0, 300),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    await setDoc(doc(db, 'supportTickets', ticketId, 'messages', msgId), {
+      id: msgId,
+      ticketId,
+      ticketOwnerId: user.uid,
+      senderId: user.uid,
+      senderName: user.displayName,
+      senderRole: 'user',
+      text: initialMessage.trim().slice(0, 1000),
+      createdAt: serverTimestamp()
+    });
+    return ticketId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `supportTickets/${ticketId}`);
+  }
+}
+
+export async function sendSupportMessage(
+  ticket: SupportTicket,
+  senderId: string,
+  senderName: string,
+  senderRole: 'user' | 'staff',
+  text: string
+) {
+  const msgId = makeId('msg');
+  try {
+    await setDoc(doc(db, 'supportTickets', ticket.id, 'messages', msgId), {
+      id: msgId,
+      ticketId: ticket.id,
+      ticketOwnerId: ticket.userId,
+      senderId,
+      senderName: senderName.slice(0, 60),
+      senderRole,
+      text: text.trim().slice(0, 1000),
+      createdAt: serverTimestamp()
+    });
+    await updateDoc(doc(db, 'supportTickets', ticket.id), {
+      lastMessage: text.trim().slice(0, 300),
+      ...(senderRole === 'staff' && ticket.status === 'open' ? { status: 'in_progress' } : {}),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `supportTickets/${ticket.id}/messages/${msgId}`);
+  }
+}
+
+export async function markNotificationRead(notifId: string) {
+  try {
+    await updateDoc(doc(db, 'notifications', notifId), { isRead: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `notifications/${notifId}`);
+  }
+}
+
+// ---------------- ADMIN OPERATIONS ----------------
+
+export async function adminReviewTransaction(
+  tx: TransactionRecord,
+  decision: 'approved' | 'rejected',
+  adminUid: string,
+  adminNote: string
+) {
+  const txRef = doc(db, 'transactions', tx.txId);
+  const userRef = doc(db, 'users', tx.userId);
+
+  try {
+    await runTransaction(db, async (trx) => {
+      const [txSnap, uSnap] = await Promise.all([trx.get(txRef), trx.get(userRef)]);
+      if (!txSnap.exists() || !uSnap.exists()) throw new Error('Record not found');
+      const curTx = txSnap.data() as TransactionRecord;
+      const curUser = uSnap.data() as UserProfile;
+      if (curTx.status !== 'pending') throw new Error('Already processed');
+
+      let balBefore = curUser.balance;
+      let balAfter = curUser.balance;
+
+      if (curTx.type === 'deposit') {
+        if (decision === 'approved') {
+          balAfter = Number((curUser.balance + curTx.amount).toFixed(2));
+          trx.update(userRef, {
+            balance: balAfter,
+            totalDeposited: Number((curUser.totalDeposited + curTx.amount).toFixed(2)),
+            updatedAt: serverTimestamp()
+          });
+        }
+      } else if (curTx.type === 'withdrawal') {
+        if (decision === 'approved') {
+          trx.update(userRef, {
+            lockedBalance: Math.max(0, Number((curUser.lockedBalance - curTx.amount).toFixed(2))),
+            totalWithdrawn: Number((curUser.totalWithdrawn + curTx.amount).toFixed(2)),
+            updatedAt: serverTimestamp()
+          });
+        } else {
+          balAfter = Number((curUser.balance + curTx.amount).toFixed(2));
+          trx.update(userRef, {
+            balance: balAfter,
+            lockedBalance: Math.max(0, Number((curUser.lockedBalance - curTx.amount).toFixed(2))),
+            updatedAt: serverTimestamp()
+          });
+        }
+      }
+
+      trx.update(txRef, {
+        status: decision,
+        balanceBefore: balBefore,
+        balanceAfter: balAfter,
+        note: (adminNote || `${decision} by finance review`).slice(0, 240),
+        reviewedBy: adminUid,
+        updatedAt: serverTimestamp()
+      });
+    });
+
+    const notifId = makeId('ntf');
+    await setDoc(doc(db, 'notifications', notifId), {
+      id: notifId,
+      targetUserId: tx.userId,
+      title: decision === 'approved' ? `${tx.type === 'deposit' ? 'Deposit' : 'Withdrawal'} Approved` : `${tx.type === 'deposit' ? 'Deposit' : 'Withdrawal'} Rejected`,
+      titleBn: decision === 'approved' ? `${tx.type === 'deposit' ? 'ডিপোজিট' : 'উইথড্রয়াল'} অনুমোদিত হয়েছে` : `${tx.type === 'deposit' ? 'ডিপোজিট' : 'উইথড্রয়াল'} বাতিল হয়েছে`,
+      body: `Your ৳${tx.amount} ${tx.gateway.toUpperCase()} request (${tx.referenceId}) was ${decision}.`,
+      bodyBn: `আপনার ৳${tx.amount} (${tx.gateway.toUpperCase()}, Ref: ${tx.referenceId}) অনুরোধটি ${decision === 'approved' ? 'অনুমোদিত হয়েছে' : 'প্রত্যাখ্যাত হয়েছে'}।`,
+      category: 'payment',
+      isRead: false,
+      createdBy: adminUid,
+      createdAt: serverTimestamp()
+    });
+
+    await logActivity(
+      tx.userId,
+      tx.username,
+      `admin_${decision}_${tx.type}`,
+      `Admin ${adminUid.slice(0, 8)} ${decision} ৳${tx.amount} (${tx.referenceId})`,
+      decision === 'rejected' ? 'warning' : 'info'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `transactions/${tx.txId}`);
+  }
+}
+
+export async function adminToggleUserBlock(
+  targetUser: UserProfile,
+  block: boolean,
+  reason: string,
+  adminUid: string
+) {
+  try {
+    await updateDoc(doc(db, 'users', targetUser.uid), {
+      status: block ? 'blocked' : 'active',
+      blockReason: block ? reason.slice(0, 200) : '',
+      updatedAt: serverTimestamp()
+    });
+    const notifId = makeId('ntf');
+    await setDoc(doc(db, 'notifications', notifId), {
+      id: notifId,
+      targetUserId: targetUser.uid,
+      title: block ? 'Account Suspended' : 'Account Restored',
+      titleBn: block ? 'অ্যাকাউন্ট সাময়িকভাবে ব্লক করা হয়েছে' : 'অ্যাকাউন্ট সচল করা হয়েছে',
+      body: block ? `Reason: ${reason}` : 'Your account has been restored by an administrator.',
+      bodyBn: block ? `কারণ: ${reason}` : 'অ্যাডমিন দ্বারা আপনার অ্যাকাউন্টটি পুনরায় সচল করা হয়েছে।',
+      category: 'security',
+      isRead: false,
+      createdBy: adminUid,
+      createdAt: serverTimestamp()
+    });
+    await logActivity(
+      targetUser.uid,
+      targetUser.username,
+      block ? 'admin_block_user' : 'admin_unblock_user',
+      `${block ? 'Blocked' : 'Unblocked'} by ${adminUid.slice(0, 8)}. ${reason}`,
+      block ? 'critical' : 'info'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${targetUser.uid}`);
+  }
+}
+
+export async function adminSendNotification(params: {
+  targetUserId: string;
+  title: string;
+  titleBn: string;
+  body: string;
+  bodyBn: string;
+  category: 'payment' | 'tournament' | 'security' | 'promo' | 'system';
+  adminUid: string;
+}) {
+  const notifId = makeId('ntf');
+  try {
+    await setDoc(doc(db, 'notifications', notifId), {
+      id: notifId,
+      targetUserId: params.targetUserId,
+      title: params.title.slice(0, 100),
+      titleBn: params.titleBn.slice(0, 100),
+      body: params.body.slice(0, 400),
+      bodyBn: params.bodyBn.slice(0, 400),
+      category: params.category,
+      isRead: false,
+      createdBy: params.adminUid,
+      createdAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `notifications/${notifId}`);
+  }
+}
+
+export async function adminAssignRole(
+  targetUser: UserProfile,
+  targetEmail: string,
+  newRole: UserRole,
+  permissions: AdminPermission[],
+  adminUid: string
+) {
+  try {
+    if (newRole === 'user') {
+      await deleteDoc(doc(db, 'admins', targetUser.uid));
+    } else {
+      await setDoc(doc(db, 'admins', targetUser.uid), {
+        uid: targetUser.uid,
+        email: targetEmail || 'staff@khelapay.local',
+        displayName: targetUser.displayName,
+        role: newRole,
+        permissions,
+        assignedBy: adminUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    }
+    await updateDoc(doc(db, 'users', targetUser.uid), {
+      role: newRole,
+      updatedAt: serverTimestamp()
+    });
+    await logActivity(
+      targetUser.uid,
+      targetUser.username,
+      'admin_role_change',
+      `Role changed to ${newRole} by ${adminUid.slice(0, 8)}`,
+      'warning'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `admins/${targetUser.uid}`);
+  }
+}
+
+export async function adminCreateTournament(
+  payload: Omit<Tournament, 'id' | 'participantCount' | 'createdBy' | 'createdAt' | 'updatedAt'>,
+  adminUid: string
+) {
+  const id = makeId('cup');
+  try {
+    await setDoc(doc(db, 'tournaments', id), {
+      ...payload,
+      id,
+      participantCount: 0,
+      createdBy: adminUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `tournaments/${id}`);
+  }
+}
+
+export async function adminDistributeTournamentPrizes(tournament: Tournament, adminUid: string) {
+  try {
+    const partsSnap = await getDocs(
+      query(collection(db, 'tournaments', tournament.id, 'participants'), orderBy('bestScore', 'desc'), limit(3))
+    );
+    const splits = [0.5, 0.3, 0.2];
+    const winners = partsSnap.docs;
+
+    for (let i = 0; i < winners.length; i++) {
+      const pData = winners[i].data();
+      const prize = Number((tournament.prizePool * splits[i]).toFixed(2));
+      if (prize <= 0) continue;
+
+      const uRef = doc(db, 'users', pData.uid);
+      const uSnap = await getDoc(uRef);
+      if (uSnap.exists()) {
+        const u = uSnap.data() as UserProfile;
+        const newBal = Number((u.balance + prize).toFixed(2));
+        await updateDoc(uRef, {
+          balance: newBal,
+          totalTournamentPrizes: Number((u.totalTournamentPrizes + prize).toFixed(2)),
+          updatedAt: serverTimestamp()
+        });
+        const txId = makeId('prz');
+        await setDoc(doc(db, 'transactions', txId), {
+          txId,
+          userId: u.uid,
+          username: u.username,
+          type: 'tournament_prize',
+          amount: prize,
+          gateway: 'wallet',
+          referenceId: `${tournament.id}_R${i + 1}`,
+          status: 'completed',
+          balanceBefore: u.balance,
+          balanceAfter: newBal,
+          note: `Rank #${i + 1} Prize — ${tournament.title}`,
+          reviewedBy: adminUid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        await updateDoc(winners[i].ref, {
+          prizeAwarded: prize,
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+
+    await updateDoc(doc(db, 'tournaments', tournament.id), {
+      status: 'completed',
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `tournaments/${tournament.id}`);
+  }
+}
+
+export async function adminSaveGatewaySettings(settings: Omit<GatewaySettings, 'updatedBy' | 'updatedAt'>, adminUid: string) {
+  try {
+    await setDoc(doc(db, 'systemConfig', 'gatewaySettings'), {
+      ...settings,
+      updatedBy: adminUid,
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'systemConfig/gatewaySettings');
+  }
+}
+
+export async function adminSaveGameSettings(
+  settings: Omit<GameControlSettings, 'updatedBy' | 'updatedAt'>,
+  adminUid: string,
+  adminUsername: string
+) {
+  try {
+    await setDoc(doc(db, 'systemConfig', 'gameSettings'), {
+      globalMaintenance: settings.globalMaintenance,
+      globalNotice: settings.globalNotice.trim().slice(0, 200),
+      games: settings.games,
+      updatedBy: adminUid,
+      updatedAt: serverTimestamp()
+    });
+    await logActivity(
+      adminUid,
+      adminUsername,
+      'admin_game_controls_updated',
+      `Updated arena game controls (globalMaintenance=${settings.globalMaintenance}).`,
+      settings.globalMaintenance ? 'warning' : 'info'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'systemConfig/gameSettings');
+  }
+}
+
+export async function adminUpdateTicketStatus(ticketId: string, status: SupportTicket['status']) {
+  try {
+    await updateDoc(doc(db, 'supportTickets', ticketId), {
+      status,
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `supportTickets/${ticketId}`);
+  }
+}
+
+export async function fetchUserEmailForAdmin(uid: string): Promise<string> {
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'private', 'info'));
+    return snap.exists() ? (snap.data().email as string) || '' : '';
+  } catch {
+    return '';
+  }
+}

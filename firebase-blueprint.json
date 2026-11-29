@@ -1,0 +1,304 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public gaming profile, wallet balance summary, preferences, and account status (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 30, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 240 },
+        "language": { "type": "string", "enum": ["bn", "en"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "role": { "type": "string", "enum": ["user", "moderator", "finance_admin", "super_admin"] },
+        "status": { "type": "string", "enum": ["active", "blocked"] },
+        "blockReason": { "type": "string", "maxLength": 200 },
+        "balance": { "type": "number" },
+        "lockedBalance": { "type": "number" },
+        "totalDeposited": { "type": "number" },
+        "totalWithdrawn": { "type": "number" },
+        "totalGameWins": { "type": "number" },
+        "totalTournamentPrizes": { "type": "number" },
+        "totalReferralBonus": { "type": "number" },
+        "gamesPlayed": { "type": "number" },
+        "twoFactorEnabled": { "type": "boolean" },
+        "lastReadBroadcastMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "displayName", "username", "avatarUrl", "language", "theme",
+        "role", "status", "balance", "lockedBalance", "totalDeposited",
+        "totalWithdrawn", "totalGameWins", "totalTournamentPrizes",
+        "totalReferralBonus", "gamesPlayed", "twoFactorEnabled",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII, bound payment wallet numbers, and 2FA TOTP secret.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 150 },
+        "bkashNumber": { "type": "string", "maxLength": 20 },
+        "nagadNumber": { "type": "string", "maxLength": 20 },
+        "rocketNumber": { "type": "string", "maxLength": 20 },
+        "twoFactorSecret": { "type": "string", "maxLength": 128 },
+        "twoFactorEnabled": { "type": "boolean" },
+        "backupCodes": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "twoFactorEnabled", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Multi-level RBAC admin and permission registry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 150 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "role": { "type": "string", "enum": ["moderator", "finance_admin", "super_admin"] },
+        "permissions": { "type": "array" },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "permissions", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Transparent financial and earnings ledger entry for bKash, Nagad, Rocket, and game settlements.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 30 },
+        "type": { "type": "string", "enum": ["deposit", "withdrawal", "game_win", "game_entry", "tournament_entry", "tournament_prize", "bonus", "refund"] },
+        "amount": { "type": "number" },
+        "gateway": { "type": "string", "enum": ["bkash", "nagad", "rocket", "bank_card", "wallet"] },
+        "accountNumber": { "type": "string", "maxLength": 30 },
+        "referenceId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "completed"] },
+        "balanceBefore": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "note": { "type": "string", "maxLength": 240 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "userId", "username", "type", "amount", "gateway", "referenceId", "status", "balanceBefore", "balanceAfter", "note", "createdAt", "updatedAt"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Competitive game tournament with entry fee, prize pool, and schedule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "titleBn": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "gameId": { "type": "string", "enum": ["cards21", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex"] },
+        "entryFee": { "type": "number" },
+        "prizePool": { "type": "number" },
+        "maxParticipants": { "type": "number" },
+        "participantCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["upcoming", "live", "completed", "cancelled"] },
+        "startTime": { "type": "string", "maxLength": 40 },
+        "endTime": { "type": "string", "maxLength": 40 },
+        "rules": { "type": "string", "maxLength": 500 },
+        "rulesBn": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "titleBn", "gameId", "entryFee", "prizePool", "maxParticipants", "participantCount", "status", "startTime", "endTime", "rules", "rulesBn", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TournamentParticipant": {
+      "title": "TournamentParticipant",
+      "description": "Registered participant and score entry in a tournament.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tournamentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 30 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "bestScore": { "type": "number" },
+        "matchesPlayed": { "type": "number" },
+        "prizeAwarded": { "type": "number" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "tournamentId", "username", "avatarUrl", "bestScore", "matchesPlayed", "prizeAwarded", "joinedAt", "updatedAt"]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Individual game round outcome and payout log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameId": { "type": "string", "enum": ["cards21", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex"] },
+        "stake": { "type": "number" },
+        "payout": { "type": "number" },
+        "netResult": { "type": "number" },
+        "score": { "type": "number" },
+        "outcome": { "type": "string", "enum": ["win", "loss", "draw", "cashed_out"] },
+        "tournamentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "gameId", "stake", "payout", "netResult", "score", "outcome", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Bilingual user notification or admin broadcast.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 100 },
+        "titleBn": { "type": "string", "maxLength": 100 },
+        "body": { "type": "string", "maxLength": 400 },
+        "bodyBn": { "type": "string", "maxLength": 400 },
+        "category": { "type": "string", "enum": ["payment", "tournament", "security", "promo", "system"] },
+        "isRead": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "targetUserId", "title", "titleBn", "body", "bodyBn", "category", "isRead", "createdBy", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "In-app live support conversation thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 30 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["payment", "account", "tournament", "security", "other"] },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "lastMessage": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "username", "subject", "category", "status", "lastMessage", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Individual message inside a support ticket.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 60 },
+        "senderRole": { "type": "string", "enum": ["user", "staff"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ticketId", "ticketOwnerId", "senderId", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit and user activity monitoring record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 30 },
+        "action": { "type": "string", "maxLength": 80 },
+        "details": { "type": "string", "maxLength": 300 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "username", "action", "details", "severity", "createdAt"]
+    },
+    "GatewaySettings": {
+      "title": "GatewaySettings",
+      "description": "Platform payment gateway merchant numbers and transaction limits.",
+      "type": "object",
+      "properties": {
+        "bkashMerchant": { "type": "string", "maxLength": 20 },
+        "nagadMerchant": { "type": "string", "maxLength": 20 },
+        "rocketMerchant": { "type": "string", "maxLength": 20 },
+        "minDeposit": { "type": "number" },
+        "minWithdraw": { "type": "number" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bkashMerchant", "nagadMerchant", "rocketMerchant", "minDeposit", "minWithdraw", "maintenanceMode", "updatedBy", "updatedAt"]
+    },
+    "GameControlSettings": {
+      "title": "GameControlSettings",
+      "description": "Real-time admin configuration for all 7 skill games including enablement, maintenance, practice mode, stake caps, and payout multiplier scaling.",
+      "type": "object",
+      "properties": {
+        "globalMaintenance": { "type": "boolean" },
+        "globalNotice": { "type": "string", "maxLength": 200 },
+        "games": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["globalMaintenance", "globalNotice", "games", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public gaming profiles and wallet state."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated user PII, bound bKash/Nagad numbers, and 2FA secret."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Multi-level admin roles and granular permission sets."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Transparent deposit, withdrawal, and game earnings ledger."
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Competitive tournaments and prize pools."
+    },
+    "/tournaments/{tournamentId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/TournamentParticipant" },
+      "description": "Tournament registrations and leaderboard scores."
+    },
+    "/gameSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/GameSession" },
+      "description": "Verified game round records."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User alerts and admin broadcasts."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "In-app live support threads."
+    },
+    "/supportTickets/{ticketId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Real-time chat messages within a support ticket."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "User and admin security/activity audit trail."
+    },
+    "/systemConfig/gatewaySettings": {
+      "schema": { "$ref": "#/entities/GatewaySettings" },
+      "description": "bKash/Nagad/Rocket merchant numbers and limits."
+    },
+    "/systemConfig/gameSettings": {
+      "schema": { "$ref": "#/entities/GameControlSettings" },
+      "description": "Admin per-game availability, maintenance locks, stake limits, and payout scale controls."
+    }
+  }
+}

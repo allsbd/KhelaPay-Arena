@@ -1,0 +1,303 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Language } from '../../types';
+import { soundFx } from '../../utils/sound';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, RotateCcw } from 'lucide-react';
+
+interface Mosaic2048GameProps {
+  stake: number;
+  lang: Language;
+  payoutScale?: number;
+  onFinishRound: (result: {
+    payout: number;
+    score: number;
+    outcome: 'win' | 'loss' | 'cashed_out';
+  }) => Promise<void>;
+}
+
+type Board = number[][];
+
+function emptyBoard(): Board {
+  return Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+}
+
+function addRandomTile(board: Board): Board {
+  const next = board.map((r) => [...r]);
+  const empties: [number, number][] = [];
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (next[r][c] === 0) empties.push([r, c]);
+    }
+  }
+  if (empties.length === 0) return next;
+  const [rr, cc] = empties[Math.floor(Math.random() * empties.length)];
+  next[rr][cc] = Math.random() < 0.9 ? 2 : 4;
+  return next;
+}
+
+function initBoard(): Board {
+  return addRandomTile(addRandomTile(emptyBoard()));
+}
+
+function slideRow(row: number[]): { row: number[]; gained: number; moved: boolean } {
+  const nonZero = row.filter((v) => v !== 0);
+  const merged: number[] = [];
+  let gained = 0;
+  for (let i = 0; i < nonZero.length; i++) {
+    if (i + 1 < nonZero.length && nonZero[i] === nonZero[i + 1]) {
+      const val = nonZero[i] * 2;
+      merged.push(val);
+      gained += val;
+      i++;
+    } else {
+      merged.push(nonZero[i]);
+    }
+  }
+  while (merged.length < 4) merged.push(0);
+  const moved = merged.some((v, idx) => v !== row[idx]);
+  return { row: merged, gained, moved };
+}
+
+function rotateClockwise(b: Board): Board {
+  const res = emptyBoard();
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      res[c][3 - r] = b[r][c];
+    }
+  }
+  return res;
+}
+
+function hasMoves(b: Board): boolean {
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (b[r][c] === 0) return true;
+      if (r < 3 && b[r][c] === b[r + 1][c]) return true;
+      if (c < 3 && b[r][c] === b[r][c + 1]) return true;
+    }
+  }
+  return false;
+}
+
+const TILE_COLORS: Record<number, string> = {
+  0: 'bg-slate-800/70 text-transparent',
+  2: 'bg-slate-100 text-slate-900',
+  4: 'bg-amber-100 text-slate-900',
+  8: 'bg-amber-300 text-slate-950',
+  16: 'bg-orange-400 text-white',
+  32: 'bg-orange-500 text-white',
+  64: 'bg-rose-500 text-white',
+  128: 'bg-emerald-500 text-white',
+  256: 'bg-emerald-600 text-white',
+  512: 'bg-teal-600 text-white',
+  1024: 'bg-indigo-600 text-white',
+  2048: 'bg-amber-500 text-slate-950'
+};
+
+export const Mosaic2048Game: React.FC<Mosaic2048GameProps> = ({
+  stake,
+  lang,
+  payoutScale = 1,
+  onFinishRound
+}) => {
+  const [board, setBoard] = useState<Board>(initBoard);
+  const [score, setScore] = useState(0);
+  const [ended, setEnded] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const tier1 = Number((1.2 * payoutScale).toFixed(2));
+  const tier2 = Number((1.6 * payoutScale).toFixed(2));
+  const tier3 = Number((2.2 * payoutScale).toFixed(2));
+  const multiplier = score >= 2500 ? tier3 : score >= 1200 ? tier2 : score >= 512 ? tier1 : 0;
+
+  const finalize = useCallback(
+    async (finalScore: number) => {
+      if (ended || busy) return;
+      setEnded(true);
+      const mult = finalScore >= 2500 ? tier3 : finalScore >= 1200 ? tier2 : finalScore >= 512 ? tier1 : 0;
+      const payout = Number((stake * mult).toFixed(2));
+      if (payout > 0) soundFx.win();
+      else soundFx.lose();
+
+      setBusy(true);
+      try {
+        await onFinishRound({
+          payout,
+          score: finalScore,
+          outcome: payout > 0 ? 'cashed_out' : 'loss'
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [ended, busy, stake, tier1, tier2, tier3, onFinishRound]
+  );
+
+  const move = useCallback(
+    (dir: 'left' | 'right' | 'up' | 'down') => {
+      if (ended || busy) return;
+      let working = board.map((r) => [...r]);
+      const rotations = dir === 'left' ? 0 : dir === 'down' ? 1 : dir === 'right' ? 2 : 3;
+      for (let i = 0; i < rotations; i++) working = rotateClockwise(working);
+
+      let totalGain = 0;
+      let anyMoved = false;
+      const slid = working.map((row) => {
+        const res = slideRow(row);
+        totalGain += res.gained;
+        if (res.moved) anyMoved = true;
+        return res.row;
+      });
+
+      if (!anyMoved) return;
+      soundFx.click();
+
+      let restored = slid;
+      for (let i = 0; i < (4 - rotations) % 4; i++) restored = rotateClockwise(restored);
+      const nextBoard = addRandomTile(restored);
+      const nextScore = score + totalGain;
+      setBoard(nextBoard);
+      setScore(nextScore);
+
+      if (!hasMoves(nextBoard)) {
+        finalize(nextScore);
+      }
+    },
+    [board, score, ended, busy, finalize]
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault();
+        if (e.key === 'ArrowLeft') move('left');
+        if (e.key === 'ArrowRight') move('right');
+        if (e.key === 'ArrowUp') move('up');
+        if (e.key === 'ArrowDown') move('down');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [move]);
+
+  const restart = () => {
+    soundFx.click();
+    setBoard(initBoard());
+    setScore(0);
+    setEnded(false);
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 overflow-hidden">
+      <div className="px-5 py-3.5 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3 text-sm">
+          <span className="font-display font-semibold">
+            {lang === 'bn' ? 'টাইল ২০৪৮ ক্ল্যাশ' : 'Tile 2048 Clash'}
+          </span>
+          <span className="text-slate-600">·</span>
+          <span className="font-mono tabular-nums text-emerald-400 font-semibold">
+            {lang === 'bn' ? `স্কোর: ${score}` : `Score: ${score}`}
+          </span>
+        </div>
+        <div className="text-xs font-mono text-slate-400 tabular-nums">
+          512+ = {tier1.toFixed(2)}x · 1200+ = {tier2.toFixed(2)}x · 2500+ = {tier3.toFixed(2)}x
+        </div>
+      </div>
+
+      <div className="p-6 flex flex-col lg:flex-row gap-8 items-center lg:items-start">
+        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 grid grid-cols-4 gap-2.5 w-full max-w-[320px]">
+          {board.flat().map((val, idx) => (
+            <div
+              key={idx}
+              className={`aspect-square rounded-lg flex items-center justify-center font-mono font-bold text-lg sm:text-xl tabular-nums transition-colors duration-150 ${
+                TILE_COLORS[val] || 'bg-amber-400 text-slate-950'
+              }`}
+            >
+              {val > 0 ? val : ''}
+            </div>
+          ))}
+        </div>
+
+        <div className="flex-1 w-full space-y-5">
+          <div className="grid grid-cols-2 gap-4 p-4 rounded-lg bg-slate-950/60 border border-slate-800">
+            <div>
+              <div className="text-xs text-slate-400">
+                {lang === 'bn' ? 'বর্তমান মাল্টিপ্লায়ার' : 'Current Tier'}
+              </div>
+              <div className="text-xl font-mono font-bold text-amber-400 tabular-nums mt-1">
+                {multiplier.toFixed(2)}x
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-400">
+                {lang === 'bn' ? 'অর্জিত পেআউট' : 'Earned Payout'}
+              </div>
+              <div className="text-xl font-mono font-bold text-emerald-400 tabular-nums mt-1">
+                ৳{(stake * multiplier).toFixed(2)}
+              </div>
+            </div>
+          </div>
+
+          {/* On-screen controls for mobile & click play */}
+          <div className="flex flex-col items-center sm:items-start gap-2">
+            <div className="text-xs text-slate-400">
+              {lang === 'bn' ? 'কিবোর্ড অ্যারো বা নিচের বাটন ব্যবহার করুন:' : 'Use arrow keys or touch controls:'}
+            </div>
+            <div className="grid grid-cols-3 gap-2 w-40">
+              <div />
+              <button
+                onClick={() => move('up')}
+                aria-label="Move Up"
+                className="p-3 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
+              >
+                <ArrowUp className="w-4 h-4" />
+              </button>
+              <div />
+              <button
+                onClick={() => move('left')}
+                aria-label="Move Left"
+                className="p-3 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => move('down')}
+                aria-label="Move Down"
+                className="p-3 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
+              >
+                <ArrowDown className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => move('right')}
+                aria-label="Move Right"
+                className="p-3 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
+              >
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3 pt-2">
+            {!ended ? (
+              <button
+                onClick={() => finalize(score)}
+                disabled={busy}
+                className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                {lang === 'bn' ? 'স্কোর সাবমিট ও সেটল করুন' : 'Submit & Settle Score'}
+              </button>
+            ) : (
+              <button
+                onClick={restart}
+                className="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2"
+              >
+                <RotateCcw className="w-4 h-4" />
+                {lang === 'bn' ? 'নতুন ম্যাচ খেলুন' : 'Play Again'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

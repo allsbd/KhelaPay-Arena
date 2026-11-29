@@ -1,0 +1,8 @@
+{
+  "name": "KhelaPay Arena",
+  "description": "Competitive online skill gaming and tournament platform with bKash and Nagad payments, transparent transaction logs, 2FA security, live chat support, and multi-level admin controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
