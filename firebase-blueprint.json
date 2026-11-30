@@ -23,8 +23,17 @@
         "totalTournamentPrizes": { "type": "number" },
         "totalReferralBonus": { "type": "number" },
         "gamesPlayed": { "type": "number" },
+        "currentWinStreak": { "type": "number", "description": "Current consecutive game win streak counter." },
+        "bestWinStreak": { "type": "number", "description": "Highest consecutive game win streak achieved." },
         "twoFactorEnabled": { "type": "boolean" },
         "lastReadBroadcastMs": { "type": "number" },
+        "lastCheckInAt": { "type": "string", "format": "date-time", "description": "Timestamp of last 24-hour daily check-in reward claim." },
+        "checkInStreak": { "type": "number", "description": "Consecutive daily check-in streak counter." },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9]{4,16}$" },
+        "referredBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredByCode": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9]{4,16}$" },
+        "referralCount": { "type": "number" },
+        "activeRoomId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -32,7 +41,7 @@
         "uid", "displayName", "username", "avatarUrl", "language", "theme",
         "role", "status", "balance", "lockedBalance", "totalDeposited",
         "totalWithdrawn", "totalGameWins", "totalTournamentPrizes",
-        "totalReferralBonus", "gamesPlayed", "twoFactorEnabled",
+        "totalReferralBonus", "gamesPlayed", "currentWinStreak", "bestWinStreak", "twoFactorEnabled",
         "createdAt", "updatedAt"
       ]
     },
@@ -100,7 +109,7 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 2, "maxLength": 100 },
         "titleBn": { "type": "string", "minLength": 2, "maxLength": 100 },
-        "gameId": { "type": "string", "enum": ["cards21", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex"] },
+        "gameId": { "type": "string", "enum": ["cards21", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
         "entryFee": { "type": "number" },
         "prizePool": { "type": "number" },
         "maxParticipants": { "type": "number" },
@@ -140,13 +149,17 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "gameId": { "type": "string", "enum": ["cards21", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex"] },
+        "gameId": { "type": "string", "enum": ["cards21", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
         "stake": { "type": "number" },
         "payout": { "type": "number" },
+        "grossPayout": { "type": "number" },
+        "adminCommission": { "type": "number" },
+        "commissionRate": { "type": "number" },
         "netResult": { "type": "number" },
         "score": { "type": "number" },
         "outcome": { "type": "string", "enum": ["win", "loss", "draw", "cashed_out"] },
         "tournamentId": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "gameId", "stake", "payout", "netResult", "score", "outcome", "createdAt"]
@@ -235,16 +248,181 @@
     },
     "GameControlSettings": {
       "title": "GameControlSettings",
-      "description": "Real-time admin configuration for all 7 skill games including enablement, maintenance, practice mode, stake caps, and payout multiplier scaling.",
+      "description": "Real-time admin configuration for all 11 skill games including enablement, maintenance, practice mode, stake caps, payout multiplier scaling, custom metadata/artwork, sort order, and admin commission.",
       "type": "object",
       "properties": {
         "globalMaintenance": { "type": "boolean" },
         "globalNotice": { "type": "string", "maxLength": 200 },
+        "globalCommissionPercent": { "type": "number" },
+        "commissionMode": { "type": "string", "enum": ["on_profit", "on_win_payout", "on_stake"] },
         "games": { "type": "object" },
         "updatedBy": { "type": "string", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["globalMaintenance", "globalNotice", "games", "updatedBy", "updatedAt"]
+      "required": ["globalMaintenance", "globalNotice", "globalCommissionPercent", "commissionMode", "games", "updatedBy", "updatedAt"]
+    },
+    "PublicPanelSettings": {
+      "title": "PublicPanelSettings",
+      "description": "Admin-controlled public landing panel settings, section visibility toggles, announcement banner, and bilingual marketing content.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "maxLength": 40 },
+        "publicSignInEnabled": { "type": "boolean" },
+        "maintenanceBannerEnabled": { "type": "boolean" },
+        "maintenanceBannerTextEn": { "type": "string", "maxLength": 200 },
+        "maintenanceBannerTextBn": { "type": "string", "maxLength": 200 },
+        "showCapabilitiesStrip": { "type": "boolean" },
+        "showGamesSection": { "type": "boolean" },
+        "showTournamentsSection": { "type": "boolean" },
+        "showPaymentsSection": { "type": "boolean" },
+        "showHelpSection": { "type": "boolean" },
+        "showFooter": { "type": "boolean" },
+        "showStarterBonus": { "type": "boolean" },
+        "showBkashBadge": { "type": "boolean" },
+        "showNagadBadge": { "type": "boolean" },
+        "showRocketBadge": { "type": "boolean" },
+        "show2faBadge": { "type": "boolean" },
+        "heroKickerEn": { "type": "string", "maxLength": 120 },
+        "heroKickerBn": { "type": "string", "maxLength": 120 },
+        "heroTitleEn": { "type": "string", "maxLength": 140 },
+        "heroTitleBn": { "type": "string", "maxLength": 140 },
+        "heroSubtitleEn": { "type": "string", "maxLength": 400 },
+        "heroSubtitleBn": { "type": "string", "maxLength": 400 },
+        "heroPrimaryCtaEn": { "type": "string", "maxLength": 80 },
+        "heroPrimaryCtaBn": { "type": "string", "maxLength": 80 },
+        "heroSecondaryCtaEn": { "type": "string", "maxLength": 60 },
+        "heroSecondaryCtaBn": { "type": "string", "maxLength": 60 },
+        "heroBannerTagEn": { "type": "string", "maxLength": 80 },
+        "heroBannerTagBn": { "type": "string", "maxLength": 80 },
+        "heroBannerTitleEn": { "type": "string", "maxLength": 140 },
+        "heroBannerTitleBn": { "type": "string", "maxLength": 140 },
+        "gamesTitleEn": { "type": "string", "maxLength": 120 },
+        "gamesTitleBn": { "type": "string", "maxLength": 120 },
+        "gamesSubtitleEn": { "type": "string", "maxLength": 300 },
+        "gamesSubtitleBn": { "type": "string", "maxLength": 300 },
+        "paymentsTitleEn": { "type": "string", "maxLength": 120 },
+        "paymentsTitleBn": { "type": "string", "maxLength": 120 },
+        "paymentsSubtitleEn": { "type": "string", "maxLength": 300 },
+        "paymentsSubtitleBn": { "type": "string", "maxLength": 300 },
+        "helpSubtitleEn": { "type": "string", "maxLength": 300 },
+        "helpSubtitleBn": { "type": "string", "maxLength": 300 },
+        "footerNoteEn": { "type": "string", "maxLength": 200 },
+        "footerNoteBn": { "type": "string", "maxLength": 200 },
+        "tournamentHighlights": { "type": "array" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "brandName", "publicSignInEnabled", "maintenanceBannerEnabled",
+        "maintenanceBannerTextEn", "maintenanceBannerTextBn",
+        "showCapabilitiesStrip", "showGamesSection", "showTournamentsSection",
+        "showPaymentsSection", "showHelpSection", "showFooter", "showStarterBonus",
+        "showBkashBadge", "showNagadBadge", "showRocketBadge", "show2faBadge",
+        "heroKickerEn", "heroKickerBn", "heroTitleEn", "heroTitleBn",
+        "heroSubtitleEn", "heroSubtitleBn", "heroPrimaryCtaEn", "heroPrimaryCtaBn",
+        "heroSecondaryCtaEn", "heroSecondaryCtaBn", "heroBannerTagEn", "heroBannerTagBn",
+        "heroBannerTitleEn", "heroBannerTitleBn", "gamesTitleEn", "gamesTitleBn",
+        "gamesSubtitleEn", "gamesSubtitleBn", "paymentsTitleEn", "paymentsTitleBn",
+        "paymentsSubtitleEn", "paymentsSubtitleBn", "helpSubtitleEn", "helpSubtitleBn",
+        "footerNoteEn", "footerNoteBn", "tournamentHighlights", "updatedBy", "updatedAt"
+      ]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Unique uppercase referral code lookup entry without exposing user PII.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9]{4,16}$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUsername": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerUid", "ownerUsername", "createdAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "One-time referral attribution and bonus payout record keyed by invitee UID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referrerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referrerCode": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9]{4,16}$" },
+        "referrerUsername": { "type": "string", "maxLength": 30 },
+        "inviteeUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteeUsername": { "type": "string", "maxLength": 30 },
+        "referrerBonus": { "type": "number" },
+        "inviteeBonus": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "referrerUid", "referrerCode", "referrerUsername", "inviteeUid", "inviteeUsername", "referrerBonus", "inviteeBonus", "status", "createdAt"]
+    },
+    "PlayerDirectory": {
+      "title": "PlayerDirectory",
+      "description": "Zero-PII searchable player handle and avatar directory for finding friends.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 30, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "usernameLower": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "displayNameLower": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "gamesPlayed": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "usernameLower", "displayName", "displayNameLower", "avatarUrl", "gamesPlayed", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Real-time 2-4 player multiplayer match room with atomic stake escrow and admin commission settlement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomCode": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9]{4,12}$" },
+        "gameId": { "type": "string", "enum": ["cards21", "dice_duel", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostUsername": { "type": "string", "maxLength": 30 },
+        "stake": { "type": "number" },
+        "maxPlayers": { "type": "number" },
+        "status": { "type": "string", "enum": ["waiting", "playing", "completed", "cancelled"] },
+        "invitedUids": { "type": "array" },
+        "playerUids": { "type": "array" },
+        "seats": { "type": "array" },
+        "totalPot": { "type": "number" },
+        "commissionRate": { "type": "number" },
+        "commissionMode": { "type": "string", "enum": ["on_profit", "on_win_payout", "on_stake"] },
+        "adminCommission": { "type": "number" },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "winnerUsername": { "type": "string", "maxLength": 30 },
+        "winnerSeatIndex": { "type": "number" },
+        "winnerPayout": { "type": "number" },
+        "turnSeat": { "type": "number" },
+        "turnSeq": { "type": "number" },
+        "gameState": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "roomCode", "gameId", "hostUid", "hostUsername", "stake", "maxPlayers",
+        "status", "invitedUids", "playerUids", "seats", "totalPot", "commissionRate",
+        "commissionMode", "adminCommission", "winnerUid", "winnerUsername", "winnerSeatIndex",
+        "winnerPayout", "turnSeat", "turnSeq", "gameState", "createdAt", "updatedAt"
+      ]
+    },
+    "GameRoomCode": {
+      "title": "GameRoomCode",
+      "description": "Room invite code to roomId lookup entry.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9]{4,12}$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameId": { "type": "string", "enum": ["cards21", "dice_duel", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["waiting", "playing", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "roomId", "gameId", "hostUid", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -255,6 +433,18 @@
     "/users/{userId}/private/info": {
       "schema": { "$ref": "#/entities/UserPrivateInfo" },
       "description": "Isolated user PII, bound bKash/Nagad numbers, and 2FA secret."
+    },
+    "/playerDirectory/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerDirectory" },
+      "description": "Zero-PII searchable player handle directory for friend search."
+    },
+    "/gameRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Real-time multiplayer match rooms for 2-4 players."
+    },
+    "/gameRoomCodes/{roomCode}": {
+      "schema": { "$ref": "#/entities/GameRoomCode" },
+      "description": "Room code lookup mapping to active multiplayer room ID."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
@@ -299,6 +489,18 @@
     "/systemConfig/gameSettings": {
       "schema": { "$ref": "#/entities/GameControlSettings" },
       "description": "Admin per-game availability, maintenance locks, stake limits, and payout scale controls."
+    },
+    "/systemConfig/publicSettings": {
+      "schema": { "$ref": "#/entities/PublicPanelSettings" },
+      "description": "Admin-controlled public landing panel content, visibility toggles, and sign-in gate."
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Publicly resolvable referral code to referrer UID mapping (no PII)."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "Completed player referral records keyed by invitee UID."
     }
   }
 }

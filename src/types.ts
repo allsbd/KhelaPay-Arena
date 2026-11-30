@@ -8,6 +8,7 @@ export type AdminPermission =
   | 'manage_users'
   | 'manage_tournaments'
   | 'manage_games'
+  | 'manage_public_panel'
   | 'send_broadcasts'
   | 'reply_support'
   | 'manage_roles'
@@ -32,7 +33,11 @@ export type GameId =
   | 'speed_blitz'
   | 'memory_flip'
   | 'dice_duel'
-  | 'color_reflex';
+  | 'color_reflex'
+  | 'ludo_arena'
+  | 'sholo_guti'
+  | 'carrom_clash'
+  | 'snakes_ladders';
 
 export const ALL_GAME_IDS: GameId[] = [
   'cards21',
@@ -41,8 +46,124 @@ export const ALL_GAME_IDS: GameId[] = [
   'speed_blitz',
   'memory_flip',
   'dice_duel',
-  'color_reflex'
+  'color_reflex',
+  'ludo_arena',
+  'sholo_guti',
+  'carrom_clash',
+  'snakes_ladders'
 ];
+
+export type MultiplayerGameId =
+  | 'ludo_arena'
+  | 'snakes_ladders'
+  | 'carrom_clash'
+  | 'cards21'
+  | 'dice_duel'
+  | 'sholo_guti';
+
+export const MULTIPLAYER_GAME_CAPS: Record<
+  GameId,
+  { minPlayers: number; maxPlayers: number; supportsFriends: boolean }
+> = {
+  ludo_arena: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
+  snakes_ladders: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
+  carrom_clash: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
+  cards21: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
+  dice_duel: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
+  sholo_guti: { minPlayers: 2, maxPlayers: 2, supportsFriends: true },
+  treasure_grid: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  mosaic_2048: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  speed_blitz: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  memory_flip: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  color_reflex: { minPlayers: 1, maxPlayers: 1, supportsFriends: false }
+};
+
+export type SeatColor = 'emerald' | 'amber' | 'rose' | 'sky';
+export type GameRoomStatus = 'waiting' | 'playing' | 'completed' | 'cancelled';
+
+export interface PlayerDirectoryEntry {
+  uid: string;
+  username: string;
+  usernameLower: string;
+  displayName: string;
+  displayNameLower: string;
+  avatarUrl: string;
+  gamesPlayed: number;
+  updatedAt?: unknown;
+}
+
+export interface GameRoomSeat {
+  seatIndex: number;
+  uid: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  isBot: boolean;
+  color: SeatColor;
+  stakeLocked: number;
+}
+
+export interface GameRoom {
+  id: string;
+  roomCode: string;
+  gameId: GameId;
+  hostUid: string;
+  hostUsername: string;
+  stake: number;
+  maxPlayers: number;
+  status: GameRoomStatus;
+  invitedUids: string[];
+  playerUids: string[];
+  seats: GameRoomSeat[];
+  totalPot: number;
+  commissionRate: number;
+  commissionMode: CommissionMode;
+  adminCommission: number;
+  winnerUid: string;
+  winnerUsername: string;
+  winnerSeatIndex: number;
+  winnerPayout: number;
+  turnSeat: number;
+  turnSeq: number;
+  gameState: Record<string, unknown>;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface GameRoomCode {
+  roomCode: string;
+  roomId: string;
+  gameId: GameId;
+  hostUid: string;
+  status: GameRoomStatus;
+  createdAt?: unknown;
+}
+
+export interface MultiplayerMatchBridge {
+  room: GameRoom;
+  currentUid: string;
+  mySeatIndex: number;
+  isHost: boolean;
+  onSyncMove: (nextGameState: Record<string, unknown>, nextTurnSeat: number) => Promise<void>;
+  onCompleteRoom: (params: {
+    winnerSeatIndex: number;
+    finalGameState: Record<string, unknown>;
+    playerScores?: Record<string, number>;
+    note?: string;
+  }) => Promise<void>;
+  onForfeitRoom: () => Promise<void>;
+}
+
+export interface ActiveMatchLaunchParams {
+  gameId: GameId;
+  stake: number;
+  sessionId: string;
+  isPractice: boolean;
+  mode: 'bot' | 'friends';
+  botCount: number;
+}
+
+export type CommissionMode = 'on_profit' | 'on_win_payout' | 'on_stake';
 
 export interface GameControlConfig {
   enabled: boolean;
@@ -52,13 +173,80 @@ export interface GameControlConfig {
   minStake: number;
   maxStake: number;
   payoutMultiplierScale: number;
+  adminCommissionPercent: number;
+  allowCustomStakeInput: boolean;
+  customStakePresets: string;
+  sortOrder: number;
+  customNameEn: string;
+  customNameBn: string;
+  customDescEn: string;
+  customDescBn: string;
+  customMetaEn: string;
+  customMetaBn: string;
+  customImageUrl: string;
   bannerNote: string;
 }
 
 export interface GameControlSettings {
   globalMaintenance: boolean;
   globalNotice: string;
+  globalCommissionPercent: number;
+  commissionMode: CommissionMode;
   games: Record<GameId, GameControlConfig>;
+  updatedBy: string;
+  updatedAt?: unknown;
+}
+
+export interface PublicTournamentHighlight {
+  titleEn: string;
+  titleBn: string;
+  poolText: string;
+}
+
+export interface PublicPanelSettings {
+  brandName: string;
+  publicSignInEnabled: boolean;
+  maintenanceBannerEnabled: boolean;
+  maintenanceBannerTextEn: string;
+  maintenanceBannerTextBn: string;
+  showCapabilitiesStrip: boolean;
+  showGamesSection: boolean;
+  showTournamentsSection: boolean;
+  showPaymentsSection: boolean;
+  showHelpSection: boolean;
+  showFooter: boolean;
+  showStarterBonus: boolean;
+  showBkashBadge: boolean;
+  showNagadBadge: boolean;
+  showRocketBadge: boolean;
+  show2faBadge: boolean;
+  heroKickerEn: string;
+  heroKickerBn: string;
+  heroTitleEn: string;
+  heroTitleBn: string;
+  heroSubtitleEn: string;
+  heroSubtitleBn: string;
+  heroPrimaryCtaEn: string;
+  heroPrimaryCtaBn: string;
+  heroSecondaryCtaEn: string;
+  heroSecondaryCtaBn: string;
+  heroBannerTagEn: string;
+  heroBannerTagBn: string;
+  heroBannerTitleEn: string;
+  heroBannerTitleBn: string;
+  gamesTitleEn: string;
+  gamesTitleBn: string;
+  gamesSubtitleEn: string;
+  gamesSubtitleBn: string;
+  paymentsTitleEn: string;
+  paymentsTitleBn: string;
+  paymentsSubtitleEn: string;
+  paymentsSubtitleBn: string;
+  helpSubtitleEn: string;
+  helpSubtitleBn: string;
+  footerNoteEn: string;
+  footerNoteBn: string;
+  tournamentHighlights: PublicTournamentHighlight[];
   updatedBy: string;
   updatedAt?: unknown;
 }
@@ -82,10 +270,37 @@ export interface UserProfile {
   totalTournamentPrizes: number;
   totalReferralBonus: number;
   gamesPlayed: number;
+  currentWinStreak: number;
+  bestWinStreak: number;
   twoFactorEnabled: boolean;
   lastReadBroadcastMs?: number;
+  lastCheckInAt?: unknown;
+  checkInStreak?: number;
+  referralCode?: string;
+  referredBy?: string;
+  referredByCode?: string;
+  referralCount?: number;
+  activeRoomId?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export const DAILY_CHECKIN_REWARDS = [5, 7, 9, 11, 13, 15, 20] as const;
+export const CHECKIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+export const REFERRER_BONUS_BDT = 50;
+export const INVITEE_BONUS_BDT = 25;
+
+export interface ReferralRecord {
+  id: string;
+  referrerUid: string;
+  referrerCode: string;
+  referrerUsername: string;
+  inviteeUid: string;
+  inviteeUsername: string;
+  referrerBonus: number;
+  inviteeBonus: number;
+  status: 'completed';
+  createdAt?: unknown;
 }
 
 export interface UserPrivateInfo {
@@ -166,10 +381,14 @@ export interface GameSessionRecord {
   gameId: GameId;
   stake: number;
   payout: number;
+  grossPayout?: number;
+  adminCommission?: number;
+  commissionRate?: number;
   netResult: number;
   score: number;
   outcome: 'win' | 'loss' | 'draw' | 'cashed_out';
   tournamentId?: string;
+  roomId?: string;
   createdAt?: unknown;
 }
 
@@ -236,6 +455,7 @@ export type AppView =
   | 'tournaments'
   | 'wallet'
   | 'transactions'
+  | 'referral'
   | 'profile'
   | 'support'
   | 'admin';
@@ -248,6 +468,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<Exclude<UserRole, 'user'>, AdminPe
     'manage_users',
     'manage_tournaments',
     'manage_games',
+    'manage_public_panel',
     'send_broadcasts',
     'reply_support',
     'manage_roles',
@@ -258,6 +479,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<Exclude<UserRole, 'user'>, AdminPe
     'manage_users',
     'manage_tournaments',
     'manage_games',
+    'manage_public_panel',
     'send_broadcasts',
     'reply_support',
     'view_analytics'
@@ -272,21 +494,103 @@ export const DEFAULT_GAME_CONFIG: GameControlConfig = {
   minStake: 0,
   maxStake: 250,
   payoutMultiplierScale: 1,
+  adminCommissionPercent: 5,
+  allowCustomStakeInput: false,
+  customStakePresets: '',
+  sortOrder: 10,
+  customNameEn: '',
+  customNameBn: '',
+  customDescEn: '',
+  customDescBn: '',
+  customMetaEn: '',
+  customMetaBn: '',
+  customImageUrl: '',
   bannerNote: ''
 };
 
 export const DEFAULT_GAME_SETTINGS: GameControlSettings = {
   globalMaintenance: false,
   globalNotice: '',
+  globalCommissionPercent: 5,
+  commissionMode: 'on_profit',
   games: {
-    cards21: { ...DEFAULT_GAME_CONFIG, featured: true },
-    treasure_grid: { ...DEFAULT_GAME_CONFIG, featured: true },
-    mosaic_2048: { ...DEFAULT_GAME_CONFIG, featured: true },
-    speed_blitz: { ...DEFAULT_GAME_CONFIG },
-    memory_flip: { ...DEFAULT_GAME_CONFIG, featured: true },
-    dice_duel: { ...DEFAULT_GAME_CONFIG },
-    color_reflex: { ...DEFAULT_GAME_CONFIG }
+    ludo_arena: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 1 },
+    sholo_guti: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 2 },
+    carrom_clash: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 3 },
+    snakes_ladders: { ...DEFAULT_GAME_CONFIG, sortOrder: 4 },
+    cards21: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 5 },
+    treasure_grid: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 6 },
+    mosaic_2048: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 7 },
+    memory_flip: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 8 },
+    dice_duel: { ...DEFAULT_GAME_CONFIG, sortOrder: 9 },
+    color_reflex: { ...DEFAULT_GAME_CONFIG, sortOrder: 10 },
+    speed_blitz: { ...DEFAULT_GAME_CONFIG, sortOrder: 11 }
   },
+  updatedBy: 'system'
+};
+
+export const DEFAULT_PUBLIC_PANEL_SETTINGS: PublicPanelSettings = {
+  brandName: 'KhelaPay Arena',
+  publicSignInEnabled: true,
+  maintenanceBannerEnabled: false,
+  maintenanceBannerTextEn: 'Scheduled maintenance is active. Some features may be temporarily limited.',
+  maintenanceBannerTextBn: 'প্ল্যাটফর্মে নির্ধারিত রক্ষণাবেক্ষণ কাজ চলছে। কিছু ফিচার সাময়িকভাবে সীমিত থাকতে পারে।',
+  showCapabilitiesStrip: true,
+  showGamesSection: true,
+  showTournamentsSection: true,
+  showPaymentsSection: true,
+  showHelpSection: true,
+  showFooter: true,
+  showStarterBonus: true,
+  showBkashBadge: true,
+  showNagadBadge: true,
+  showRocketBadge: true,
+  show2faBadge: true,
+  heroKickerEn: 'Skill-Based Gaming & Tournament Platform',
+  heroKickerBn: 'দক্ষতা-ভিত্তিক গেমিং ও টুর্নামেন্ট প্ল্যাটফর্ম',
+  heroTitleEn: 'Play with Skill, Cash Out Fast via bKash & Nagad',
+  heroTitleBn: 'দক্ষতার সাথে খেলুন, বিকাশ ও নগদে দ্রুত পেমেন্ট নিন',
+  heroSubtitleEn:
+    'Competitive browser games, structured tournaments, transparent transaction logs, TOTP two-factor security, and real-time in-app support.',
+  heroSubtitleBn:
+    'প্রফেশনাল স্কিল গেমস, লাইভ টুর্নামেন্ট, স্বচ্ছ ট্রানজ্যাকশন লেজার, টু-ফ্যাক্টর সিকিউরিটি এবং ২৪/৭ ইন-অ্যাপ সাপোর্ট—সবকিছু এক প্ল্যাটফর্মে।',
+  heroPrimaryCtaEn: 'Get Started (৳100 Starter Bonus)',
+  heroPrimaryCtaBn: 'এখনই অ্যাকাউন্ট খুলুন (৳১০০ বোনাস)',
+  heroSecondaryCtaEn: 'Explore Games',
+  heroSecondaryCtaBn: 'লাইভ গেমস দেখুন',
+  heroBannerTagEn: 'Active Tournament Pools',
+  heroBannerTagBn: 'লাইভ টুর্নামেন্ট প্রাইজ পুল',
+  heroBannerTitleEn: 'Daily Skill Cups & Instant Settlement',
+  heroBannerTitleBn: 'প্রতিদিন নতুন স্কিল কাপ ও দ্রুত ক্যাশআউট',
+  gamesTitleEn: 'Competitive Games & Tournaments',
+  gamesTitleBn: 'প্রফেশনাল গেমস ও টুর্নামেন্ট',
+  gamesSubtitleEn: 'Every match result and payout is recorded immediately in your wallet and transparent ledger.',
+  gamesSubtitleBn: 'প্রতিটি রাউন্ডের ফলাফল এবং পেআউট তাৎক্ষণিকভাবে আপনার ওয়ালেট ও স্বচ্ছ লেজারে সংরক্ষিত হয়।',
+  paymentsTitleEn: 'Verified Gateways & Multi-Layer Security',
+  paymentsTitleBn: 'নিরাপদ পেমেন্ট ও রিয়েল-টাইম সুরক্ষা',
+  paymentsSubtitleEn: 'Merchant TrxID verification for bKash and Nagad paired with TOTP two-factor protection.',
+  paymentsSubtitleBn: 'বিকাশ ও নগদ মার্চেন্ট ভেরিফিকেশন, ট্রানজ্যাকশন আইডি ট্র্যাকিং এবং ২এফএ সুরক্ষা।',
+  helpSubtitleEn: 'Reach our support team inside the app anytime for payment verification or tournament assistance.',
+  helpSubtitleBn: 'যেকোনো ডিপোজিট, উইথড্রয়াল বা টুর্নামেন্ট প্রশ্নে ইন-অ্যাপ লাইভ চ্যাট সাপোর্ট ব্যবহার করুন।',
+  footerNoteEn: 'Skill-Based Gaming · Transparent Ledger · 2FA Protected',
+  footerNoteBn: 'দক্ষতা-ভিত্তিক গেমিং · স্বচ্ছ লেজার · ২এফএ সুরক্ষা',
+  tournamentHighlights: [
+    {
+      titleEn: 'Dhaka Tile 2048 Championship',
+      titleBn: 'ঢাকা টাইল ২০৪৮ চ্যাম্পিয়নশিপ',
+      poolText: '৳2,500 Pool'
+    },
+    {
+      titleEn: 'Royal Ludo & Sholo Guti Cup',
+      titleBn: 'রয়্যাল লুডু ও ১৬ গুটি কাপ',
+      poolText: '৳5,000 Pool'
+    },
+    {
+      titleEn: 'Carrom & Rapid Blitz Sprint',
+      titleBn: 'ক্যারম ও র‍্যাপিড ব্লিটজ স্প্রিন্ট',
+      poolText: 'Free · ৳1,500 Pool'
+    }
+  ],
   updatedBy: 'system'
 };
 

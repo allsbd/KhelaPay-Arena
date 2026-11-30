@@ -9,6 +9,7 @@ export const translations = {
       tournaments: 'টুর্নামেন্ট',
       wallet: 'ওয়ালেট ও পেমেন্ট',
       transactions: 'লেনদেন ও আয়',
+      referral: 'রেফার ও আয়',
       profile: 'প্রোফাইল ও ২এফএ',
       support: 'সাপোর্ট ও হেল্প',
       admin: 'অ্যাডমিন প্যানেল',
@@ -20,6 +21,9 @@ export const translations = {
       navPayments: 'বিকাশ ও নগদ',
       navHelp: 'হেল্প',
       ctaSignIn: 'গুগল দিয়ে শুরু করুন',
+      adminLogin: 'অ্যাডমিন পোর্টাল',
+      adminLoginTitle: 'অ্যাডমিন লগইন পোর্টাল',
+      adminLoginSubtitle: 'শুধুমাত্র অনুমোদিত সিস্টেম অ্যাডমিনিস্ট্রেটরদের জন্য',
       heroKicker: 'দক্ষতা-ভিত্তিক গেমিং ও টুর্নামেন্ট প্ল্যাটফর্ম',
       heroTitle: 'দক্ষতার সাথে খেলুন, বিকাশ ও নগদে দ্রুত পেমেন্ট নিন',
       heroSubtitle:
@@ -29,7 +33,7 @@ export const translations = {
       statPayoutSpeed: 'দ্রুত উইথড্রয়াল যাচাই',
       statGateways: 'বিকাশ, নগদ, রকেট ও ব্যাংক',
       statSecurity: 'TOTP ২এফএ ও স্বচ্ছ লগ',
-      statGames: '৭টি প্রো স্কিল গেম ও টুর্নামেন্ট',
+      statGames: '১১টি প্রো স্কিল গেম ও টুর্নামেন্ট',
       gamesTitle: 'প্রফেশনাল গেমস ও টুর্নামেন্ট',
       gamesSubtitle: 'প্রতিটি রাউন্ডের ফলাফল এবং পেআউট তাৎক্ষণিকভাবে আপনার ওয়ালেট ও স্বচ্ছ লেজারে সংরক্ষিত হয়।',
       paymentsTitle: 'নিরাপদ পেমেন্ট ও রিয়েল-টাইম সুরক্ষা',
@@ -71,6 +75,8 @@ export const translations = {
       lockedBalance: 'প্রসেসিং উইথড্রয়াল',
       totalWon: 'মোট গেম ও টুর্নামেন্ট আয়',
       gamesPlayed: 'মোট খেলা ম্যাচ',
+      winStreak: 'উইন স্ট্রিক',
+      winStreakMilestone: '🔥 ৩+ উইন স্ট্রিক মাইলফলক অর্জন!',
       earningsTitle: 'আয়ের উৎস বিশ্লেষণ',
       earningsGame: 'গেম জয়',
       earningsTournament: 'টুর্নামেন্ট পুরস্কার',
@@ -79,7 +85,20 @@ export const translations = {
       quickPlayTitle: 'দ্রুত গেম শুরু করুন',
       recentLedgerTitle: 'সাম্প্রতিক স্বচ্ছ লেনদেন',
       liveTournamentsTitle: 'চলমান টুর্নামেন্ট',
-      viewAll: 'সব দেখুন'
+      viewAll: 'সব দেখুন',
+      dailyCheckIn: {
+        title: 'দৈনিক চেক-ইন বোনাস',
+        subtitle: 'প্রতি ২৪ ঘণ্টায় একবার বোনাস সংগ্রহ করুন—টানা চেক-ইনে বোনাস বাড়বে।',
+        streakLabel: 'বর্তমান স্ট্রিক',
+        daysUnit: 'দিন',
+        dayLabel: 'দিন',
+        claimBtn: 'বোনাস নিন',
+        claiming: 'সংগ্রহ হচ্ছে...',
+        claimedLabel: 'আজকের বোনাস সংগৃহীত',
+        nextIn: 'পরবর্তী চেক-ইন',
+        readyNow: 'এখনই সংগ্রহযোগ্য',
+        offlineNote: 'বোনাস নিতে ইন্টারনেট সংযোগ প্রয়োজন।'
+      }
     },
     games: {
       title: 'স্কিল গেমস অ্যারেনা',
@@ -89,33 +108,164 @@ export const translations = {
       insufficientBalance: 'পর্যাপ্ত ব্যালেন্স নেই। অনুগ্রহ করে ডিপোজিট করুন।',
       tournamentBadge: 'টুর্নামেন্ট মোড সক্রিয়',
       exitTournament: 'টুর্নামেন্ট মোড বন্ধ করুন',
+      tutorialToggle: 'কিভাবে খেলবেন',
+      tutorialHide: 'টিউটোরিয়াল লুকান',
+      tutorialHeading: 'ধাপে ধাপে খেলার নিয়ম',
+      tutorialTipLabel: 'টিপস',
+      watchReel: 'স্ক্রিন ভিডিও রিলস দেখুন',
+      reelLabel: 'রিলস ভিডিও',
+      reelSubtitle: 'স্ক্রিন ভিডিও টিউটোরিয়াল',
+      reelPlay: 'চালু',
+      reelPause: 'বিরতি',
+      reelReplay: 'আবার দেখুন',
+      reelPrevGame: 'আগের গেম',
+      reelNextGame: 'পরের গেম',
+      reelStepLabel: 'ধাপ',
+      voiceOn: 'ভয়েস চালু',
+      voiceOff: 'ভয়েস বন্ধ',
+      voiceNarrating: 'ভয়েস গাইড',
       cards21: {
         name: 'রয়্যাল ২১ কার্ড ডুয়েল',
-        desc: 'ডিলারের বিরুদ্ধে কৌশলগত ২১ পয়েন্টের কার্ড গেম। জিতলে ২x এবং ন্যাচারাল ২১-এ ২.৫x পেআউট।'
+        desc: 'ডিলারের বিরুদ্ধে কৌশলগত ২১ পয়েন্টের কার্ড গেম। জিতলে ২x এবং ন্যাচারাল ২১-এ ২.৫x পেআউট।',
+        tutorial: {
+          steps: [
+            'স্টেক নির্বাচন করে "Deal Cards" বাটনে ক্লিক করুন—আপনি ও ডিলার ২টি করে কার্ড পাবেন।',
+            'মোট পয়েন্ট ২১-এর কাছাকাছি রাখতে "Hit" দিয়ে নতুন কার্ড নিন অথবা "Stand" দিয়ে থামুন।',
+            'Ace (A) ১ বা ১১ পয়েন্ট, J/Q/K ১০ পয়েন্ট হিসেবে গণনা হয়; ২১ ছাড়ালে রাউন্ড হারবেন।',
+            'ডিলার অন্তত ১৭ পয়েন্ট পর্যন্ত কার্ড টানবে—ডিলারের চেয়ে বেশি পয়েন্ট বা ন্যাচারাল ২১ পেলে জিতবেন।'
+          ],
+          tip: 'প্রথম ২ কার্ডেই ২১ হলে ২.৫x ন্যাচারাল বোনাস পাবেন; ডিলারের খোলা কার্ড ছোট (৪–৬) হলে ১৭+ এ স্ট্যান্ড করা নিরাপদ।'
+        }
       },
       treasureGrid: {
         name: 'এমারেল্ড ভল্ট গ্রিড',
-        desc: '৫x৫ গ্রিড থেকে বিপদ এড়িয়ে এমারেল্ড খুঁজুন। প্রতি পদক্ষেপে মাল্টিপ্লায়ার বাড়বে ও ক্যাশআউট করতে পারবেন।'
+        desc: '৫x৫ গ্রিড থেকে বিপদ এড়িয়ে এমারেল্ড খুঁজুন। প্রতি পদক্ষেপে মাল্টিপ্লায়ার বাড়বে ও ক্যাশআউট করতে পারবেন।',
+        tutorial: {
+          steps: [
+            'রাউন্ড শুরুর আগে গ্রিডে কতটি মাইন (বিপদ) থাকবে তা নির্বাচন করে "Start" চাপুন।',
+            '৫x৫ গ্রিডের নিরাপদ ঘরে ক্লিক করে এমারেল্ড রত্ন সংগ্রহ করুন—প্রতিটি রত্নে মাল্টিপ্লায়ার বাড়বে।',
+            'যেকোনো সময় "Cash Out" বাটনে ক্লিক করে বর্তমান মাল্টিপ্লায়ার অনুযায়ী পুরস্কার নিয়ে নিতে পারবেন।',
+            'ভুলবশত মাইন ঘরে ক্লিক করলে রাউন্ড সাথে সাথেই শেষ হয়ে যাবে।'
+          ],
+          tip: 'কম মাইন নিলে ঝুঁকি কমে, আর বেশি মাইন নিলে প্রতিটি নিরাপদ ঘরে দ্রুত মাল্টিপ্লায়ার বাড়ে।'
+        }
       },
       mosaic2048: {
         name: 'টাইল ২০৪৮ ক্ল্যাশ',
-        desc: 'টাইল মিলিয়ে স্কোর বাড়ান। ৫১২+ স্কোরে ১.২x, ১২০০+ স্কোরে ১.৬x এবং ২৫০০+ স্কোরে ২.২x পুরস্কার।'
+        desc: 'টাইল মিলিয়ে স্কোর বাড়ান। ৫১২+ স্কোরে ১.২x, ১২০০+ স্কোরে ১.৬x এবং ২৫০০+ স্কোরে ২.২x পুরস্কার।',
+        tutorial: {
+          steps: [
+            'কিবোর্ডের Arrow কী বা অন-স্ক্রিন দিকনির্দেশক বাটন দিয়ে সব টাইল একসাথে স্লাইড করুন।',
+            'সমান সংখ্যার দুটি টাইল ধাক্কা খেলে যুক্ত হয়ে দ্বিগুণ মানের টাইল ও স্কোর তৈরি করে।',
+            '৫১২+ স্কোরে ১.২x, ১২০০+ স্কোরে ১.৬x এবং ২৫০০+ স্কোরে ২.২x পেআউট টায়ার আনলক হয়।',
+            'টার্গেট স্কোরে পৌঁছে ক্যাশআউট করুন অথবা বোর্ডে আর কোনো চাল না থাকা পর্যন্ত খেলুন।'
+          ],
+          tip: 'সবচেয়ে বড় টাইলটি বোর্ডের যেকোনো এক কোণে ধরে রাখলে বড় সংখ্যা মেলানো অনেক সহজ হয়।'
+        }
       },
       speedBlitz: {
         name: 'স্পিড ম্যাথ ও লজিক ব্লিটজ',
-        desc: '৩০ সেকেন্ডে দ্রুত সঠিক উত্তর দিয়ে স্ট্রিক মাল্টিপ্লায়ার জিতুন। ৬০০+ স্কোরে ১.৮x এবং ১০০০+ এ ২.৫x।'
+        desc: '৩০ সেকেন্ডে দ্রুত সঠিক উত্তর দিয়ে স্ট্রিক মাল্টিপ্লায়ার জিতুন। ৬০০+ স্কোরে ১.৮x এবং ১০০০+ এ ২.৫x।',
+        tutorial: {
+          steps: [
+            '"Start" চাপলেই ৩০ সেকেন্ডের কাউন্টডাউন ও দ্রুত গাণিতিক প্রশ্ন শুরু হবে।',
+            'চারটি অপশন থেকে দ্রুত সঠিক উত্তরটি বেছে নিন—প্রতি সঠিক উত্তরে স্কোর ও স্ট্রিক বাড়বে।',
+            'টানা সঠিক উত্তর দিলে স্ট্রিক বোনাস যোগ হয়; ভুল উত্তরে স্ট্রিক শূন্যে নামে ও ৩০ পয়েন্ট কাটা যায়।',
+            'সময় শেষে ৬০০+ স্কোরে ১.৮x এবং ১০০০+ স্কোরে ২.৫x পুরস্কার পাবেন।'
+          ],
+          tip: 'তাড়াহুড়োয় ভুল না করে টানা ৫টি সঠিক উত্তরের স্ট্রিক ধরে রাখলে প্রতি প্রশ্নে ১৮০ পয়েন্ট পাওয়া যায়।'
+        }
       },
       memoryFlip: {
         name: 'প্যাটার্ন মেমোরি ম্যাট্রিক্স',
-        desc: '৪x৪ বোর্ডের সবগুলো জোড়া দ্রুত মেলাতে পারলে ২.২x পর্যন্ত পুরস্কার। কম চালে বেশি স্কোর গড়ুন।'
+        desc: '৪x৪ বোর্ডের সবগুলো জোড়া দ্রুত মেলাতে পারলে ২.২x পর্যন্ত পুরস্কার। কম চালে বেশি স্কোর গড়ুন।',
+        tutorial: {
+          steps: [
+            '"Start" ক্লিক করে ৪x৪ গ্রিডের ১৬টি কার্ডের মধ্যে ৮টি আইকন জোড়া মিলানো শুরু করুন।',
+            'একবারে দুটি করে কার্ড উল্টে আইকনের অবস্থান মনে রাখুন; মিললে কার্ড দুটি খোলা থাকবে।',
+            'মোট ১২ বা কম চালে সব জোড়া মেলালে ২.২x, ১৬ চালের মধ্যে ১.৬x এবং ২০ চালের মধ্যে ১.২x পাবেন।',
+            'টানা জোড়া মেলালে অতিরিক্ত স্ট্রিক বোনাস স্কোর যোগ হয়।'
+          ],
+          tip: 'প্রথম কয়েক চালে নির্দিষ্ট সারি ধরে কার্ড দেখলে পরবর্তী জোড়াগুলো দ্রুত মেলানো যায়।'
+        }
       },
       diceDuel: {
         name: 'ট্যাকটিক্যাল ডাইস ডুয়েল',
-        desc: 'দুটি ছক্কার যোগফল অনুমান করুন—নিম্ন (২-৬), লাকি ৭ (৩.৫x), উচ্চ (৮-১২) বা জোড়/বিজোড় কৌশল বেছে নিন।'
+        desc: 'দুটি ছক্কার যোগফল অনুমান করুন—নিম্ন (২-৬), লাকি ৭ (৩.৫x), উচ্চ (৮-১২) বা জোড়/বিজোড় কৌশল বেছে নিন।',
+        tutorial: {
+          steps: [
+            'দুটি ছক্কার যোগফলের জন্য ৫টি জোনের যেকোনো একটি নির্বাচন করুন: Low (২–৬), Lucky 7, High (৮–১২), Even বা Odd।',
+            'প্রতিটি জোনের পাশে জয়ের সম্ভাবনা ও মাল্টিপ্লায়ার (যেমন Lucky 7-এ ৩.৫x) স্পষ্টভাবে দেখা যাবে।',
+            '"Roll Dice" বাটনে ক্লিক করে দুটি ছক্কা ঘোরান।',
+            'যোগফল আপনার নির্বাচিত জোনের মধ্যে পড়লে তাৎক্ষণিকভাবে পেআউট ওয়ালেটে যোগ হবে।'
+          ],
+          tip: 'স্থিতিশীল জয়ের জন্য Even/Odd বা Low/High, আর বড় মাল্টিপ্লায়ারের জন্য Lucky 7 বেছে নিতে পারেন।'
+        }
       },
       colorReflex: {
         name: 'ক্রোমা রিফ্লেক্স স্প্রিন্ট',
-        desc: '২৫ সেকেন্ডে লেখার রঙ (কালার ইঙ্ক) চিহ্নিত করুন। স্ট্রিক ধরে রেখে ৫৫০+ এ ১.৭x ও ৯০০+ এ ২.৪x জিতুন।'
+        desc: '২৫ সেকেন্ডে লেখার রঙ (কালার ইঙ্ক) চিহ্নিত করুন। স্ট্রিক ধরে রেখে ৫৫০+ এ ১.৭x ও ৯০০+ এ ২.৪x জিতুন।',
+        tutorial: {
+          steps: [
+            '"Start" চাপার পর ২৫ সেকেন্ডের মধ্যে স্ক্রিনে রঙের নাম ভিন্ন রঙের কালিতে দেখা যাবে।',
+            'শব্দটি কী লেখা আছে তা নয়—লেখাটি কোন রঙের কালিতে (Ink Color) আছে সেই বাটনে ক্লিক করুন।',
+            'সঠিক উত্তরে স্ট্রিক ও পয়েন্ট বাড়বে; ভুল হলে স্ট্রিক ভেঙে যাবে।',
+            'সময় শেষে ৫৫০+ স্কোরে ১.৭x এবং ৯০০+ স্কোরে ২.৪x পেআউট পাবেন।'
+          ],
+          tip: 'শব্দ পড়ার বদলে শুধু বর্ণের রঙের দিকে ফোকাস করলে ভুল হওয়ার ঝুঁকি কমে।'
+        }
+      },
+      ludoArena: {
+        name: 'রয়্যাল লুডু ক্লাসিক',
+        desc: 'ক্লাসিক ১৫x১৫ লুডু বোর্ডে বট প্রতিপক্ষের বিরুদ্ধে গুটি চালান, বিপক্ষের গুটি কাটুন এবং জিতলে ২.২x–২.৮x পেআউট পান।',
+        tutorial: {
+          steps: [
+            '২-গুটি (২.২x) অথবা ৪-গুটি (২.৮x) মোড বেছে নিয়ে "Start" চাপুন।',
+            'বেজ থেকে গুটি বের করতে ছক্কায় ৬ তুলুন এবং হাইলাইট করা গুটিতে ক্লিক করে এগিয়ে যান।',
+            'তারকাচিহ্নিত নিরাপদ ঘর ছাড়া অন্য ঘরে বটের গুটির ওপর পড়লে সেটি কেটে বেজে ফেরত পাঠাতে ও বোনাস চাল পেতে পারেন।',
+            'বটের আগে নিজের সব গুটি কেন্দ্রের হোমে পৌঁছে দিতে পারলেই ম্যাচ জিতবেন।'
+          ],
+          tip: 'তারকাচিহ্নিত নিরাপদ ঘরে গুটি রাখলে প্রতিপক্ষের কাটার ভয় থাকে না।'
+        }
+      },
+      sholoGuti: {
+        name: '১৬ গুটি (ষোল গুটি) স্ট্র্যাটেজি',
+        desc: 'বাংলার ঐতিহ্যবাহী ৩৭-পয়েন্টের ১৬ গুটি বোর্ড। চেইন জাম্পে প্রতিপক্ষের গুটি খেয়ে জিতলে ২.৪x পুরস্কার।',
+        tutorial: {
+          steps: [
+            'বোর্ডের নিচের ১৬টি সবুজ গুটি আপনার; একটি গুটি সিলেক্ট করে রেখা বরাবর পাশের খালি বিন্দুতে সরান।',
+            'প্রতিপক্ষের গুটির ঠিক পরের বিন্দু খালি থাকলে সরাসরি লাফ (Jump) দিয়ে গুটিটি কেটে ফেলতে পারবেন।',
+            'একটি গুটি দিয়ে পরপর একাধিক কাটার সুযোগ থাকলে এক চালেই চেইন জাম্প চালিয়ে যান।',
+            'প্রতিপক্ষের সব গুটি শেষ করলে বা তাদের কোনো বৈধ চাল না থাকলে আপনি ২.৪x পুরস্কার জিতবেন।'
+          ],
+          tip: 'কেন্দ্রের ৫x৫ গ্রিডের নিয়ন্ত্রণ ধরে রাখলে একাধিক দিকে চেইন জাম্পের সুযোগ তৈরি হয়।'
+        }
+      },
+      carromClash: {
+        name: 'ক্যারম স্ট্রাইক ক্ল্যাশ',
+        desc: 'রিয়েল ফিজিক্স ক্যারম বোর্ডে স্ট্রাইকার দিয়ে সাদা গুটি ও কুইন পকেট করুন। ম্যাচ জিতলে ২.৩x পেআউট।',
+        tutorial: {
+          steps: [
+            'প্রতিটি চালে ২০ সেকেন্ড সময় পাবেন—বেজলাইনে স্লাইডার বা বোর্ডে ক্লিক করে স্ট্রাইকারের অবস্থান ঠিক করুন।',
+            'বোর্ডে স্ট্রাইকার টেনে (Drag) অথবা নিচের কোণ ও পাওয়ার কন্ট্রোল দিয়ে লক্ষ্য ও শক্তি নির্ধারণ করে শট নিন।',
+            'আপনার লক্ষ্য সব সাদা গুটি পকেট করা; লাল কুইন পকেট করলে পরের বা একই শটে একটি সাদা গুটি দিয়ে কভার করতে হবে।',
+            'বটের সব কালো গুটি শেষ হওয়ার আগেই সব সাদা গুটি ও কভার করা কুইন পকেট করলে ২.৩x জয়।'
+          ],
+          tip: 'একটি সাদা গুটি পকেট করলে বোনাস শট পাওয়া যায়—কুইন পকেট করার আগে সহজ সাদা গুটি কাছে রাখুন।'
+        }
+      },
+      snakesLadders: {
+        name: 'সাপ-লুডু স্প্রিন্ট (১–১০০)',
+        desc: 'মই বেয়ে দ্রুত উপরে উঠুন আর সাপ এড়িয়ে সবার আগে ১০০ ঘরে পৌঁছান। জিতলে ২.০x পেআউট।',
+        tutorial: {
+          steps: [
+            'আপনার চালে "Roll Dice" ক্লিক করে ছক্কার সংখ্যা অনুযায়ী বোর্ডে এগিয়ে যান।',
+            'মইয়ের গোড়ার ঘরে পৌঁছালে স্বয়ংক্রিয়ভাবে মইয়ের শীর্ষের ঘরে উঠে যাবেন।',
+            'সাপের মাথায় পড়লে লেজ বরাবর নিচের ঘরে নেমে যাবেন—সতর্ক থাকুন!',
+            'বট প্রতিপক্ষের আগে ঠিক ১০০ নম্বর ঘরে পৌঁছাতে পারলে ২.০x পেআউট জিতবেন।'
+          ],
+          tip: '১০০ ঘরের কাছাকাছি পৌঁছালে বাকি দূরত্বের সমান বা তার কম সংখ্যা উঠলেই এগোনো যায়।'
+        }
       },
       maintenanceNotice: 'এই গেমটি বর্তমানে অ্যাডমিন কর্তৃক মেইনটেন্যান্সে রয়েছে।',
       practiceOnlyNotice: 'অ্যাডমিন সেটিংস অনুযায়ী এই গেমে এখন শুধুমাত্র ফ্রি প্র্যাকটিস মোড চালু আছে।',
@@ -154,7 +304,32 @@ export const translations = {
       gatewayBkash: 'বিকাশ (bKash)',
       gatewayNagad: 'নগদ (Nagad)',
       gatewayRocket: 'রকেট (Rocket)',
-      gatewayCard: 'ব্যাংক / কার্ড'
+      gatewayCard: 'ব্যাংক / কার্ড',
+      tutorialToggleDeposit: 'কিভাবে ডিপোজিট করবেন?',
+      tutorialToggleWithdraw: 'কিভাবে উত্তোলন (Withdraw) করবেন?',
+      tutorialHide: 'টিউটোরিয়াল লুকান',
+      watchDepositReel: 'ডিপোজিট টিউটোরিয়াল রিলস দেখুন',
+      watchWithdrawReel: 'উত্তোলন টিউটোরিয়াল রিলস দেখুন',
+      depositReelTitle: 'ডিপোজিট করার নিয়ম',
+      withdrawReelTitle: 'উত্তোলন (Withdraw) করার নিয়ম',
+      depositTutorial: {
+        steps: [
+          'প্রথমে বিকাশ, নগদ, রকেট বা ব্যাংক থেকে পেমেন্ট মাধ্যম বেছে নিয়ে মার্চেন্ট নম্বরটি কপি করুন।',
+          'আপনার মোবাইল ওয়ালেট অ্যাপ থেকে কপি করা নম্বরে "Send Money / Cash In" করে TrxID কপি করুন।',
+          'ফর্মে ডিপোজিটের পরিমাণ (৳), আপনার প্রেরক নম্বর এবং পাওয়া TrxID টি সঠিকভাবে লিখুন।',
+          '"ডিপোজিট রিকোয়েস্ট পাঠান" বাটনে ক্লিক করুন—যাচাই শেষে ব্যালেন্স ওয়ালেটে যুক্ত হবে।'
+        ],
+        tip: 'সঠিক TrxID ও প্রেরক নম্বর দিলে অ্যাডমিন যাচাই দ্রুত সম্পন্ন হয় এবং কোনো দেরি হয় না।'
+      },
+      withdrawTutorial: {
+        steps: [
+          '"দ্রুত উইথড্রয়াল" ট্যাবে গিয়ে বিকাশ, নগদ, রকেট বা ব্যাংক পেমেন্ট মাধ্যম নির্বাচন করুন।',
+          'উত্তোলনের পরিমাণ (৳) লিখুন অথবা কুইক বাটন (৳৩০০/৳৫০০) থেকে বেছে নিন।',
+          'আপনার টাকা গ্রহণের সঠিক ১১-ডিজিটের ওয়ালেট নম্বর দিন এবং ২এফএ চালু থাকলে ৬-ডিজিটের কোড লিখুন।',
+          '"দ্রুত উইথড্রয়াল অনুরোধ করুন" চাপুন—টাকা সাময়িক লকে যাবে এবং যাচাইয়ের পর আপনার নম্বরে পাঠানো হবে।'
+        ],
+        tip: 'দ্রুত ও নিরাপদ পেআউটের জন্য প্রোফাইল থেকে ২এফএ (2FA) ও আপনার পেমেন্ট নম্বর সেভ করে রাখুন।'
+      }
     },
     transactions: {
       title: 'স্বচ্ছ লেনদেন লগ ও আয়ের হিস্ট্রি',
@@ -165,7 +340,8 @@ export const translations = {
       colAmount: 'পরিমাণ',
       colBalance: 'ব্যালেন্স পরিবর্তন',
       colStatus: 'অবস্থা',
-      receiptTitle: 'লেনদেনের বিস্তারিত রসিদ'
+      receiptTitle: 'লেনদেনের বিস্তারিত রসিদ',
+      searchPlaceholder: 'ট্রানজ্যাকশন আইডি, TrxID বা ধরন খুঁজুন...'
     },
     profile: {
       title: 'প্রোফাইল ম্যানেজমেন্ট ও ২এফএ নিরাপত্তা',
@@ -184,7 +360,7 @@ export const translations = {
       verify2faBtn: 'কোড যাচাই করে সক্রিয় করুন',
       backupCodesTitle: 'ব্যাকআপ রিকভারি কোডসমূহ (নিরাপদ স্থানে রাখুন)'
     },
-    support: {
+      support: {
       title: 'ইন-অ্যাপ লাইভ চ্যাট ও হেল্প সেন্টার',
       subtitle: 'সাধারণ প্রশ্নোত্তর দেখুন অথবা সরাসরি সাপোর্ট টিমের সাথে রিয়েল-টাইমে চ্যাট করুন।',
       faqTitle: 'সচরাচর জিজ্ঞাসিত প্রশ্ন (Help Center)',
@@ -195,6 +371,32 @@ export const translations = {
       sendMessage: 'পাঠান',
       noTickets: 'এখনো কোনো সাপোর্ট টিকেট নেই।'
     },
+    referral: {
+      title: 'বন্ধুদের রেফার করুন ও বোনাস জিতুন',
+      subtitle: 'আপনার রেফারেল কোড বা ইনভাইট লিংক শেয়ার করুন—প্রতিটি সফল আমন্ত্রণে আপনি পাবেন ৳৫০ এবং আপনার বন্ধু পাবে ৳২৫ বোনাস।',
+      yourCodeLabel: 'আপনার রেফারেল কোড',
+      inviteLinkLabel: 'আপনার ইনভাইট লিংক',
+      copyCode: 'কোড কপি করুন',
+      copyLink: 'লিংক কপি করুন',
+      shareBtn: 'শেয়ার করুন',
+      friendsInvited: 'সফল রেফারেল',
+      referralEarned: 'রেফারেল থেকে মোট আয়',
+      rewardSplit: 'প্রতি আমন্ত্রণে পুরস্কার',
+      rewardSplitDesc: 'আপনি ৳৫০ · বন্ধু ৳২৫',
+      redeemTitle: 'বন্ধুর রেফারেল কোড ব্যবহার করুন',
+      redeemSubtitle: 'কোনো বন্ধুর আমন্ত্রণে যোগ দিয়ে থাকলে তার কোডটি এখানে দিয়ে সাথে সাথে ৳২৫ বোনাস নিন (একবারই ব্যবহারযোগ্য)।',
+      redeemPlaceholder: 'যেমন: KPA1B2C3',
+      redeemBtn: 'কোড যাচাই ও ৳২৫ বোনাস নিন',
+      redeeming: 'যাচাই হচ্ছে...',
+      redeemedTitle: 'রেফারেল বোনাস সংগৃহীত হয়েছে',
+      redeemedDesc: 'আপনি সফলভাবে রেফারেল কোড ব্যবহার করে ৳২৫ বোনাস গ্রহণ করেছেন।',
+      historyTitle: 'আমন্ত্রিত বন্ধুদের তালিকা',
+      noHistory: 'এখনো কোনো বন্ধু আপনার রেফারেল কোড ব্যবহার করে যোগ দেয়নি।',
+      colFriend: 'বন্ধু',
+      colBonus: 'আপনার বোনাস',
+      colDate: 'সময়',
+      colStatus: 'অবস্থা'
+    },
     admin: {
       title: 'অ্যাডমিন কন্ট্রোল ও মনিটরিং প্যানেল',
       subtitle: 'মাল্টি-লেভেল পারমিশনসহ রিয়েল-টাইম অ্যানালিটিক্স, পেমেন্ট যাচাই, ইউজার কন্ট্রোল ও অডিট লগ।',
@@ -204,10 +406,25 @@ export const translations = {
         users: 'ইউজার ও অ্যাক্টিভিটি',
         tournaments: 'টুর্নামেন্ট ম্যানেজার',
         games: 'গেম কন্ট্রোল',
+        publicPanel: 'পাবলিক প্যানেল',
         notifications: 'নোটিফিকেশন পাঠান',
         support: 'সাপোর্ট চ্যাট',
         roles: 'রোল ও পারমিশন',
         settings: 'গেটওয়ে সেটিংস'
+      },
+      sync: {
+        lastUpdated: 'সর্বশেষ আপডেট',
+        waiting: 'সিঙ্ক হচ্ছে...',
+        refresh: 'রিফ্রেশ',
+        refreshing: 'সিঙ্ক হচ্ছে...',
+        autoOn: 'অটো সিঙ্ক',
+        autoOff: 'অটো বন্ধ',
+        autoTooltipOn: 'স্বয়ংক্রিয় সিঙ্ক চালু (প্রতি ৩০ সেকেন্ডে) — বন্ধ করতে ক্লিক করুন',
+        autoTooltipOff: 'স্বয়ংক্রিয় সিঙ্ক বন্ধ — প্রতি ৩০ সেকেন্ডে সিঙ্ক চালু করতে ক্লিক করুন',
+        manualTooltip: 'সার্ভার থেকে অ্যানালিটিক্স ও সিস্টেম সেটিংস এখনই রিফ্রেশ করুন',
+        syncedToast: 'অ্যানালিটিক্স ও সিস্টেম সেটিংস সার্ভার থেকে সিঙ্ক হয়েছে!',
+        syncErrorToast: 'সিঙ্ক ব্যর্থ হয়েছে। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
+        offlineNotice: 'অফলাইন — লাইভ সিঙ্ক বন্ধ'
       }
     }
   },
@@ -219,6 +436,7 @@ export const translations = {
       tournaments: 'Tournaments',
       wallet: 'Wallet & Pay',
       transactions: 'Ledger & Earnings',
+      referral: 'Referral',
       profile: 'Profile & 2FA',
       support: 'Support & Help',
       admin: 'Admin Console',
@@ -230,6 +448,9 @@ export const translations = {
       navPayments: 'bKash & Nagad',
       navHelp: 'Help',
       ctaSignIn: 'Sign In with Google',
+      adminLogin: 'Admin Portal',
+      adminLoginTitle: 'Admin Login Portal',
+      adminLoginSubtitle: 'Authorized system administrators only',
       heroKicker: 'Skill-Based Gaming & Tournament Platform',
       heroTitle: 'Play with Skill, Cash Out Fast via bKash & Nagad',
       heroSubtitle:
@@ -239,7 +460,7 @@ export const translations = {
       statPayoutSpeed: 'Fast Withdrawal Verification',
       statGateways: 'bKash, Nagad, Rocket & Card',
       statSecurity: 'TOTP 2FA & Transparent Ledger',
-      statGames: '7 Skill Games & Live Cups',
+      statGames: '11 Skill Games & Live Cups',
       gamesTitle: 'Competitive Games & Tournaments',
       gamesSubtitle: 'Every match result and payout is recorded immediately in your wallet and transparent ledger.',
       paymentsTitle: 'Verified Gateways & Multi-Layer Security',
@@ -281,6 +502,8 @@ export const translations = {
       lockedBalance: 'Pending Withdrawals',
       totalWon: 'Total Game & Cup Earnings',
       gamesPlayed: 'Matches Played',
+      winStreak: 'Win Streak',
+      winStreakMilestone: '🔥 3+ Win Streak Milestone Reached!',
       earningsTitle: 'Earnings Source Breakdown',
       earningsGame: 'Game Winnings',
       earningsTournament: 'Tournament Prizes',
@@ -289,7 +512,20 @@ export const translations = {
       quickPlayTitle: 'Quick-Launch Games',
       recentLedgerTitle: 'Recent Transparent Ledger',
       liveTournamentsTitle: 'Active Tournaments',
-      viewAll: 'View All'
+      viewAll: 'View All',
+      dailyCheckIn: {
+        title: 'Daily Check-In Reward',
+        subtitle: 'Claim a bonus once every 24 hours—keep your daily streak alive for bigger rewards.',
+        streakLabel: 'Current Streak',
+        daysUnit: 'days',
+        dayLabel: 'Day',
+        claimBtn: 'Claim Bonus',
+        claiming: 'Claiming...',
+        claimedLabel: 'Claimed Today',
+        nextIn: 'Next check-in in',
+        readyNow: 'Ready to claim',
+        offlineNote: 'Connect to the internet to claim today’s bonus.'
+      }
     },
     games: {
       title: 'Skill Games Arena',
@@ -299,33 +535,164 @@ export const translations = {
       insufficientBalance: 'Insufficient available balance. Please deposit funds.',
       tournamentBadge: 'Tournament Mode Active',
       exitTournament: 'Exit Tournament Mode',
+      tutorialToggle: 'How to Play',
+      tutorialHide: 'Hide Tutorial',
+      tutorialHeading: 'Step-by-Step Guide',
+      tutorialTipLabel: 'Tip',
+      watchReel: 'Watch Screen Tutorial Reel',
+      reelLabel: 'Reel',
+      reelSubtitle: 'Screen Video Tutorial',
+      reelPlay: 'Play',
+      reelPause: 'Pause',
+      reelReplay: 'Replay',
+      reelPrevGame: 'Prev Game',
+      reelNextGame: 'Next Game',
+      reelStepLabel: 'Step',
+      voiceOn: 'Voice On',
+      voiceOff: 'Voice Off',
+      voiceNarrating: 'Voice Guide',
       cards21: {
         name: 'Royal 21 Card Duel',
-        desc: 'Strategic 21 card table against the dealer. Earn 2.0x on win and 2.5x on natural 21.'
+        desc: 'Strategic 21 card table against the dealer. Earn 2.0x on win and 2.5x on natural 21.',
+        tutorial: {
+          steps: [
+            'Pick your stake and click Deal to receive 2 cards while the dealer reveals 1 card.',
+            'Choose Hit to draw another card toward 21, or Stand to lock in your current total.',
+            'Aces count as 11 or 1 and face cards (J, Q, K) count as 10; going over 21 busts immediately.',
+            'The dealer draws until reaching at least 17—beat the dealer total or hit Natural 21 to win.'
+          ],
+          tip: 'A two-card 21 pays 2.5x; standing on 17+ when the dealer shows 4–6 reduces bust risk.'
+        }
       },
       treasureGrid: {
         name: 'Emerald Vault Grid',
-        desc: 'Uncover emerald crystals across a 5x5 tactical grid. Cash out anytime before hitting a hazard.'
+        desc: 'Uncover emerald crystals across a 5x5 tactical grid. Cash out anytime before hitting a hazard.',
+        tutorial: {
+          steps: [
+            'Choose how many hidden mines to place on the 5x5 grid and press Start.',
+            'Click tiles to uncover emerald crystals—each safe crystal raises your payout multiplier.',
+            'Press Cash Out after any safe pick to lock in your current multiplier payout immediately.',
+            'Uncovering a hidden mine ends the round and forfeits the stake.'
+          ],
+          tip: 'Fewer mines give steadier streaks, while more mines boost the multiplier per tile faster.'
+        }
       },
       mosaic2048: {
         name: 'Tile 2048 Clash',
-        desc: 'Merge numbered ceramic tiles strategically. Score 512+ for 1.2x, 1200+ for 1.6x, 2500+ for 2.2x.'
+        desc: 'Merge numbered ceramic tiles strategically. Score 512+ for 1.2x, 1200+ for 1.6x, 2500+ for 2.2x.',
+        tutorial: {
+          steps: [
+            'Slide all tiles across the 4x4 board using arrow keys or the directional buttons.',
+            'Matching tiles that collide merge into double their value and add to your score.',
+            'Reach payout tiers at 512+ (1.2x), 1200+ (1.6x), and 2500+ (2.2x).',
+            'Cash out once you pass a target tier or keep merging until no valid moves remain.'
+          ],
+          tip: 'Anchor your highest tile in one corner and build descending values along that edge.'
+        }
       },
       speedBlitz: {
         name: 'Speed Math & Logic Blitz',
-        desc: 'Solve rapid arithmetic challenges in 30 seconds. Score 600+ for 1.8x and 1000+ for 2.5x.'
+        desc: 'Solve rapid arithmetic challenges in 30 seconds. Score 600+ for 1.8x and 1000+ for 2.5x.',
+        tutorial: {
+          steps: [
+            'Press Start to launch the 30-second countdown and rapid arithmetic prompts.',
+            'Select the correct answer from the 4 choices—correct picks build your streak bonus.',
+            'Wrong answers reset your streak to zero and deduct 30 points from your score.',
+            'Finish the 30s sprint with 600+ points for 1.8x or 1000+ points for 2.5x payout.'
+          ],
+          tip: 'A 5-answer streak boosts every correct prompt up to 180 points, so accuracy beats blind guessing.'
+        }
       },
       memoryFlip: {
         name: 'Pattern Memory Matrix',
-        desc: 'Match all 8 geometric tile pairs on the 4x4 grid with minimal moves for up to 2.2x payout.'
+        desc: 'Match all 8 geometric tile pairs on the 4x4 grid with minimal moves for up to 2.2x payout.',
+        tutorial: {
+          steps: [
+            'Click Start to begin uncovering the 16 face-down tiles containing 8 matching pairs.',
+            'Flip two tiles per move; matching symbols stay open and add consecutive streak points.',
+            'Clear the entire board in 12 moves or fewer for 2.2x, 16 or fewer for 1.6x, or 20 or fewer for 1.2x.',
+            'Mismatched tiles flip back briefly so you can memorize their coordinates.'
+          ],
+          tip: 'Open tiles systematically row by row on your first turns to map out pairs quickly.'
+        }
       },
       diceDuel: {
         name: 'Tactical Dice Duel',
-        desc: 'Pick a target zone on twin dice—Low (2–6), Lucky 7 (3.5x), High (8–12), or Parity—and roll for instant payouts.'
+        desc: 'Pick a target zone on twin dice—Low (2–6), Lucky 7 (3.5x), High (8–12), or Parity—and roll for instant payouts.',
+        tutorial: {
+          steps: [
+            'Select one of the 5 target zones: Low (2–6), Lucky 7, High (8–12), Even, or Odd.',
+            'Review the win probability and multiplier shown on each zone (up to 3.5x on Lucky 7).',
+            'Click Roll Dice to throw the pair of six-sided dice.',
+            'If the combined sum matches your chosen zone, your payout settles immediately.'
+          ],
+          tip: 'Low, High, Even, and Odd offer steady hit rates, while Lucky 7 targets high-multiplier swings.'
+        }
       },
       colorReflex: {
         name: 'Chroma Reflex Sprint',
-        desc: 'Identify the true ink color under Stroop interference in 25 seconds. Score 550+ for 1.7x or 900+ for 2.4x.'
+        desc: 'Identify the true ink color under Stroop interference in 25 seconds. Score 550+ for 1.7x or 900+ for 2.4x.',
+        tutorial: {
+          steps: [
+            'Press Start to begin the 25-second Stroop reflex challenge.',
+            'Ignore what the word spells—click the button matching the ink color of the displayed text.',
+            'Each correct match extends your streak and increases points earned per click.',
+            'Finish with 550+ points for 1.7x or 900+ points for 2.4x payout.'
+          ],
+          tip: 'Focus on the color hue rather than reading the letters to maintain an unbroken streak.'
+        }
+      },
+      ludoArena: {
+        name: 'Royal Ludo Classic',
+        desc: 'Race your tokens around the classic 15x15 Ludo board against the tactical bot, capture rivals, and earn 2.2x–2.8x payout.',
+        tutorial: {
+          steps: [
+            'Choose 2-Token (2.2x) or 4-Token (2.8x) mode and press Start.',
+            'Roll a 6 to deploy a token from your yard, then click any highlighted token to advance.',
+            'Landing on a rival token outside star-marked safe squares sends it back and grants a bonus roll.',
+            'Move all of your tokens into the center home triangle before the bot to win.'
+          ],
+          tip: 'Park tokens on star safe squares whenever possible to guard against captures.'
+        }
+      },
+      sholoGuti: {
+        name: 'Sholo Guti (16 Beads)',
+        desc: 'Traditional 37-point Bengali 16 Beads strategy board. Chain tactical jumps to capture all rival beads for 2.4x payout.',
+        tutorial: {
+          steps: [
+            'You control the bottom 16 emerald beads; click a bead and move one step along any connected line.',
+            'Jump over an adjacent bot bead into an empty collinear node directly behind it to capture it.',
+            'When another capture is available from the landing spot, continue chaining jumps in the same turn.',
+            'Eliminate all rival beads or block every opponent move to win the 2.4x payout.'
+          ],
+          tip: 'Control the center 5x5 intersections early to open multi-directional chain captures.'
+        }
+      },
+      carromClash: {
+        name: 'Carrom Strike Clash',
+        desc: 'Aim and strike across a real-physics Carrom board. Pocket all your white carrom men and cover the Queen for 2.3x payout.',
+        tutorial: {
+          steps: [
+            'Position your striker along the bottom baseline within your 20-second shot timer.',
+            'Drag back on the board (or adjust angle and power sliders) and release to strike.',
+            'Pocket all 5 white carrom men; if you sink the red Queen, pocket a white piece next to cover it.',
+            'Clear all white pieces and the covered Queen before the bot clears all black pieces to win 2.3x.'
+          ],
+          tip: 'Pocketing your own white piece earns an extra turn—set up an easy white shot before taking the Queen.'
+        }
+      },
+      snakesLadders: {
+        name: 'Snakes & Ladders Sprint',
+        desc: 'Climb wooden ladders, dodge serpents, and reach square 100 ahead of the bot opponent for 2.0x payout.',
+        tutorial: {
+          steps: [
+            'Click Roll Dice on your turn to advance along the numbered 1–100 path.',
+            'Land at the base of a wooden ladder to climb straight up to its top square.',
+            'Avoid serpent heads—landing on one slides your token down to its tail.',
+            'Reach square 100 ahead of the bot opponent to claim the 2.0x payout.'
+          ],
+          tip: 'Near square 100, you need the exact roll or less to land cleanly—plan around the snake on 99.'
+        }
       },
       maintenanceNotice: 'This game is currently under maintenance by an administrator.',
       practiceOnlyNotice: 'Admin policy restricts this game to Free Practice mode right now.',
@@ -364,7 +731,32 @@ export const translations = {
       gatewayBkash: 'bKash',
       gatewayNagad: 'Nagad',
       gatewayRocket: 'Rocket',
-      gatewayCard: 'Bank / Card'
+      gatewayCard: 'Bank / Card',
+      tutorialToggleDeposit: 'How to Deposit?',
+      tutorialToggleWithdraw: 'How to Withdraw?',
+      tutorialHide: 'Hide Tutorial',
+      watchDepositReel: 'Watch Deposit Tutorial Reel',
+      watchWithdrawReel: 'Watch Withdraw Tutorial Reel',
+      depositReelTitle: 'Deposit Guide',
+      withdrawReelTitle: 'Withdraw Guide',
+      depositTutorial: {
+        steps: [
+          'Pick bKash, Nagad, Rocket, or Bank/Card and copy the verified merchant number.',
+          'Open your mobile wallet app, complete "Send Money / Cash In", and copy the TrxID.',
+          'Enter the deposit amount (৳), your sender number, and the exact TrxID into the form.',
+          'Tap "Submit Deposit Request"—your wallet balance updates as soon as verification completes.'
+        ],
+        tip: 'Double-check your TrxID and sender number so finance verification approves without delay.'
+      },
+      withdrawTutorial: {
+        steps: [
+          'Switch to "Fast Withdraw" and select bKash, Nagad, Rocket, or Bank/Card.',
+          'Enter your withdrawal amount (৳) or pick a quick preset amount within your balance.',
+          'Provide your receiving 11-digit wallet number and enter your 6-digit 2FA code if enabled.',
+          'Tap "Request Fast Withdrawal"—funds lock safely while processing and settle to your account.'
+        ],
+        tip: 'Bind your payout numbers and enable 2FA in Profile & Security for faster, protected withdrawals.'
+      }
     },
     transactions: {
       title: 'Transparent Transaction Log & Earnings',
@@ -375,7 +767,8 @@ export const translations = {
       colAmount: 'Amount',
       colBalance: 'Balance Delta',
       colStatus: 'Status',
-      receiptTitle: 'Transaction Receipt Details'
+      receiptTitle: 'Transaction Receipt Details',
+      searchPlaceholder: 'Search by Transaction ID or type...'
     },
     profile: {
       title: 'Profile Management & 2FA Security',
@@ -405,6 +798,32 @@ export const translations = {
       sendMessage: 'Send',
       noTickets: 'No support tickets yet.'
     },
+    referral: {
+      title: 'Refer-a-Friend & Earn Rewards',
+      subtitle: 'Share your personal referral code or invite link—you earn ৳50 and your friend gets ৳25 instantly.',
+      yourCodeLabel: 'Your Referral Code',
+      inviteLinkLabel: 'Your Invite Link',
+      copyCode: 'Copy Code',
+      copyLink: 'Copy Invite Link',
+      shareBtn: 'Share Link',
+      friendsInvited: 'Friends Invited',
+      referralEarned: 'Total Referral Earned',
+      rewardSplit: 'Reward Split',
+      rewardSplitDesc: 'You ৳50 · Friend ৳25',
+      redeemTitle: 'Apply a Friend’s Referral Code',
+      redeemSubtitle: 'Invited by a friend? Enter their referral code once to unlock an instant ৳25 wallet bonus.',
+      redeemPlaceholder: 'e.g. KPA1B2C3',
+      redeemBtn: 'Apply Code & Claim ৳25',
+      redeeming: 'Applying...',
+      redeemedTitle: 'Referral Bonus Claimed',
+      redeemedDesc: 'You redeemed a friend’s referral code and received your ৳25 welcome bonus.',
+      historyTitle: 'Invited Friends History',
+      noHistory: 'No friends have redeemed your referral code yet. Share your link to start earning!',
+      colFriend: 'Friend',
+      colBonus: 'Your Bonus',
+      colDate: 'Date',
+      colStatus: 'Status'
+    },
     admin: {
       title: 'Admin Console & Activity Monitoring',
       subtitle: 'Multi-level RBAC control center for analytics, payment verification, user management, and audit logs.',
@@ -414,10 +833,25 @@ export const translations = {
         users: 'Users & Activity',
         tournaments: 'Tournaments',
         games: 'Game Controls',
+        publicPanel: 'Public Panel',
         notifications: 'Send Alerts',
         support: 'Support Queue',
         roles: 'Roles & Permissions',
         settings: 'Gateway Config'
+      },
+      sync: {
+        lastUpdated: 'Last updated',
+        waiting: 'Syncing...',
+        refresh: 'Refresh',
+        refreshing: 'Syncing...',
+        autoOn: 'Auto',
+        autoOff: 'Auto Off',
+        autoTooltipOn: 'Auto-refresh enabled (every 30s) — click to pause',
+        autoTooltipOff: 'Auto-refresh paused — click to enable 30s sync',
+        manualTooltip: 'Sync analytics & system settings from server now',
+        syncedToast: 'Analytics & system settings synced from server!',
+        syncErrorToast: 'Sync failed. Please check your connection and try again.',
+        offlineNotice: 'Offline — live sync paused'
       }
     }
   }

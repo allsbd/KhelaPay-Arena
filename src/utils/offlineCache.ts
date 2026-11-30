@@ -1,4 +1,4 @@
-import { AdminRecord, Tournament, TransactionRecord, UserPrivateInfo, UserProfile } from '../types';
+import { AdminRecord, ReferralRecord, Tournament, TransactionRecord, UserPrivateInfo, UserProfile } from '../types';
 
 const OFFLINE_CACHE_KEY = 'khelapay_offline_cache_v1';
 
@@ -13,6 +13,7 @@ export interface OfflineSnapshot {
   adminRecord: AdminRecord | null;
   transactions: TransactionRecord[];
   tournaments: Tournament[];
+  referrals?: ReferralRecord[];
   lastSyncedAt: number;
 }
 
@@ -58,6 +59,7 @@ function serializeTimestampField(val: unknown): unknown {
 function sanitizeProfile(profile: UserProfile): UserProfile {
   return {
     ...profile,
+    lastCheckInAt: serializeTimestampField(profile.lastCheckInAt),
     createdAt: serializeTimestampField(profile.createdAt),
     updatedAt: serializeTimestampField(profile.updatedAt)
   };
@@ -92,6 +94,13 @@ function sanitizeTournaments(cups: Tournament[]): Tournament[] {
   }));
 }
 
+function sanitizeReferrals(items: ReferralRecord[] = []): ReferralRecord[] {
+  return items.slice(0, 50).map((item) => ({
+    ...item,
+    createdAt: serializeTimestampField(item.createdAt)
+  }));
+}
+
 export function saveOfflineSnapshot(params: {
   uid: string;
   userProfile: UserProfile;
@@ -99,6 +108,7 @@ export function saveOfflineSnapshot(params: {
   adminRecord: AdminRecord | null;
   transactions: TransactionRecord[];
   tournaments: Tournament[];
+  referrals?: ReferralRecord[];
 }): number {
   const now = Date.now();
   try {
@@ -115,6 +125,7 @@ export function saveOfflineSnapshot(params: {
         : null,
       transactions: sanitizeTransactions(params.transactions),
       tournaments: sanitizeTournaments(params.tournaments),
+      referrals: sanitizeReferrals(params.referrals),
       lastSyncedAt: now
     };
     localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify(payload));

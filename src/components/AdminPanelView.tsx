@@ -1,18 +1,33 @@
-import React, { useState, useEffect } from 'react';
-import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  collection,
+  doc,
+  getDocFromServer,
+  getDocsFromServer,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  Timestamp,
+  where
+} from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   ActivityLog,
   AdminPermission,
   AdminRecord,
   ALL_GAME_IDS,
+  CommissionMode,
+  DEFAULT_GAME_CONFIG,
   DEFAULT_GAME_SETTINGS,
+  DEFAULT_PUBLIC_PANEL_SETTINGS,
   GameControlConfig,
   GameControlSettings,
   GameId,
   GameSessionRecord,
   GatewaySettings,
   Language,
+  PublicPanelSettings,
   ROLE_DEFAULT_PERMISSIONS,
   SupportMessage,
   SupportTicket,
@@ -29,6 +44,7 @@ import {
   adminReviewTransaction,
   adminSaveGameSettings,
   adminSaveGatewaySettings,
+  adminSavePublicSettings,
   adminSendNotification,
   adminToggleUserBlock,
   adminUpdateTicketStatus,
@@ -36,26 +52,59 @@ import {
   sendSupportMessage
 } from '../services/firestoreService';
 import { downloadCsv } from '../utils/exportCsv';
+import {
+  formatCompactBdt,
+  formatCurrencyBdt,
+  formatLocalizedDate,
+  formatRelativeTimeAgo,
+  getLocale
+} from '../utils/formatters';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { extractTimestampMillis } from '../utils/offlineCache';
 import { AvatarDisplay } from './AvatarDisplay';
+import { AdminTrendsChart } from './AdminTrendsChart';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  XAxis,
+  YAxis
+} from 'recharts';
+import { GAME_CATALOG, mergeGameSettings, sanitizeGameControlConfig } from '../utils/gameCatalog';
 import {
   BarChart3,
   BellRing,
   Check,
+  ChevronDown,
+  Clock,
   Download,
   Gamepad2,
+  Globe,
+  Image as ImageIcon,
   Lock,
   MessageSquare,
+  Percent,
+  Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Send,
   Settings,
   Shield,
+  SlidersHorizontal,
+  Trash2,
   Trophy,
   Unlock,
   Users,
   Wallet,
+  WifiOff,
   X
 } from 'lucide-react';
+
+const AUTO_REFRESH_INTERVAL_SEC = 30;
 
 interface AdminPanelViewProps {
   currentUser: UserProfile;
@@ -63,8 +112,15 @@ interface AdminPanelViewProps {
   tournaments: Tournament[];
   gatewaySettings: GatewaySettings;
   gameSettings: GameControlSettings;
+  publicSettings: PublicPanelSettings;
   lang: Language;
   onNotifyToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
+  onSystemSettingsSynced?: (synced: {
+    gatewaySettings?: GatewaySettings;
+    gameSettings?: GameControlSettings;
+    publicSettings?: PublicPanelSettings;
+    tournaments?: Tournament[];
+  }) => void;
 }
 
 type AdminTab =
@@ -72,6 +128,7 @@ type AdminTab =
   | 'payments'
   | 'users'
   | 'games'
+  | 'public_panel'
   | 'tournaments'
   | 'notifications'
   | 'support'
@@ -82,6 +139,7 @@ const ALL_PERMISSIONS: AdminPermission[] = [
   'approve_payments',
   'manage_users',
   'manage_games',
+  'manage_public_panel',
   'manage_tournaments',
   'send_broadcasts',
   'reply_support',
@@ -89,16 +147,101 @@ const ALL_PERMISSIONS: AdminPermission[] = [
   'view_analytics'
 ];
 
+interface VolumeBarDatum {
+  key: string;
+  label: string;
+  value: number;
+  count: number;
+  sharePct: number;
+  latestTxMs: number;
+  reportDateMs: number;
+  color: string;
+}
+
+interface VolumeBarTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload?: VolumeBarDatum }>;
+  lang: Language;
+}
+
+const VolumeOverviewTooltip: React.FC<VolumeBarTooltipProps> = ({ active, payload, lang }) => {
+  if (!active || !payload || payload.length === 0) return null;
+  const item = payload[0]?.payload;
+  if (!item) return null;
+
+  const locale = getLocale(lang);
+  const dateContext =
+    item.latestTxMs > 0
+      ? formatLocalizedDate(item.latestTxMs, lang, 'datetime')
+      : formatLocalizedDate(item.reportDateMs, lang, 'full');
+  const dateCaption =
+    item.latestTxMs > 0
+      ? lang === 'bn'
+        ? 'সর্বশেষ লেনদেন'
+        : 'Latest Tx'
+      : lang === 'bn'
+      ? 'রিপোর্ট তারিখ'
+      : 'As of';
+
+  return (
+    <div className="min-w-[220px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm px-3.5 py-3 shadow-xl text-xs">
+      <div className="pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100">
+          <span
+            className="w-2.5 h-2.5 rounded-sm inline-block shrink-0"
+            style={{ backgroundColor: item.color }}
+          />
+          <span>{item.label}</span>
+        </div>
+        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+          {dateCaption}: {dateContext}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-6">
+          <span className="text-slate-600 dark:text-slate-300">
+            {lang === 'bn' ? 'মোট পরিমাণ' : 'Total Amount'}
+          </span>
+          <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+            {formatCurrencyBdt(item.value, lang, {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2
+            })}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-6 text-[11px] text-slate-500 dark:text-slate-400">
+          <span>{lang === 'bn' ? 'লেনদেন সংখ্যা' : 'Transactions'}</span>
+          <span className="font-mono tabular-nums">{item.count.toLocaleString(locale)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-6 text-[11px] text-slate-500 dark:text-slate-400">
+          <span>{lang === 'bn' ? 'মোট ভলিউমের অংশ' : 'Volume Share'}</span>
+          <span className="font-mono tabular-nums">
+            {item.sharePct.toLocaleString(locale, {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1
+            })}
+            %
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   currentUser,
   adminRecord,
   tournaments,
   gatewaySettings,
   gameSettings,
+  publicSettings,
   lang,
-  onNotifyToast
+  onNotifyToast,
+  onSystemSettingsSynced
 }) => {
   const t = useT(lang);
+  const isOnline = useOnlineStatus();
   const hasPerm = (p: AdminPermission) =>
     adminRecord.role === 'super_admin' || adminRecord.permissions.includes(p);
 
@@ -112,10 +255,29 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [allTx, setAllTx] = useState<TransactionRecord[]>([]);
+  const [thirtyDayTx, setThirtyDayTx] = useState<TransactionRecord[]>([]);
+  const [trendsUsersLoading, setTrendsUsersLoading] = useState(true);
+  const [trendsTxLoading, setTrendsTxLoading] = useState(true);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [allTickets, setAllTickets] = useState<SupportTicket[]>([]);
   const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
   const [gameSessions, setGameSessions] = useState<GameSessionRecord[]>([]);
+
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [syncError, setSyncError] = useState(false);
+  const [autoRefreshEnabled, setAutoRefreshEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = localStorage.getItem('kp_admin_auto_refresh');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [autoCountdown, setAutoCountdown] = useState(AUTO_REFRESH_INTERVAL_SEC);
+  const [clockTickMs, setClockTickMs] = useState(() => Date.now());
+  const refreshInFlightRef = useRef(false);
 
   // Payment filter & review note
   const [txStatusFilter, setTxStatusFilter] = useState<'pending' | 'all'>('pending');
@@ -154,6 +316,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [cupMax, setCupMax] = useState('100');
 
   // Gateway config form
+  type LiveSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
   const [gwForm, setGwForm] = useState({
     bkashMerchant: gatewaySettings.bkashMerchant,
     nagadMerchant: gatewaySettings.nagadMerchant,
@@ -162,8 +326,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     minWithdraw: String(gatewaySettings.minWithdraw),
     maintenanceMode: gatewaySettings.maintenanceMode
   });
+  const [gwSaveStatus, setGwSaveStatus] = useState<LiveSaveStatus>('idle');
+  const gwDebounceRef = useRef<number | null>(null);
+  const gwLocalGuardUntilRef = useRef<number>(0);
+  const gwLatestRef = useRef(gwForm);
+  gwLatestRef.current = gwForm;
 
   useEffect(() => {
+    if (Date.now() < gwLocalGuardUntilRef.current || gwDebounceRef.current) return;
     setGwForm({
       bkashMerchant: gatewaySettings.bkashMerchant,
       nagadMerchant: gatewaySettings.nagadMerchant,
@@ -178,64 +348,375 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [gameForm, setGameForm] = useState<{
     globalMaintenance: boolean;
     globalNotice: string;
+    globalCommissionPercent: number;
+    commissionMode: CommissionMode;
     games: Record<GameId, GameControlConfig>;
-  }>({
-    globalMaintenance: gameSettings.globalMaintenance,
-    globalNotice: gameSettings.globalNotice,
-    games: gameSettings.games
+  }>(() => {
+    const merged = mergeGameSettings(gameSettings);
+    return {
+      globalMaintenance: merged.globalMaintenance,
+      globalNotice: merged.globalNotice,
+      globalCommissionPercent: merged.globalCommissionPercent,
+      commissionMode: merged.commissionMode,
+      games: merged.games
+    };
   });
   const [savingGames, setSavingGames] = useState(false);
+  const [gameSaveStatus, setGameSaveStatus] = useState<LiveSaveStatus>('idle');
+  const [expandedGameIds, setExpandedGameIds] = useState<Partial<Record<GameId, boolean>>>({});
+  const [failedGameIcons, setFailedGameIcons] = useState<Record<string, boolean>>({});
+  const gameDebounceRef = useRef<number | null>(null);
+  const gameLocalGuardUntilRef = useRef<number>(0);
+  const gameLatestRef = useRef(gameForm);
+  gameLatestRef.current = gameForm;
 
   useEffect(() => {
+    if (Date.now() < gameLocalGuardUntilRef.current || gameDebounceRef.current) return;
+    const merged = mergeGameSettings(gameSettings);
     setGameForm({
-      globalMaintenance: gameSettings.globalMaintenance,
-      globalNotice: gameSettings.globalNotice,
-      games: gameSettings.games
+      globalMaintenance: merged.globalMaintenance,
+      globalNotice: merged.globalNotice,
+      globalCommissionPercent: merged.globalCommissionPercent,
+      commissionMode: merged.commissionMode,
+      games: merged.games
     });
   }, [gameSettings]);
 
+  // Public landing panel form
+  const [publicForm, setPublicForm] = useState<Omit<PublicPanelSettings, 'updatedBy' | 'updatedAt'>>(() => {
+    const { updatedBy: _u, updatedAt: _t, ...rest } = publicSettings;
+    return rest;
+  });
+  const [savingPublic, setSavingPublic] = useState(false);
+  const [publicSaveStatus, setPublicSaveStatus] = useState<LiveSaveStatus>('idle');
+  const publicDebounceRef = useRef<number | null>(null);
+  const publicLocalGuardUntilRef = useRef<number>(0);
+  const publicLatestRef = useRef(publicForm);
+  publicLatestRef.current = publicForm;
+
+  useEffect(() => {
+    if (Date.now() < publicLocalGuardUntilRef.current || publicDebounceRef.current) return;
+    const { updatedBy: _u, updatedAt: _t, ...rest } = publicSettings;
+    setPublicForm(rest);
+  }, [publicSettings]);
+
+  const [finalizingCupId, setFinalizingCupId] = useState<string | null>(null);
+  const [unblockingUid, setUnblockingUid] = useState<string | null>(null);
+
   // Real-time listeners for Admin Console
   useEffect(() => {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setHours(0, 0, 0, 0);
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
+
+    const markSynced = () => {
+      setLastUpdatedAt(Date.now());
+      setSyncError(false);
+    };
+
     const unsubUsers = onSnapshot(
       collection(db, 'users'),
-      (snap) => setAllUsers(snap.docs.map((d) => d.data() as UserProfile)),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'users')
+      (snap) => {
+        setAllUsers(snap.docs.map((d) => d.data() as UserProfile));
+        setTrendsUsersLoading(false);
+        markSynced();
+      },
+      (err) => {
+        setTrendsUsersLoading(false);
+        handleFirestoreError(err, OperationType.LIST, 'users');
+      }
     );
     const unsubTx = onSnapshot(
       query(collection(db, 'transactions'), orderBy('createdAt', 'desc'), limit(150)),
-      (snap) => setAllTx(snap.docs.map((d) => d.data() as TransactionRecord)),
+      (snap) => {
+        setAllTx(snap.docs.map((d) => d.data() as TransactionRecord));
+        markSynced();
+      },
       (err) => handleFirestoreError(err, OperationType.LIST, 'transactions')
+    );
+    const unsubAnalyticsTx = onSnapshot(
+      query(
+        collection(db, 'transactions'),
+        where('createdAt', '>=', Timestamp.fromDate(thirtyDaysAgo)),
+        orderBy('createdAt', 'desc'),
+        limit(2000)
+      ),
+      (snap) => {
+        setThirtyDayTx(snap.docs.map((d) => d.data() as TransactionRecord));
+        setTrendsTxLoading(false);
+        markSynced();
+      },
+      (err) => {
+        setTrendsTxLoading(false);
+        handleFirestoreError(err, OperationType.LIST, 'transactions');
+      }
     );
     const unsubLogs = onSnapshot(
       query(collection(db, 'activityLogs'), orderBy('createdAt', 'desc'), limit(100)),
-      (snap) => setActivityLogs(snap.docs.map((d) => d.data() as ActivityLog)),
+      (snap) => {
+        setActivityLogs(snap.docs.map((d) => d.data() as ActivityLog));
+        markSynced();
+      },
       (err) => handleFirestoreError(err, OperationType.LIST, 'activityLogs')
     );
-    const unsubTickets = onSnapshot(
-      query(collection(db, 'supportTickets'), orderBy('updatedAt', 'desc'), limit(60)),
-      (snap) => setAllTickets(snap.docs.map((d) => d.data() as SupportTicket)),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'supportTickets')
-    );
+    const canListSupport =
+      adminRecord.role === 'super_admin' || adminRecord.role === 'moderator';
+    const unsubTickets = canListSupport
+      ? onSnapshot(
+          query(collection(db, 'supportTickets'), orderBy('updatedAt', 'desc'), limit(60)),
+          (snap) => {
+            setAllTickets(snap.docs.map((d) => d.data() as SupportTicket));
+            markSynced();
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'supportTickets')
+        )
+      : () => {};
     const unsubAdmins = onSnapshot(
       collection(db, 'admins'),
-      (snap) => setAdminRecords(snap.docs.map((d) => d.data() as AdminRecord)),
+      (snap) => {
+        setAdminRecords(snap.docs.map((d) => d.data() as AdminRecord));
+        markSynced();
+      },
       (err) => handleFirestoreError(err, OperationType.LIST, 'admins')
     );
     const unsubSessions = onSnapshot(
       query(collection(db, 'gameSessions'), orderBy('createdAt', 'desc'), limit(200)),
-      (snap) => setGameSessions(snap.docs.map((d) => d.data() as GameSessionRecord)),
+      (snap) => {
+        setGameSessions(snap.docs.map((d) => d.data() as GameSessionRecord));
+        markSynced();
+      },
       (err) => handleFirestoreError(err, OperationType.LIST, 'gameSessions')
     );
 
     return () => {
       unsubUsers();
       unsubTx();
+      unsubAnalyticsTx();
       unsubLogs();
       unsubTickets();
       unsubAdmins();
       unsubSessions();
     };
-  }, []);
+  }, [adminRecord.role]);
+
+  useEffect(() => {
+    setLastUpdatedAt((prev) => (prev === null ? prev : Date.now()));
+  }, [gatewaySettings, gameSettings, publicSettings, tournaments]);
+
+  const handleSyncNow = useCallback(
+    async (isAuto = false) => {
+      if (!isOnline) {
+        if (!isAuto) {
+          onNotifyToast(t.admin.sync.offlineNotice, 'error');
+        }
+        return;
+      }
+      if (refreshInFlightRef.current) return;
+
+      refreshInFlightRef.current = true;
+      setIsRefreshing(true);
+
+      try {
+        const thirtyDaysAgo = new Date();
+        thirtyDaysAgo.setHours(0, 0, 0, 0);
+        thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
+
+        const canListSupport =
+          adminRecord.role === 'super_admin' || adminRecord.role === 'moderator';
+
+        const [
+          usersRes,
+          txRes,
+          analyticsTxRes,
+          logsRes,
+          adminsRes,
+          sessionsRes,
+          ticketsRes,
+          tournamentsRes,
+          gatewayRes,
+          gameCfgRes,
+          publicCfgRes
+        ] = await Promise.allSettled([
+          getDocsFromServer(collection(db, 'users')),
+          getDocsFromServer(
+            query(collection(db, 'transactions'), orderBy('createdAt', 'desc'), limit(150))
+          ),
+          getDocsFromServer(
+            query(
+              collection(db, 'transactions'),
+              where('createdAt', '>=', Timestamp.fromDate(thirtyDaysAgo)),
+              orderBy('createdAt', 'desc'),
+              limit(2000)
+            )
+          ),
+          getDocsFromServer(
+            query(collection(db, 'activityLogs'), orderBy('createdAt', 'desc'), limit(100))
+          ),
+          getDocsFromServer(collection(db, 'admins')),
+          getDocsFromServer(
+            query(collection(db, 'gameSessions'), orderBy('createdAt', 'desc'), limit(200))
+          ),
+          canListSupport
+            ? getDocsFromServer(
+                query(collection(db, 'supportTickets'), orderBy('updatedAt', 'desc'), limit(60))
+              )
+            : Promise.resolve(null),
+          getDocsFromServer(
+            query(collection(db, 'tournaments'), orderBy('createdAt', 'desc'), limit(30))
+          ),
+          getDocFromServer(doc(db, 'systemConfig', 'gatewaySettings')),
+          getDocFromServer(doc(db, 'systemConfig', 'gameSettings')),
+          getDocFromServer(doc(db, 'systemConfig', 'publicSettings'))
+        ]);
+
+        let fulfilledCount = 0;
+
+        if (usersRes.status === 'fulfilled') {
+          setAllUsers(usersRes.value.docs.map((d) => d.data() as UserProfile));
+          setTrendsUsersLoading(false);
+          fulfilledCount += 1;
+        }
+        if (txRes.status === 'fulfilled') {
+          setAllTx(txRes.value.docs.map((d) => d.data() as TransactionRecord));
+          fulfilledCount += 1;
+        }
+        if (analyticsTxRes.status === 'fulfilled') {
+          setThirtyDayTx(analyticsTxRes.value.docs.map((d) => d.data() as TransactionRecord));
+          setTrendsTxLoading(false);
+          fulfilledCount += 1;
+        }
+        if (logsRes.status === 'fulfilled') {
+          setActivityLogs(logsRes.value.docs.map((d) => d.data() as ActivityLog));
+          fulfilledCount += 1;
+        }
+        if (adminsRes.status === 'fulfilled') {
+          setAdminRecords(adminsRes.value.docs.map((d) => d.data() as AdminRecord));
+          fulfilledCount += 1;
+        }
+        if (sessionsRes.status === 'fulfilled') {
+          setGameSessions(sessionsRes.value.docs.map((d) => d.data() as GameSessionRecord));
+          fulfilledCount += 1;
+        }
+        if (ticketsRes.status === 'fulfilled' && ticketsRes.value) {
+          setAllTickets(ticketsRes.value.docs.map((d) => d.data() as SupportTicket));
+          fulfilledCount += 1;
+        }
+
+        const syncedSystem: {
+          gatewaySettings?: GatewaySettings;
+          gameSettings?: GameControlSettings;
+          publicSettings?: PublicPanelSettings;
+          tournaments?: Tournament[];
+        } = {};
+
+        if (tournamentsRes.status === 'fulfilled') {
+          syncedSystem.tournaments = tournamentsRes.value.docs.map((d) => d.data() as Tournament);
+          fulfilledCount += 1;
+        }
+        if (gatewayRes.status === 'fulfilled' && gatewayRes.value.exists()) {
+          const nextGw = gatewayRes.value.data() as GatewaySettings;
+          syncedSystem.gatewaySettings = nextGw;
+          if (!isAuto) {
+            setGwForm({
+              bkashMerchant: nextGw.bkashMerchant,
+              nagadMerchant: nextGw.nagadMerchant,
+              rocketMerchant: nextGw.rocketMerchant,
+              minDeposit: String(nextGw.minDeposit),
+              minWithdraw: String(nextGw.minWithdraw),
+              maintenanceMode: nextGw.maintenanceMode
+            });
+          }
+          fulfilledCount += 1;
+        }
+        if (gameCfgRes.status === 'fulfilled' && gameCfgRes.value.exists()) {
+          const nextGameCfg = mergeGameSettings(
+            gameCfgRes.value.data() as Partial<GameControlSettings>
+          );
+          syncedSystem.gameSettings = nextGameCfg;
+          if (!isAuto) {
+            setGameForm({
+              globalMaintenance: nextGameCfg.globalMaintenance,
+              globalNotice: nextGameCfg.globalNotice,
+              globalCommissionPercent: nextGameCfg.globalCommissionPercent,
+              commissionMode: nextGameCfg.commissionMode,
+              games: nextGameCfg.games
+            });
+          }
+          fulfilledCount += 1;
+        }
+        if (publicCfgRes.status === 'fulfilled' && publicCfgRes.value.exists()) {
+          const nextPub: PublicPanelSettings = {
+            ...DEFAULT_PUBLIC_PANEL_SETTINGS,
+            ...(publicCfgRes.value.data() as Partial<PublicPanelSettings>)
+          };
+          syncedSystem.publicSettings = nextPub;
+          if (!isAuto) {
+            const { updatedBy: _u, updatedAt: _t, ...rest } = nextPub;
+            setPublicForm(rest);
+          }
+          fulfilledCount += 1;
+        }
+
+        if (fulfilledCount === 0) {
+          throw new Error('All server sync requests failed');
+        }
+
+        if (onSystemSettingsSynced) {
+          onSystemSettingsSynced(syncedSystem);
+        }
+
+        const nowMs = Date.now();
+        setLastUpdatedAt(nowMs);
+        setClockTickMs(nowMs);
+        setSyncError(false);
+        setAutoCountdown(AUTO_REFRESH_INTERVAL_SEC);
+
+        if (!isAuto) {
+          onNotifyToast(t.admin.sync.syncedToast, 'success');
+        }
+      } catch {
+        setSyncError(true);
+        if (!isAuto) {
+          onNotifyToast(t.admin.sync.syncErrorToast, 'error');
+        }
+      } finally {
+        refreshInFlightRef.current = false;
+        setIsRefreshing(false);
+      }
+    },
+    [adminRecord.role, isOnline, onNotifyToast, onSystemSettingsSynced, t.admin.sync]
+  );
+
+  const handleToggleAutoRefresh = () => {
+    setAutoRefreshEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('kp_admin_auto_refresh', String(next));
+      } catch {
+        // Ignore storage error
+      }
+      if (next) {
+        setAutoCountdown(AUTO_REFRESH_INTERVAL_SEC);
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setClockTickMs(Date.now());
+      if (autoRefreshEnabled && isOnline && !refreshInFlightRef.current) {
+        setAutoCountdown((prev) => {
+          if (prev <= 1) {
+            handleSyncNow(true);
+            return AUTO_REFRESH_INTERVAL_SEC;
+          }
+          return prev - 1;
+        });
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [autoRefreshEnabled, isOnline, handleSyncNow]);
 
   useEffect(() => {
     if (!selectedTicket) {
@@ -255,30 +736,71 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   }, [selectedTicket?.id]);
 
   // Analytics Computations
-  const totalDeposits = allTx
-    .filter((tx) => tx.type === 'deposit' && tx.status === 'approved')
-    .reduce((s, tx) => s + tx.amount, 0);
-  const totalWithdrawals = allTx
-    .filter((tx) => tx.type === 'withdrawal' && tx.status === 'approved')
-    .reduce((s, tx) => s + tx.amount, 0);
-  const totalGameEntries = allTx
-    .filter((tx) => tx.type === 'game_entry' || tx.type === 'tournament_entry')
-    .reduce((s, tx) => s + tx.amount, 0);
-  const totalPayouts = allTx
-    .filter((tx) => tx.type === 'game_win' || tx.type === 'tournament_prize')
-    .reduce((s, tx) => s + tx.amount, 0);
+  const depositTxs = allTx.filter((tx) => tx.type === 'deposit' && tx.status === 'approved');
+  const withdrawalTxs = allTx.filter((tx) => tx.type === 'withdrawal' && tx.status === 'approved');
+  const entryTxs = allTx.filter((tx) => tx.type === 'game_entry' || tx.type === 'tournament_entry');
+  const payoutTxs = allTx.filter((tx) => tx.type === 'game_win' || tx.type === 'tournament_prize');
+
+  const totalDeposits = depositTxs.reduce((s, tx) => s + tx.amount, 0);
+  const totalWithdrawals = withdrawalTxs.reduce((s, tx) => s + tx.amount, 0);
+  const totalGameEntries = entryTxs.reduce((s, tx) => s + tx.amount, 0);
+  const totalPayouts = payoutTxs.reduce((s, tx) => s + tx.amount, 0);
+  const totalAdminCommission = gameSessions.reduce((s, gs) => s + (gs.adminCommission || 0), 0);
+  const totalArenaStaked = gameSessions.reduce((s, gs) => s + gs.stake, 0);
+  const totalArenaPaid = gameSessions.reduce((s, gs) => s + gs.payout, 0);
 
   const pendingRequests = allTx.filter(
     (tx) => tx.status === 'pending' && (tx.type === 'deposit' || tx.type === 'withdrawal')
   );
 
-  const chartSeries = [
-    { label: 'Deposits', value: totalDeposits, color: '#059669' },
-    { label: 'Withdrawals', value: totalWithdrawals, color: '#d97706' },
-    { label: 'Entries', value: totalGameEntries, color: '#334155' },
-    { label: 'Payouts', value: totalPayouts, color: '#0ea5e9' }
+  const getLatestTxMillis = (list: TransactionRecord[]) =>
+    list.reduce((maxMs, tx) => Math.max(maxMs, extractTimestampMillis(tx.createdAt)), 0);
+
+  const totalOverviewVolume = totalDeposits + totalWithdrawals + totalGameEntries + totalPayouts;
+  const nowReportMs = lastUpdatedAt ?? clockTickMs;
+
+  const chartSeries: VolumeBarDatum[] = [
+    {
+      key: 'deposits',
+      label: lang === 'bn' ? 'ডিপোজিট' : 'Deposits',
+      value: totalDeposits,
+      count: depositTxs.length,
+      sharePct: totalOverviewVolume > 0 ? (totalDeposits / totalOverviewVolume) * 100 : 0,
+      latestTxMs: getLatestTxMillis(depositTxs),
+      reportDateMs: nowReportMs,
+      color: '#059669'
+    },
+    {
+      key: 'withdrawals',
+      label: lang === 'bn' ? 'উইথড্রয়াল' : 'Withdrawals',
+      value: totalWithdrawals,
+      count: withdrawalTxs.length,
+      sharePct: totalOverviewVolume > 0 ? (totalWithdrawals / totalOverviewVolume) * 100 : 0,
+      latestTxMs: getLatestTxMillis(withdrawalTxs),
+      reportDateMs: nowReportMs,
+      color: '#d97706'
+    },
+    {
+      key: 'entries',
+      label: lang === 'bn' ? 'গেম এন্ট্রি' : 'Entries',
+      value: totalGameEntries,
+      count: entryTxs.length,
+      sharePct: totalOverviewVolume > 0 ? (totalGameEntries / totalOverviewVolume) * 100 : 0,
+      latestTxMs: getLatestTxMillis(entryTxs),
+      reportDateMs: nowReportMs,
+      color: '#475569'
+    },
+    {
+      key: 'payouts',
+      label: lang === 'bn' ? 'পেআউট' : 'Payouts',
+      value: totalPayouts,
+      count: payoutTxs.length,
+      sharePct: totalOverviewVolume > 0 ? (totalPayouts / totalOverviewVolume) * 100 : 0,
+      latestTxMs: getLatestTxMillis(payoutTxs),
+      reportDateMs: nowReportMs,
+      color: '#0ea5e9'
+    }
   ];
-  const maxChartVal = Math.max(100, ...chartSeries.map((c) => c.value));
 
   const handleReviewTx = async (tx: TransactionRecord, decision: 'approved' | 'rejected') => {
     setReviewingId(tx.txId);
@@ -422,15 +944,337 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     speed_blitz: t.games.speedBlitz.name,
     memory_flip: t.games.memoryFlip.name,
     dice_duel: t.games.diceDuel.name,
-    color_reflex: t.games.colorReflex.name
+    color_reflex: t.games.colorReflex.name,
+    ludo_arena: t.games.ludoArena.name,
+    sholo_guti: t.games.sholoGuti.name,
+    carrom_clash: t.games.carromClash.name,
+    snakes_ladders: t.games.snakesLadders.name
+  };
+
+  const sanitizeGameDraft = useCallback((draft: typeof gameForm): GameControlSettings => {
+    const sanitizedGames = { ...DEFAULT_GAME_SETTINGS.games };
+    ALL_GAME_IDS.forEach((gId) => {
+      sanitizedGames[gId] = sanitizeGameControlConfig(
+        draft.games?.[gId],
+        GAME_CATALOG[gId].defaultSortOrder
+      );
+    });
+    const safeGlobalCommission = Math.max(
+      0,
+      Math.min(50, Number(Number(draft.globalCommissionPercent || 0).toFixed(2)))
+    );
+    const safeCommissionMode: CommissionMode =
+      draft.commissionMode === 'on_win_payout' || draft.commissionMode === 'on_stake'
+        ? draft.commissionMode
+        : 'on_profit';
+    return {
+      globalMaintenance: Boolean(draft.globalMaintenance),
+      globalNotice: (draft.globalNotice || '').trim().slice(0, 200),
+      globalCommissionPercent: safeGlobalCommission,
+      commissionMode: safeCommissionMode,
+      games: sanitizedGames,
+      updatedBy: currentUser.uid
+    };
+  }, [currentUser.uid]);
+
+  const persistGameForm = useCallback(
+    async (
+      nextForm: typeof gameForm,
+      opts?: { immediate?: boolean; skipAuditLog?: boolean; toastMsg?: string }
+    ) => {
+      const sanitized = sanitizeGameDraft(nextForm);
+      gameLocalGuardUntilRef.current = Date.now() + 2000;
+      onSystemSettingsSynced?.({ gameSettings: sanitized });
+
+      if (gameDebounceRef.current) {
+        window.clearTimeout(gameDebounceRef.current);
+        gameDebounceRef.current = null;
+      }
+
+      const executeSave = async () => {
+        setGameSaveStatus('saving');
+        setSavingGames(true);
+        try {
+          await adminSaveGameSettings(sanitized, currentUser.uid, currentUser.username, {
+            skipAuditLog: opts?.skipAuditLog
+          });
+          setGameSaveStatus('saved');
+          setLastUpdatedAt(Date.now());
+          if (opts?.toastMsg) {
+            onNotifyToast(opts.toastMsg, 'success');
+          }
+        } catch (err) {
+          setGameSaveStatus('error');
+          onNotifyToast(err instanceof Error ? err.message : 'Failed to save game settings', 'error');
+        } finally {
+          setSavingGames(false);
+        }
+      };
+
+      if (opts?.immediate) {
+        await executeSave();
+      } else {
+        setGameSaveStatus('saving');
+        gameDebounceRef.current = window.setTimeout(() => {
+          gameDebounceRef.current = null;
+          const latestSanitized = sanitizeGameDraft(gameLatestRef.current);
+          gameLocalGuardUntilRef.current = Date.now() + 2000;
+          setSavingGames(true);
+          adminSaveGameSettings(latestSanitized, currentUser.uid, currentUser.username, {
+            skipAuditLog: true
+          })
+            .then(() => {
+              setGameSaveStatus('saved');
+              setLastUpdatedAt(Date.now());
+            })
+            .catch((err) => {
+              setGameSaveStatus('error');
+              onNotifyToast(
+                err instanceof Error ? err.message : 'Failed to save game settings',
+                'error'
+              );
+            })
+            .finally(() => {
+              setSavingGames(false);
+            });
+        }, 450);
+      }
+    },
+    [currentUser.uid, currentUser.username, onNotifyToast, onSystemSettingsSynced, sanitizeGameDraft]
+  );
+
+  const flushGamePending = useCallback(() => {
+    if (gameDebounceRef.current) {
+      persistGameForm(gameLatestRef.current, { immediate: true, skipAuditLog: true });
+    }
+  }, [persistGameForm]);
+
+  const sanitizePublicDraft = useCallback(
+    (draft: typeof publicForm): PublicPanelSettings => ({
+      ...draft,
+      brandName: (draft.brandName || '').trim().slice(0, 40) || 'KhelaPay Arena',
+      tournamentHighlights: (draft.tournamentHighlights || [])
+        .slice(0, 5)
+        .filter((h) => h.titleEn.trim() || h.titleBn.trim())
+        .map((h) => ({
+          titleEn: (h.titleEn.trim() || h.titleBn.trim() || 'Tournament').slice(0, 100),
+          titleBn: (h.titleBn.trim() || h.titleEn.trim() || 'টুর্নামেন্ট').slice(0, 100),
+          poolText: (h.poolText.trim() || '৳1,000 Pool').slice(0, 40)
+        })),
+      updatedBy: currentUser.uid
+    }),
+    [currentUser.uid]
+  );
+
+  const persistPublicForm = useCallback(
+    async (
+      nextForm: typeof publicForm,
+      opts?: { immediate?: boolean; skipAuditLog?: boolean; toastMsg?: string }
+    ) => {
+      const sanitized = sanitizePublicDraft(nextForm);
+      publicLocalGuardUntilRef.current = Date.now() + 2000;
+      onSystemSettingsSynced?.({ publicSettings: sanitized });
+
+      if (publicDebounceRef.current) {
+        window.clearTimeout(publicDebounceRef.current);
+        publicDebounceRef.current = null;
+      }
+
+      if (opts?.immediate) {
+        setPublicSaveStatus('saving');
+        setSavingPublic(true);
+        try {
+          await adminSavePublicSettings(nextForm, currentUser.uid, currentUser.username, {
+            skipAuditLog: opts?.skipAuditLog
+          });
+          setPublicSaveStatus('saved');
+          setLastUpdatedAt(Date.now());
+          if (opts?.toastMsg) {
+            onNotifyToast(opts.toastMsg, 'success');
+          }
+        } catch (err) {
+          setPublicSaveStatus('error');
+          onNotifyToast(
+            err instanceof Error ? err.message : 'Failed to save public settings',
+            'error'
+          );
+        } finally {
+          setSavingPublic(false);
+        }
+      } else {
+        setPublicSaveStatus('saving');
+        publicDebounceRef.current = window.setTimeout(() => {
+          publicDebounceRef.current = null;
+          publicLocalGuardUntilRef.current = Date.now() + 2000;
+          setSavingPublic(true);
+          adminSavePublicSettings(publicLatestRef.current, currentUser.uid, currentUser.username, {
+            skipAuditLog: true
+          })
+            .then(() => {
+              setPublicSaveStatus('saved');
+              setLastUpdatedAt(Date.now());
+            })
+            .catch((err) => {
+              setPublicSaveStatus('error');
+              onNotifyToast(
+                err instanceof Error ? err.message : 'Failed to save public settings',
+                'error'
+              );
+            })
+            .finally(() => {
+              setSavingPublic(false);
+            });
+        }, 450);
+      }
+    },
+    [currentUser.uid, currentUser.username, onNotifyToast, onSystemSettingsSynced, sanitizePublicDraft]
+  );
+
+  const flushPublicPending = useCallback(() => {
+    if (publicDebounceRef.current) {
+      persistPublicForm(publicLatestRef.current, { immediate: true, skipAuditLog: true });
+    }
+  }, [persistPublicForm]);
+
+  const sanitizeGatewayDraft = useCallback(
+    (draft: typeof gwForm): GatewaySettings => ({
+      bkashMerchant: (draft.bkashMerchant || '').trim().slice(0, 20),
+      nagadMerchant: (draft.nagadMerchant || '').trim().slice(0, 20),
+      rocketMerchant: (draft.rocketMerchant || '').trim().slice(0, 20),
+      minDeposit: Math.max(10, Math.round(Number(draft.minDeposit) || 50)),
+      minWithdraw: Math.max(50, Math.round(Number(draft.minWithdraw) || 100)),
+      maintenanceMode: Boolean(draft.maintenanceMode),
+      updatedBy: currentUser.uid
+    }),
+    [currentUser.uid]
+  );
+
+  const persistGatewayForm = useCallback(
+    async (
+      nextForm: typeof gwForm,
+      opts?: { immediate?: boolean; skipAuditLog?: boolean; toastMsg?: string }
+    ) => {
+      const sanitized = sanitizeGatewayDraft(nextForm);
+      gwLocalGuardUntilRef.current = Date.now() + 2000;
+      onSystemSettingsSynced?.({ gatewaySettings: sanitized });
+
+      if (gwDebounceRef.current) {
+        window.clearTimeout(gwDebounceRef.current);
+        gwDebounceRef.current = null;
+      }
+
+      if (opts?.immediate) {
+        setGwSaveStatus('saving');
+        try {
+          await adminSaveGatewaySettings(sanitized, currentUser.uid, {
+            adminUsername: currentUser.username,
+            skipAuditLog: opts?.skipAuditLog
+          });
+          setGwSaveStatus('saved');
+          setLastUpdatedAt(Date.now());
+          if (opts?.toastMsg) {
+            onNotifyToast(opts.toastMsg, 'success');
+          }
+        } catch (err) {
+          setGwSaveStatus('error');
+          onNotifyToast(
+            err instanceof Error ? err.message : 'Failed to save gateway settings',
+            'error'
+          );
+        }
+      } else {
+        setGwSaveStatus('saving');
+        gwDebounceRef.current = window.setTimeout(() => {
+          gwDebounceRef.current = null;
+          const latestSanitized = sanitizeGatewayDraft(gwLatestRef.current);
+          gwLocalGuardUntilRef.current = Date.now() + 2000;
+          adminSaveGatewaySettings(latestSanitized, currentUser.uid, {
+            adminUsername: currentUser.username,
+            skipAuditLog: true
+          })
+            .then(() => {
+              setGwSaveStatus('saved');
+              setLastUpdatedAt(Date.now());
+            })
+            .catch((err) => {
+              setGwSaveStatus('error');
+              onNotifyToast(
+                err instanceof Error ? err.message : 'Failed to save gateway settings',
+                'error'
+              );
+            });
+        }, 450);
+      }
+    },
+    [currentUser.uid, currentUser.username, onNotifyToast, onSystemSettingsSynced, sanitizeGatewayDraft]
+  );
+
+  const flushGatewayPending = useCallback(() => {
+    if (gwDebounceRef.current) {
+      persistGatewayForm(gwLatestRef.current, { immediate: true, skipAuditLog: true });
+    }
+  }, [persistGatewayForm]);
+
+  useEffect(() => {
+    return () => {
+      if (gameDebounceRef.current) {
+        window.clearTimeout(gameDebounceRef.current);
+        gameDebounceRef.current = null;
+        adminSaveGameSettings(
+          sanitizeGameDraft(gameLatestRef.current),
+          currentUser.uid,
+          currentUser.username,
+          { skipAuditLog: true }
+        ).catch(() => {});
+      }
+      if (publicDebounceRef.current) {
+        window.clearTimeout(publicDebounceRef.current);
+        publicDebounceRef.current = null;
+        adminSavePublicSettings(
+          publicLatestRef.current,
+          currentUser.uid,
+          currentUser.username,
+          { skipAuditLog: true }
+        ).catch(() => {});
+      }
+      if (gwDebounceRef.current) {
+        window.clearTimeout(gwDebounceRef.current);
+        gwDebounceRef.current = null;
+        adminSaveGatewaySettings(sanitizeGatewayDraft(gwLatestRef.current), currentUser.uid, {
+          adminUsername: currentUser.username,
+          skipAuditLog: true
+        }).catch(() => {});
+      }
+    };
+  }, [currentUser.uid, currentUser.username, sanitizeGameDraft, sanitizeGatewayDraft]);
+
+  const handleSavePublicPanel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await persistPublicForm(publicForm, {
+      immediate: true,
+      toastMsg: lang === 'bn' ? 'পাবলিক প্যানেল সেটিংস সংরক্ষিত ও কার্যকর হয়েছে!' : 'Public panel settings saved & live!'
+    });
+  };
+
+  const updatePublicField = <K extends keyof typeof publicForm>(
+    key: K,
+    value: (typeof publicForm)[K],
+    immediate = false
+  ) => {
+    const next = { ...publicLatestRef.current, [key]: value };
+    publicLatestRef.current = next;
+    setPublicForm(next);
+    persistPublicForm(next, { immediate, skipAuditLog: !immediate });
   };
 
   const updateGameControlField = <K extends keyof GameControlConfig>(
     gId: GameId,
     field: K,
-    value: GameControlConfig[K]
+    value: GameControlConfig[K],
+    immediate = false
   ) => {
-    setGameForm((prev) => ({
+    const prev = gameLatestRef.current;
+    const next = {
       ...prev,
       games: {
         ...prev.games,
@@ -439,52 +1283,91 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           [field]: value
         }
       }
-    }));
+    };
+    gameLatestRef.current = next;
+    setGameForm(next);
+    persistGameForm(next, { immediate, skipAuditLog: !immediate });
+  };
+
+  const handleEnableAllGames = (enabled: boolean) => {
+    const prev = gameLatestRef.current;
+    const nextGames = { ...prev.games };
+    ALL_GAME_IDS.forEach((gId) => {
+      nextGames[gId] = { ...nextGames[gId], enabled };
+    });
+    const next = { ...prev, games: nextGames };
+    setGameForm(next);
+    persistGameForm(next, {
+      immediate: true,
+      toastMsg:
+        lang === 'bn'
+          ? enabled
+            ? 'সব গেম তাৎক্ষণিক চালু করা হয়েছে!'
+            : 'সব গেম তাৎক্ষণিক বন্ধ করা হয়েছে!'
+          : enabled
+          ? 'All games enabled immediately!'
+          : 'All games disabled immediately!'
+    });
+  };
+
+  const handleResetSingleGame = (gId: GameId) => {
+    const prev = gameLatestRef.current;
+    const next = {
+      ...prev,
+      games: {
+        ...prev.games,
+        [gId]: {
+          ...DEFAULT_GAME_CONFIG,
+          featured: DEFAULT_GAME_SETTINGS.games[gId].featured,
+          sortOrder: GAME_CATALOG[gId].defaultSortOrder
+        }
+      }
+    };
+    setGameForm(next);
+    persistGameForm(next, {
+      immediate: true,
+      toastMsg:
+        lang === 'bn'
+          ? `${gameNames[gId]} ডিফল্ট সেটিংসে রিসেট ও কার্যকর হয়েছে`
+          : `${gameNames[gId]} reset to defaults & applied`
+    });
+  };
+
+  const handleApplyGlobalCommissionToAll = () => {
+    const prev = gameLatestRef.current;
+    const rate = Math.max(0, Math.min(50, Number(Number(prev.globalCommissionPercent || 0).toFixed(2))));
+    const nextGames = { ...prev.games };
+    ALL_GAME_IDS.forEach((gId) => {
+      nextGames[gId] = { ...nextGames[gId], adminCommissionPercent: rate };
+    });
+    const next = { ...prev, globalCommissionPercent: rate, games: nextGames };
+    setGameForm(next);
+    persistGameForm(next, {
+      immediate: true,
+      toastMsg:
+        lang === 'bn'
+          ? `সকল গেমে ${rate}% এডমিন কমিশন তাৎক্ষণিক কার্যকর হয়েছে!`
+          : `Applied ${rate}% admin commission to all games immediately!`
+    });
+  };
+
+  const toggleExpandAllGames = (expand: boolean) => {
+    const next: Partial<Record<GameId, boolean>> = {};
+    ALL_GAME_IDS.forEach((gId) => {
+      next[gId] = expand;
+    });
+    setExpandedGameIds(next);
   };
 
   const handleSaveGameControls = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavingGames(true);
-    try {
-      const sanitizedGames = { ...gameForm.games };
-      ALL_GAME_IDS.forEach((gId) => {
-        const cur = sanitizedGames[gId];
-        const minStake = Math.max(0, Math.min(1000, Number(cur.minStake) || 0));
-        const maxStake = Math.max(minStake, Math.min(10000, Number(cur.maxStake) || 250));
-        const payoutMultiplierScale = Math.max(
-          0.5,
-          Math.min(2.0, Number(Number(cur.payoutMultiplierScale || 1).toFixed(2)))
-        );
-        sanitizedGames[gId] = {
-          enabled: Boolean(cur.enabled),
-          maintenance: Boolean(cur.maintenance),
-          practiceOnly: Boolean(cur.practiceOnly),
-          featured: Boolean(cur.featured),
-          minStake,
-          maxStake,
-          payoutMultiplierScale,
-          bannerNote: (cur.bannerNote || '').trim().slice(0, 120)
-        };
-      });
-
-      await adminSaveGameSettings(
-        {
-          globalMaintenance: gameForm.globalMaintenance,
-          globalNotice: gameForm.globalNotice.trim().slice(0, 200),
-          games: sanitizedGames
-        },
-        currentUser.uid,
-        currentUser.username
-      );
-      onNotifyToast(
-        lang === 'bn' ? 'গেম কন্ট্রোল সেটিংস সংরক্ষিত হয়েছে!' : 'Game control settings saved!',
-        'success'
-      );
-    } catch (err) {
-      onNotifyToast(err instanceof Error ? err.message : 'Failed to save game settings', 'error');
-    } finally {
-      setSavingGames(false);
-    }
+    await persistGameForm(gameForm, {
+      immediate: true,
+      toastMsg:
+        lang === 'bn'
+          ? 'গেম কন্ট্রোল ও কমিশন সেটিংস সংরক্ষিত ও কার্যকর হয়েছে!'
+          : 'Game controls & commission settings saved & live!'
+    });
   };
 
   const allTabs: { id: AdminTab; label: string; icon: React.ReactNode; visible: boolean }[] = [
@@ -492,6 +1375,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     { id: 'payments', label: `${t.admin.tabs.payments} (${pendingRequests.length})`, icon: <Wallet className="w-4 h-4" />, visible: hasPerm('approve_payments') },
     { id: 'users', label: t.admin.tabs.users, icon: <Users className="w-4 h-4" />, visible: hasPerm('manage_users') },
     { id: 'games', label: t.admin.tabs.games, icon: <Gamepad2 className="w-4 h-4" />, visible: hasPerm('manage_games') },
+    { id: 'public_panel', label: t.admin.tabs.publicPanel, icon: <Globe className="w-4 h-4" />, visible: hasPerm('manage_public_panel') },
     { id: 'tournaments', label: t.admin.tabs.tournaments, icon: <Trophy className="w-4 h-4" />, visible: hasPerm('manage_tournaments') },
     { id: 'notifications', label: t.admin.tabs.notifications, icon: <BellRing className="w-4 h-4" />, visible: hasPerm('send_broadcasts') },
     { id: 'support', label: t.admin.tabs.support, icon: <MessageSquare className="w-4 h-4" />, visible: hasPerm('reply_support') },
@@ -511,13 +1395,95 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           <p className="text-sm text-slate-600 dark:text-slate-400">{t.admin.subtitle}</p>
         </div>
 
-        <button
-          onClick={handleExportReport}
-          className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Download className="w-4 h-4" />
-          {t.common.exportCsv}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Visual Last Updated Indicator */}
+          <div
+            role="status"
+            aria-live="polite"
+            title={
+              lastUpdatedAt
+                ? `${t.admin.sync.lastUpdated}: ${formatLocalizedDate(lastUpdatedAt, lang, 'datetime')}`
+                : t.admin.sync.waiting
+            }
+            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs flex items-center gap-2 whitespace-nowrap shrink-0"
+          >
+            {!isOnline ? (
+              <WifiOff className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            ) : isRefreshing ? (
+              <RefreshCw className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-spin shrink-0" />
+            ) : (
+              <span className="relative flex h-2 w-2 shrink-0">
+                {!syncError && autoRefreshEnabled && (
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                )}
+                <span
+                  className={`relative inline-flex rounded-full h-2 w-2 ${
+                    syncError ? 'bg-rose-500' : 'bg-emerald-500'
+                  }`}
+                />
+              </span>
+            )}
+            <span className="text-slate-500 dark:text-slate-400 font-medium">
+              {!isOnline
+                ? t.admin.sync.offlineNotice
+                : `${t.admin.sync.lastUpdated}:`}
+            </span>
+            {isOnline && (
+              <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                {lastUpdatedAt ? (
+                  <>
+                    {formatLocalizedDate(lastUpdatedAt, lang, 'time')}
+                    <span className="ml-1.5 font-sans font-normal text-slate-500 dark:text-slate-400">
+                      ({formatRelativeTimeAgo(lastUpdatedAt, clockTickMs, lang)})
+                    </span>
+                  </>
+                ) : (
+                  t.admin.sync.waiting
+                )}
+              </span>
+            )}
+          </div>
+
+          {/* Manual Refresh Button */}
+          <button
+            type="button"
+            onClick={() => handleSyncNow(false)}
+            disabled={isRefreshing || !isOnline}
+            title={t.admin.sync.manualTooltip}
+            className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-emerald-600 dark:text-emerald-400' : ''}`} />
+            {isRefreshing ? t.admin.sync.refreshing : t.admin.sync.refresh}
+          </button>
+
+          {/* Automatic Refresh Toggle Button */}
+          <button
+            type="button"
+            onClick={handleToggleAutoRefresh}
+            aria-pressed={autoRefreshEnabled}
+            title={autoRefreshEnabled ? t.admin.sync.autoTooltipOn : t.admin.sync.autoTooltipOff}
+            className={`px-3 py-2 rounded-lg border text-xs font-semibold font-mono tabular-nums flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              autoRefreshEnabled
+                ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70'
+                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {autoRefreshEnabled
+                ? `${t.admin.sync.autoOn} (${autoCountdown.toLocaleString(getLocale(lang))}s)`
+                : t.admin.sync.autoOff}
+            </span>
+          </button>
+
+          <button
+            onClick={handleExportReport}
+            className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            {t.common.exportCsv}
+          </button>
+        </div>
       </div>
 
       {/* Admin Module Tabs */}
@@ -541,7 +1507,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       {/* 1. REAL-TIME ANALYTICS */}
       {activeTab === 'analytics' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
               <div className="text-xs text-slate-500">Approved Deposits</div>
               <div className="text-2xl font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">
@@ -552,6 +1518,17 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div className="text-xs text-slate-500">Approved Withdrawals</div>
               <div className="text-2xl font-mono font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-1">
                 ৳{totalWithdrawals.toFixed(2)}
+              </div>
+            </div>
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+              <div className="text-xs text-slate-500">
+                {lang === 'bn' ? 'এডমিন কমিশন আয়' : 'Admin Commission'}
+              </div>
+              <div className="text-2xl font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">
+                ৳{totalAdminCommission.toFixed(2)}
+              </div>
+              <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
+                {gameSessions.length} {lang === 'bn' ? 'গেম রাউন্ড' : 'game rounds'}
               </div>
             </div>
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
@@ -569,37 +1546,54 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             </div>
           </div>
 
+          <AdminTrendsChart
+            users={allUsers}
+            transactions={thirtyDayTx}
+            lang={lang}
+            loading={trendsUsersLoading || trendsTxLoading}
+          />
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
-              <h2 className="font-display font-semibold text-base">Platform Volume Overview (৳ BDT)</h2>
-              <svg viewBox="0 0 480 200" className="w-full h-52">
-                {chartSeries.map((bar, i) => {
-                  const barH = Math.max(8, Math.round((bar.value / maxChartVal) * 140));
-                  const x = 35 + i * 110;
-                  const y = 160 - barH;
-                  return (
-                    <g key={bar.label}>
-                      <rect x={x} y={y} width={60} height={barH} rx={6} fill={bar.color} />
-                      <text
-                        x={x + 30}
-                        y={y - 8}
-                        textAnchor="middle"
-                        className="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono font-semibold"
-                      >
-                        ৳{Math.round(bar.value)}
-                      </text>
-                      <text
-                        x={x + 30}
-                        y={184}
-                        textAnchor="middle"
-                        className="fill-slate-500 text-[11px]"
-                      >
-                        {bar.label}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display font-semibold text-base">
+                  {lang === 'bn'
+                    ? 'প্ল্যাটফর্ম ভলিউম ওভারভিউ (৳ টাকা)'
+                    : 'Platform Volume Overview (৳ BDT)'}
+                </h2>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {formatLocalizedDate(nowReportMs, lang, 'medium')}
+                </span>
+              </div>
+              <div className="w-full h-56 min-w-0">
+                <ResponsiveContainer width="100%" height={224}>
+                  <BarChart data={chartSeries} margin={{ top: 10, right: 12, left: 0, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.2} vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 12, fill: '#64748b' }}
+                      tickLine={false}
+                      axisLine={{ stroke: '#cbd5e1', strokeOpacity: 0.4 }}
+                    />
+                    <YAxis
+                      width={66}
+                      tickFormatter={(val: number) => formatCompactBdt(val, lang)}
+                      tick={{ fontSize: 11, fill: '#64748b' }}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <RechartsTooltip
+                      content={<VolumeOverviewTooltip lang={lang} />}
+                      cursor={{ fill: '#94a3b8', fillOpacity: 0.1 }}
+                    />
+                    <Bar dataKey="value" radius={[8, 8, 0, 0]} maxBarSize={64}>
+                      {chartSeries.map((entry) => (
+                        <Cell key={entry.key} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
 
             <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
@@ -765,15 +1759,32 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           </button>
                           {u.uid !== currentUser.uid && (
                             <button
-                              onClick={() => {
+                              disabled={unblockingUid === u.uid}
+                              onClick={async () => {
                                 if (u.status === 'blocked') {
-                                  adminToggleUserBlock(u, false, '', currentUser.uid);
+                                  setUnblockingUid(u.uid);
+                                  try {
+                                    await adminToggleUserBlock(u, false, '', currentUser.uid);
+                                    onNotifyToast(
+                                      lang === 'bn'
+                                        ? `@${u.username} সচল করা হয়েছে!`
+                                        : `@${u.username} unblocked!`,
+                                      'success'
+                                    );
+                                  } catch (err) {
+                                    onNotifyToast(
+                                      err instanceof Error ? err.message : 'Failed to unblock user',
+                                      'error'
+                                    );
+                                  } finally {
+                                    setUnblockingUid(null);
+                                  }
                                 } else {
                                   setBlockTarget(u);
                                   setBlockReason('');
                                 }
                               }}
-                              className={`px-2.5 py-1 rounded text-xs font-semibold text-white flex items-center gap-1 cursor-pointer ${
+                              className={`px-2.5 py-1 rounded text-xs font-semibold text-white flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
                                 u.status === 'blocked' ? 'bg-emerald-600' : 'bg-rose-600'
                               }`}
                             >
@@ -830,28 +1841,59 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       {/* 3.5. GAME CONTROLS & ARENA CONFIGURATION */}
       {activeTab === 'games' && (
         <form onSubmit={handleSaveGameControls} className="space-y-6">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h3 className="font-display font-semibold text-base">
-                  {lang === 'bn' ? 'গ্লোবাল গেমিং অ্যারেনা কন্ট্রোল' : 'Global Gaming Arena Switch'}
+                  {lang === 'bn' ? 'গ্লোবাল গেমিং অ্যারেনা ও কমিশন কন্ট্রোল' : 'Global Gaming Arena & Commission Control'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {lang === 'bn'
-                    ? 'সকল গেম চালু/বন্ধ, মেইনটেন্যান্স নোটিশ, স্টেক সীমা এবং পেআউট স্কেল রিয়েল-টাইমে নিয়ন্ত্রণ করুন।'
-                    : 'Control game availability, maintenance locks, stake caps, and payout scaling across all 7 games in real time.'}
+                    ? 'সকল ১১টি গেমের নাম, বিবরণ, আইকন, স্টেক সীমা, পেআউট স্কেল এবং এডমিন কমিশন (%) রিয়েল-টাইমে কাস্টমাইজ করুন।'
+                    : 'Customize titles, descriptions, icons, stake limits, payout scale, sort order, and admin commission (%) across all 11 games in real time.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`text-xs font-medium px-2.5 py-1.5 rounded-lg border whitespace-nowrap shrink-0 ${
+                    gameSaveStatus === 'saving'
+                      ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300'
+                      : gameSaveStatus === 'error'
+                      ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300'
+                      : 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  {gameSaveStatus === 'saving'
+                    ? lang === 'bn'
+                      ? 'কার্যকর হচ্ছে...'
+                      : 'Applying live...'
+                    : gameSaveStatus === 'error'
+                    ? lang === 'bn'
+                      ? 'সংরক্ষণ ত্রুটি'
+                      : 'Sync failed'
+                    : lang === 'bn'
+                    ? 'তাৎক্ষণিক লাইভ সিঙ্ক চালু'
+                    : 'Auto-saved & Live'}
+                </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    setGameForm({
+                  onClick={() => {
+                    const next = {
                       globalMaintenance: DEFAULT_GAME_SETTINGS.globalMaintenance,
                       globalNotice: DEFAULT_GAME_SETTINGS.globalNotice,
+                      globalCommissionPercent: DEFAULT_GAME_SETTINGS.globalCommissionPercent,
+                      commissionMode: DEFAULT_GAME_SETTINGS.commissionMode,
                       games: DEFAULT_GAME_SETTINGS.games
-                    })
-                  }
+                    };
+                    setGameForm(next);
+                    persistGameForm(next, {
+                      immediate: true,
+                      toastMsg:
+                        lang === 'bn'
+                          ? 'সব গেম ডিফল্ট সেটিংসে রিসেট ও কার্যকর হয়েছে!'
+                          : 'All games reset to defaults & live!'
+                    });
+                  }}
                   className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -866,8 +1908,161 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   {savingGames
                     ? t.common.loading
                     : lang === 'bn'
-                    ? 'সব গেম সেটিংস সংরক্ষণ করুন'
-                    : 'Save All Game Controls'}
+                    ? 'এখনই সংরক্ষণ'
+                    : 'Save Now'}
+                </button>
+              </div>
+            </div>
+
+            {/* Arena Economy Summary Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 p-4 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
+              <div>
+                <div className="text-[11px] text-slate-500">
+                  {lang === 'bn' ? 'মোট গেম রাউন্ড' : 'Total Rounds'}
+                </div>
+                <div className="font-mono text-base font-bold tabular-nums mt-0.5">
+                  {gameSessions.length}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">
+                  {lang === 'bn' ? 'মোট স্টেক' : 'Total Staked'}
+                </div>
+                <div className="font-mono text-base font-bold tabular-nums mt-0.5">
+                  ৳{totalArenaStaked.toFixed(2)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">
+                  {lang === 'bn' ? 'মোট পেআউট' : 'Total Payouts'}
+                </div>
+                <div className="font-mono text-base font-bold tabular-nums mt-0.5">
+                  ৳{totalArenaPaid.toFixed(2)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">
+                  {lang === 'bn' ? 'এডমিন কমিশন আয়' : 'Admin Commission'}
+                </div>
+                <div className="font-mono text-base font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+                  ৳{totalAdminCommission.toFixed(2)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">
+                  {lang === 'bn' ? 'অ্যারেনা নেট মার্জিন' : 'Net House Margin'}
+                </div>
+                <div
+                  className={`font-mono text-base font-bold tabular-nums mt-0.5 ${
+                    totalArenaStaked - totalArenaPaid >= 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-amber-600'
+                  }`}
+                >
+                  ৳{(totalArenaStaked - totalArenaPaid).toFixed(2)}
+                </div>
+              </div>
+            </div>
+
+            {/* Bulk Actions & Global Commission Controls */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800 items-end">
+              <div className="lg:col-span-3">
+                <label className="block text-xs font-medium text-slate-500 mb-1">
+                  {lang === 'bn' ? 'ডিফল্ট এডমিন কমিশন (%)' : 'Default Admin Commission (%)'}
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    max={50}
+                    value={gameForm.globalCommissionPercent}
+                    onChange={(e) => {
+                      const next = {
+                        ...gameLatestRef.current,
+                        globalCommissionPercent: Math.max(0, Math.min(50, Number(e.target.value) || 0))
+                      };
+                      setGameForm(next);
+                      persistGameForm(next, { immediate: false, skipAuditLog: true });
+                    }}
+                    onBlur={flushGamePending}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyGlobalCommissionToAll}
+                    className="px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {lang === 'bn' ? 'সব গেমে দিন' : 'Apply to All'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-4">
+                <label className="block text-xs font-medium text-slate-500 mb-1">
+                  {lang === 'bn' ? 'কমিশন হিসাব পদ্ধতি' : 'Commission Calculation Mode'}
+                </label>
+                <select
+                  value={gameForm.commissionMode}
+                  onChange={(e) => {
+                    const next = {
+                      ...gameLatestRef.current,
+                      commissionMode: e.target.value as CommissionMode
+                    };
+                    setGameForm(next);
+                    persistGameForm(next, { immediate: true });
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                >
+                  <option value="on_profit">
+                    {lang === 'bn'
+                      ? 'শুধু জয়ের লাভের ওপর (On Win Profit)'
+                      : 'On Win Profit Only (Recommended)'}
+                  </option>
+                  <option value="on_win_payout">
+                    {lang === 'bn'
+                      ? 'মোট উইন পেআউটের ওপর (On Gross Payout)'
+                      : 'On Total Win Payout'}
+                  </option>
+                  <option value="on_stake">
+                    {lang === 'bn'
+                      ? 'প্রতি রাউন্ডের স্টেকের ওপর (On Round Stake)'
+                      : 'On Round Stake'}
+                  </option>
+                </select>
+              </div>
+
+              <div className="lg:col-span-5 flex flex-wrap items-center justify-start lg:justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleEnableAllGames(true)}
+                  className="px-3 py-2 rounded-lg border border-emerald-500/30 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+                >
+                  {lang === 'bn' ? 'সব গেম চালু করুন' : 'Enable All'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleEnableAllGames(false)}
+                  className="px-3 py-2 rounded-lg border border-rose-500/30 text-xs font-semibold text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                >
+                  {lang === 'bn' ? 'সব গেম বন্ধ করুন' : 'Disable All'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const anyOpen = ALL_GAME_IDS.some((id) => expandedGameIds[id]);
+                    toggleExpandAllGames(!anyOpen);
+                  }}
+                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex items-center gap-1.5"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  {ALL_GAME_IDS.some((id) => expandedGameIds[id])
+                    ? lang === 'bn'
+                      ? 'সব কাস্টমাইজার বন্ধ'
+                      : 'Collapse All'
+                    : lang === 'bn'
+                    ? 'সব কাস্টমাইজার খুলুন'
+                    : 'Expand All'}
                 </button>
               </div>
             </div>
@@ -877,9 +2072,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <input
                   type="checkbox"
                   checked={gameForm.globalMaintenance}
-                  onChange={(e) =>
-                    setGameForm((prev) => ({ ...prev, globalMaintenance: e.target.checked }))
-                  }
+                  onChange={(e) => {
+                    const next = {
+                      ...gameLatestRef.current,
+                      globalMaintenance: e.target.checked
+                    };
+                    setGameForm(next);
+                    persistGameForm(next, { immediate: true });
+                  }}
                 />
                 <div>
                   <div className="text-xs font-semibold">
@@ -899,9 +2099,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   type="text"
                   maxLength={200}
                   value={gameForm.globalNotice}
-                  onChange={(e) =>
-                    setGameForm((prev) => ({ ...prev, globalNotice: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    const next = {
+                      ...gameLatestRef.current,
+                      globalNotice: e.target.value
+                    };
+                    setGameForm(next);
+                    persistGameForm(next, { immediate: false, skipAuditLog: true });
+                  }}
+                  onBlur={flushGamePending}
                   placeholder={
                     lang === 'bn'
                       ? 'যেমন: উইকেন্ড টুর্নামেন্টে ১.২৫x বোনাস চালু আছে...'
@@ -913,140 +2119,1045 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-            {ALL_GAME_IDS.map((gId) => {
-              const cfg = gameForm.games[gId];
-              const gSessions = gameSessions.filter((s) => s.gameId === gId);
-              const totalStaked = gSessions.reduce((sum, s) => sum + s.stake, 0);
-              const totalPaid = gSessions.reduce((sum, s) => sum + s.payout, 0);
-              const houseMargin = totalStaked - totalPaid;
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+            {[...ALL_GAME_IDS]
+              .sort(
+                (a, b) =>
+                  (gameForm.games[a]?.sortOrder ?? GAME_CATALOG[a].defaultSortOrder) -
+                  (gameForm.games[b]?.sortOrder ?? GAME_CATALOG[b].defaultSortOrder)
+              )
+              .map((gId) => {
+                const cfg = gameForm.games[gId] || DEFAULT_GAME_CONFIG;
+                const catalogItem = GAME_CATALOG[gId];
+                const gSessions = gameSessions.filter((s) => s.gameId === gId);
+                const totalStaked = gSessions.reduce((sum, s) => sum + s.stake, 0);
+                const totalPaid = gSessions.reduce((sum, s) => sum + s.payout, 0);
+                const gameCommissionEarned = gSessions.reduce(
+                  (sum, s) => sum + (s.adminCommission || 0),
+                  0
+                );
+                const houseMargin = totalStaked - totalPaid;
+                const displayIconUrl = cfg.customImageUrl?.trim() || catalogItem.image;
+                const displayTitle =
+                  (lang === 'bn' ? cfg.customNameBn?.trim() : cfg.customNameEn?.trim()) ||
+                  (lang === 'bn' ? cfg.customNameEn?.trim() : cfg.customNameBn?.trim()) ||
+                  gameNames[gId];
+                const isExpanded = Boolean(expandedGameIds[gId]);
 
-              return (
-                <div
-                  key={gId}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="text-xs font-mono text-slate-500">{gId}</div>
-                      <h4 className="font-display font-semibold text-base">{gameNames[gId]}</h4>
+                return (
+                  <div
+                    key={gId}
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4"
+                  >
+                    {/* Header with Original Game Icon */}
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="w-14 h-14 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-800 shrink-0 flex items-center justify-center">
+                          {displayIconUrl && !failedGameIcons[`${gId}:${displayIconUrl}`] ? (
+                            <img
+                              src={displayIconUrl}
+                              alt={displayTitle}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedGameIcons((p) => ({
+                                  ...p,
+                                  [`${gId}:${displayIconUrl}`]: true
+                                }))
+                              }
+                              className={`w-full h-full object-cover ${
+                                !cfg.enabled || cfg.maintenance ? 'opacity-50 grayscale' : ''
+                              }`}
+                            />
+                          ) : (
+                            <Gamepad2 className="w-6 h-6 text-emerald-400" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                            <span className="font-mono">{gId}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{lang === 'bn' ? catalogItem.categoryBn : catalogItem.categoryEn}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleResetSingleGame(gId)}
+                              className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex items-center gap-1"
+                            >
+                              <RotateCcw className="w-2.5 h-2.5" />
+                              {lang === 'bn' ? 'রিসেট' : 'Reset'}
+                            </button>
+                          </div>
+                          <h4 className="font-display font-semibold text-base mt-0.5 truncate">
+                            {displayTitle}
+                          </h4>
+                          <div className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+                            {lang === 'bn' ? 'এডমিন কমিশন:' : 'Admin Commission:'} ৳
+                            {gameCommissionEarned.toFixed(2)} ({cfg.adminCommissionPercent}%)
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
+                        <div>
+                          {gSessions.length} {lang === 'bn' ? 'রাউন্ড' : 'rounds'} · ৳{totalStaked.toFixed(0)}{' '}
+                          {lang === 'bn' ? 'স্টেক' : 'staked'}
+                        </div>
+                        <div
+                          className={
+                            houseMargin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'
+                          }
+                        >
+                          {lang === 'bn' ? 'নেট:' : 'Net:'} ৳{houseMargin.toFixed(2)}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-right font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
+
+                    {/* Quick Status Switches */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      <label className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={cfg.enabled}
+                          onChange={(e) => updateGameControlField(gId, 'enabled', e.target.checked, true)}
+                        />
+                        <span>{lang === 'bn' ? 'সক্রিয়' : 'Enabled'}</span>
+                      </label>
+                      <label className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={cfg.maintenance}
+                          onChange={(e) => updateGameControlField(gId, 'maintenance', e.target.checked, true)}
+                        />
+                        <span>{lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maint.'}</span>
+                      </label>
+                      <label className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={cfg.practiceOnly}
+                          onChange={(e) => updateGameControlField(gId, 'practiceOnly', e.target.checked, true)}
+                        />
+                        <span>{lang === 'bn' ? 'ফ্রি মোড' : 'Practice'}</span>
+                      </label>
+                      <label className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={cfg.featured}
+                          onChange={(e) => updateGameControlField(gId, 'featured', e.target.checked, true)}
+                        />
+                        <span>{lang === 'bn' ? 'ফিচার্ড' : 'Featured'}</span>
+                      </label>
+                    </div>
+
+                    {/* Core Economy & Commission Controls */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div>
-                        {gSessions.length} {lang === 'bn' ? 'রাউন্ড' : 'rounds'} · ৳{totalStaked.toFixed(0)} {lang === 'bn' ? 'স্টেক' : 'staked'}
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                          {lang === 'bn' ? 'সর্বনিম্ন স্টেক (৳)' : 'Min Stake (৳)'}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={10000}
+                          value={cfg.minStake}
+                          onChange={(e) =>
+                            updateGameControlField(gId, 'minStake', Number(e.target.value) || 0)
+                          }
+                          onBlur={flushGamePending}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs tabular-nums"
+                        />
                       </div>
-                      <div className={houseMargin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'}>
-                        {lang === 'bn' ? 'নেট:' : 'Net:'} ৳{houseMargin.toFixed(2)}
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                          {lang === 'bn' ? 'সর্বোচ্চ স্টেক (৳)' : 'Max Stake (৳)'}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={50000}
+                          value={cfg.maxStake}
+                          onChange={(e) =>
+                            updateGameControlField(gId, 'maxStake', Number(e.target.value) || 0)
+                          }
+                          onBlur={flushGamePending}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                          {lang === 'bn' ? 'পেআউট স্কেল (x)' : 'Payout Scale'}
+                        </label>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min={0.1}
+                          max={5.0}
+                          value={cfg.payoutMultiplierScale}
+                          onChange={(e) =>
+                            updateGameControlField(
+                              gId,
+                              'payoutMultiplierScale',
+                              Number(e.target.value) || 1
+                            )
+                          }
+                          onBlur={flushGamePending}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-emerald-600 dark:text-emerald-400 mb-1 flex items-center gap-1">
+                          <Percent className="w-3 h-3" />
+                          <span>{lang === 'bn' ? 'কমিশন (%)' : 'Commission (%)'}</span>
+                        </label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min={0}
+                          max={50}
+                          value={cfg.adminCommissionPercent}
+                          onChange={(e) =>
+                            updateGameControlField(
+                              gId,
+                              'adminCommissionPercent',
+                              Math.max(0, Math.min(50, Number(e.target.value) || 0))
+                            )
+                          }
+                          onBlur={flushGamePending}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-400/60 dark:border-emerald-700 bg-white dark:bg-slate-950 font-mono text-xs tabular-nums"
+                        />
                       </div>
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                    <label className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={cfg.enabled}
-                        onChange={(e) => updateGameControlField(gId, 'enabled', e.target.checked)}
-                      />
-                      <span>{lang === 'bn' ? 'সক্রিয়' : 'Enabled'}</span>
-                    </label>
-                    <label className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={cfg.maintenance}
-                        onChange={(e) => updateGameControlField(gId, 'maintenance', e.target.checked)}
-                      />
-                      <span>{lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maint.'}</span>
-                    </label>
-                    <label className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={cfg.practiceOnly}
-                        onChange={(e) => updateGameControlField(gId, 'practiceOnly', e.target.checked)}
-                      />
-                      <span>{lang === 'bn' ? 'ফ্রি মোড' : 'Practice'}</span>
-                    </label>
-                    <label className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={cfg.featured}
-                        onChange={(e) => updateGameControlField(gId, 'featured', e.target.checked)}
-                      />
-                      <span>{lang === 'bn' ? 'ফিচার্ড' : 'Featured'}</span>
-                    </label>
-                  </div>
+                    {/* Expandable Full Customization Drawer */}
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedGameIds((prev) => ({ ...prev, [gId]: !prev[gId] }))
+                        }
+                        aria-expanded={isExpanded}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span>
+                            {lang === 'bn'
+                              ? 'সকল কিছু কাস্টমাইজ করুন (নাম, বিবরণ, আইকন, স্টেক ও অর্ডার)'
+                              : 'Customize Everything (Title, Description, Icon, Stakes & Order)'}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                            isExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
 
-                  <div className="grid grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                        {lang === 'bn' ? 'সর্বনিম্ন স্টেক (৳)' : 'Min Stake (৳)'}
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={1000}
-                        value={cfg.minStake}
-                        onChange={(e) =>
-                          updateGameControlField(gId, 'minStake', Number(e.target.value) || 0)
-                        }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                        {lang === 'bn' ? 'সর্বোচ্চ স্টেক (৳)' : 'Max Stake (৳)'}
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={10000}
-                        value={cfg.maxStake}
-                        onChange={(e) =>
-                          updateGameControlField(gId, 'maxStake', Number(e.target.value) || 0)
-                        }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                        {lang === 'bn' ? 'পেআউট স্কেল (x)' : 'Payout Scale'}
-                      </label>
-                      <input
-                        type="number"
-                        step="0.05"
-                        min={0.5}
-                        max={2.0}
-                        value={cfg.payoutMultiplierScale}
-                        onChange={(e) =>
-                          updateGameControlField(
-                            gId,
-                            'payoutMultiplierScale',
-                            Number(e.target.value) || 1
-                          )
-                        }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
-                      />
-                    </div>
-                  </div>
+                      {isExpanded && (
+                        <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                {lang === 'bn' ? 'কাস্টম নাম (English)' : 'Custom Name (EN)'}
+                              </label>
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  value={cfg.customNameEn}
+                                  onChange={(e) =>
+                                    updateGameControlField(gId, 'customNameEn', e.target.value)
+                                  }
+                                  onBlur={flushGamePending}
+                                  placeholder={gameNames[gId]}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                  {lang === 'bn' ? 'কাস্টম নাম (বাংলা)' : 'Custom Name (বাংলা)'}
+                                </label>
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  value={cfg.customNameBn}
+                                  onChange={(e) =>
+                                    updateGameControlField(gId, 'customNameBn', e.target.value)
+                                  }
+                                  onBlur={flushGamePending}
+                                  placeholder={gameNames[gId]}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                                />
+                              </div>
+                            </div>
 
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      {lang === 'bn' ? 'গেম ব্যানার নোট' : 'Game Banner Note'}
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={120}
-                      value={cfg.bannerNote}
-                      onChange={(e) => updateGameControlField(gId, 'bannerNote', e.target.value)}
-                      placeholder={
-                        lang === 'bn' ? 'খেলোয়াড়দের জন্য বিশেষ নোট...' : 'Optional player notice...'
-                      }
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                    />
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                  {lang === 'bn' ? 'কাস্টম বিবরণ (English)' : 'Custom Description (EN)'}
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  maxLength={260}
+                                  value={cfg.customDescEn}
+                                  onChange={(e) =>
+                                    updateGameControlField(gId, 'customDescEn', e.target.value)
+                                  }
+                                  onBlur={flushGamePending}
+                                  placeholder="Default game description (EN)"
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                  {lang === 'bn' ? 'কাস্টম বিবরণ (বাংলা)' : 'Custom Description (বাংলা)'}
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  maxLength={260}
+                                  value={cfg.customDescBn}
+                                  onChange={(e) =>
+                                    updateGameControlField(gId, 'customDescBn', e.target.value)
+                                  }
+                                  onBlur={flushGamePending}
+                                  placeholder="ডিফল্ট গেম বিবরণ (বাংলা)"
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                  {lang === 'bn' ? 'মেটা ট্যাগ (English)' : 'Custom Meta Tag (EN)'}
+                                </label>
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  value={cfg.customMetaEn}
+                                  onChange={(e) =>
+                                    updateGameControlField(gId, 'customMetaEn', e.target.value)
+                                  }
+                                  onBlur={flushGamePending}
+                                  placeholder={catalogItem.defaultMetaEn}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                  {lang === 'bn' ? 'মেটা ট্যাগ (বাংলা)' : 'Custom Meta Tag (বাংলা)'}
+                                </label>
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  value={cfg.customMetaBn}
+                                  onChange={(e) =>
+                                    updateGameControlField(gId, 'customMetaBn', e.target.value)
+                                  }
+                                  onBlur={flushGamePending}
+                                  placeholder={catalogItem.defaultMetaBn}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
+                                  <ImageIcon className="w-3 h-3" />
+                                  <span>
+                                    {lang === 'bn'
+                                      ? 'আইকন / ইমেজ URL (খালি রাখলে অরজিনাল আইকন দেখাবে)'
+                                      : 'Custom Icon / Image URL (Leave blank for original icon)'}
+                                  </span>
+                                </label>
+                                {cfg.customImageUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateGameControlField(gId, 'customImageUrl', '', true)}
+                                    className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                                  >
+                                    {lang === 'bn' ? 'অরজিনাল আইকন ফিরিয়ে আনুন' : 'Use Original Icon'}
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="text"
+                                maxLength={500}
+                                value={cfg.customImageUrl}
+                                onChange={(e) =>
+                                  updateGameControlField(gId, 'customImageUrl', e.target.value)
+                                }
+                                onBlur={flushGamePending}
+                                placeholder={catalogItem.image}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
+                              />
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                              <div className="sm:col-span-6">
+                                <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                  {lang === 'bn'
+                                    ? 'কাস্টম স্টেক প্রিসেট (কমা দিয়ে)'
+                                    : 'Custom Stake Presets (Comma-separated)'}
+                                </label>
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  value={cfg.customStakePresets}
+                                  onChange={(e) =>
+                                    updateGameControlField(gId, 'customStakePresets', e.target.value)
+                                  }
+                                  onBlur={flushGamePending}
+                                  placeholder="0, 10, 25, 50, 100, 250"
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
+                                />
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                  {lang === 'bn' ? 'ক্রম (Order)' : 'Sort Order'}
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={999}
+                                  value={cfg.sortOrder}
+                                  onChange={(e) =>
+                                    updateGameControlField(
+                                      gId,
+                                      'sortOrder',
+                                      Math.max(0, Math.min(999, Number(e.target.value) || 0))
+                                    )
+                                  }
+                                  onBlur={flushGamePending}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs tabular-nums"
+                                />
+                              </div>
+                              <label className="sm:col-span-4 flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={cfg.allowCustomStakeInput}
+                                  onChange={(e) =>
+                                    updateGameControlField(
+                                      gId,
+                                      'allowCustomStakeInput',
+                                      e.target.checked,
+                                      true
+                                    )
+                                  }
+                                />
+                                <span className="text-[11px] font-medium">
+                                  {lang === 'bn' ? 'ফ্রি স্টেক ইনপুট' : 'Custom Stake Input'}
+                                </span>
+                              </label>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                {lang === 'bn' ? 'গেম ব্যানার নোট' : 'Game Banner Note'}
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={120}
+                                value={cfg.bannerNote}
+                                onChange={(e) =>
+                                  updateGameControlField(gId, 'bannerNote', e.target.value)
+                                }
+                                onBlur={flushGamePending}
+                                placeholder={
+                                  lang === 'bn'
+                                    ? 'খেলোয়াড়দের জন্য বিশেষ নোট...'
+                                    : 'Optional player notice...'
+                                }
+                                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                              />
+                            </div>
+                          </div>
+                      )}
+                    </div>
                   </div>
+                );
+              })}
+          </div>
+        </form>
+      )}
+
+      {/* 3.8. PUBLIC PANEL FULL CONTROL */}
+      {activeTab === 'public_panel' && (
+        <form onSubmit={handleSavePublicPanel} className="space-y-6">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h3 className="font-display font-semibold text-base">
+                  {lang === 'bn' ? 'পাবলিক ল্যান্ডিং প্যানেল সম্পূর্ণ কন্ট্রোল' : 'Public Landing Panel Master Control'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {lang === 'bn'
+                    ? 'লগইন না করা ভিজিটররা হোম পেজে কী দেখবেন—ব্র্যান্ড নাম, ব্যানার, সাইন-ইন অনুমতি, সেকশন ভিজিবিলিটি ও টুর্নামেন্ট হাইলাইট সব নিয়ন্ত্রণ করুন।'
+                    : 'Control every visible element on the public landing page including sign-in access, announcement banner, section toggles, copy, and tournament highlights.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap ${
+                    publicSaveStatus === 'saving'
+                      ? 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-300'
+                      : publicSaveStatus === 'error'
+                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-300'
+                      : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      publicSaveStatus === 'saving'
+                        ? 'bg-amber-500 animate-pulse'
+                        : publicSaveStatus === 'error'
+                        ? 'bg-rose-500'
+                        : 'bg-emerald-500'
+                    }`}
+                  />
+                  {publicSaveStatus === 'saving'
+                    ? lang === 'bn'
+                      ? 'সিঙ্ক হচ্ছে...'
+                      : 'Syncing...'
+                    : publicSaveStatus === 'error'
+                    ? lang === 'bn'
+                      ? 'সিঙ্ক ব্যর্থ'
+                      : 'Sync failed'
+                    : lang === 'bn'
+                    ? 'লাইভ ও তাৎক্ষণিক কার্যকর'
+                    : 'Live · Auto-saved'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const { updatedBy: _u, updatedAt: _t, ...rest } = DEFAULT_PUBLIC_PANEL_SETTINGS;
+                    publicLatestRef.current = rest;
+                    setPublicForm(rest);
+                    persistPublicForm(rest, {
+                      immediate: true,
+                      toastMsg:
+                        lang === 'bn'
+                          ? 'পাবলিক প্যানেল ডিফল্টে রিসেট ও কার্যকর হয়েছে!'
+                          : 'Public panel reset to defaults and live!'
+                    });
+                  }}
+                  className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  {lang === 'bn' ? 'ডিফল্ট রিসেট' : 'Reset Defaults'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPublic}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {savingPublic
+                    ? t.common.loading
+                    : lang === 'bn'
+                    ? 'এখনই সংরক্ষণ'
+                    : 'Save Now'}
+                </button>
+              </div>
+            </div>
+
+            {/* Visibility & Gate Switches */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {(
+                [
+                  ['publicSignInEnabled', lang === 'bn' ? 'পাবলিক সাইন-ইন / রেজিস্ট্রেশন চালু' : 'Public Google Sign-In Enabled'],
+                  ['maintenanceBannerEnabled', lang === 'bn' ? 'টপ ঘোষণা / মেইনটেন্যান্স ব্যানার' : 'Top Announcement / Maint. Banner'],
+                  ['showStarterBonus', lang === 'bn' ? '৳১০০ স্টার্টার বোনাস দেখান' : 'Show ৳100 Starter Bonus CTA'],
+                  ['showCapabilitiesStrip', lang === 'bn' ? 'সুবিধা স্ট্রিপ সেকশন' : 'Show Capabilities Strip'],
+                  ['showGamesSection', lang === 'bn' ? 'পাবলিক গেমস শোকেস সেকশন' : 'Show Games Showcase Section'],
+                  ['showTournamentsSection', lang === 'bn' ? 'টুর্নামেন্ট হাইলাইট সেকশন' : 'Show Tournaments Section'],
+                  ['showPaymentsSection', lang === 'bn' ? 'পেমেন্ট গেটওয়ে সেকশন' : 'Show Payments Section'],
+                  ['showHelpSection', lang === 'bn' ? 'সাপোর্ট ও হেল্প নোট' : 'Show Help / Support Note'],
+                  ['showFooter', lang === 'bn' ? 'পাবলিক ফুটার দেখান' : 'Show Public Footer'],
+                  ['showBkashBadge', lang === 'bn' ? 'bKash ব্যাজ ও কার্ড' : 'Show bKash Badge & Card'],
+                  ['showNagadBadge', lang === 'bn' ? 'Nagad ব্যাজ ও কার্ড' : 'Show Nagad Badge & Card'],
+                  ['showRocketBadge', lang === 'bn' ? 'Rocket ব্যাজ ও কার্ড' : 'Show Rocket Badge & Card'],
+                  ['show2faBadge', lang === 'bn' ? 'TOTP 2FA ট্রাস্ট ব্যাজ' : 'Show TOTP 2FA Trust Badge']
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="flex items-center gap-2.5 p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-xs font-medium cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(publicForm[key])}
+                    onChange={(e) => updatePublicField(key, e.target.checked, true)}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Branding & Top Banner Copy */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <h4 className="font-display font-semibold text-sm">
+              {lang === 'bn' ? 'ব্র্যান্ডিং ও ঘোষণা ব্যানার' : 'Brand Identity & Announcement Banner'}
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Brand Name (max 40)</label>
+                <input
+                  type="text"
+                  maxLength={40}
+                  required
+                  value={publicForm.brandName}
+                  onChange={(e) => updatePublicField('brandName', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Banner Message (English)</label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={publicForm.maintenanceBannerTextEn}
+                  onChange={(e) => updatePublicField('maintenanceBannerTextEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Banner Message (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={publicForm.maintenanceBannerTextBn}
+                  onChange={(e) => updatePublicField('maintenanceBannerTextBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Hero Section Copy */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <h4 className="font-display font-semibold text-sm">
+              {lang === 'bn' ? 'হিরো সেকশন ও কল-টু-অ্যাকশন টেক্সট' : 'Hero Section & Call-To-Action Copy'}
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Kicker (EN)</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={publicForm.heroKickerEn}
+                  onChange={(e) => updatePublicField('heroKickerEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Kicker (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={publicForm.heroKickerBn}
+                  onChange={(e) => updatePublicField('heroKickerBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Title (EN)</label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={publicForm.heroTitleEn}
+                  onChange={(e) => updatePublicField('heroTitleEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Title (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={publicForm.heroTitleBn}
+                  onChange={(e) => updatePublicField('heroTitleBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Subtitle (EN)</label>
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={publicForm.heroSubtitleEn}
+                  onChange={(e) => updatePublicField('heroSubtitleEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Subtitle (বাংলা)</label>
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={publicForm.heroSubtitleBn}
+                  onChange={(e) => updatePublicField('heroSubtitleBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Primary CTA Button (EN)</label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={publicForm.heroPrimaryCtaEn}
+                  onChange={(e) => updatePublicField('heroPrimaryCtaEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Primary CTA Button (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={publicForm.heroPrimaryCtaBn}
+                  onChange={(e) => updatePublicField('heroPrimaryCtaBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Secondary CTA (EN)</label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={publicForm.heroSecondaryCtaEn}
+                  onChange={(e) => updatePublicField('heroSecondaryCtaEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Secondary CTA (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={publicForm.heroSecondaryCtaBn}
+                  onChange={(e) => updatePublicField('heroSecondaryCtaBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Image Tag (EN)</label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={publicForm.heroBannerTagEn}
+                  onChange={(e) => updatePublicField('heroBannerTagEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Image Tag (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={publicForm.heroBannerTagBn}
+                  onChange={(e) => updatePublicField('heroBannerTagBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Image Title (EN)</label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={publicForm.heroBannerTitleEn}
+                  onChange={(e) => updatePublicField('heroBannerTitleEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Hero Image Title (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={publicForm.heroBannerTitleBn}
+                  onChange={(e) => updatePublicField('heroBannerTitleBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section Headings, Payments, Support & Footer */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <h4 className="font-display font-semibold text-sm">
+              {lang === 'bn' ? 'গেমস, পেমেন্ট ও ফুটার টেক্সট' : 'Games, Payments, Help & Footer Copy'}
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Games Section Title (EN)</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={publicForm.gamesTitleEn}
+                  onChange={(e) => updatePublicField('gamesTitleEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Games Section Title (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={publicForm.gamesTitleBn}
+                  onChange={(e) => updatePublicField('gamesTitleBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Games Subtitle (EN)</label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={publicForm.gamesSubtitleEn}
+                  onChange={(e) => updatePublicField('gamesSubtitleEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Games Subtitle (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={publicForm.gamesSubtitleBn}
+                  onChange={(e) => updatePublicField('gamesSubtitleBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Payments Title (EN)</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={publicForm.paymentsTitleEn}
+                  onChange={(e) => updatePublicField('paymentsTitleEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Payments Title (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={publicForm.paymentsTitleBn}
+                  onChange={(e) => updatePublicField('paymentsTitleBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Payments Subtitle (EN)</label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={publicForm.paymentsSubtitleEn}
+                  onChange={(e) => updatePublicField('paymentsSubtitleEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Payments Subtitle (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={publicForm.paymentsSubtitleBn}
+                  onChange={(e) => updatePublicField('paymentsSubtitleBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Help Note (EN)</label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={publicForm.helpSubtitleEn}
+                  onChange={(e) => updatePublicField('helpSubtitleEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Help Note (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={publicForm.helpSubtitleBn}
+                  onChange={(e) => updatePublicField('helpSubtitleBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Footer Note (EN)</label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={publicForm.footerNoteEn}
+                  onChange={(e) => updatePublicField('footerNoteEn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Footer Note (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={publicForm.footerNoteBn}
+                  onChange={(e) => updatePublicField('footerNoteBn', e.target.value)}
+                  onBlur={flushPublicPending}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Public Tournament Highlights Editor */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h4 className="font-display font-semibold text-sm">
+                  {lang === 'bn' ? 'পাবলিক টুর্নামেন্ট হাইলাইট তালিকা (সর্বোচ্চ ৫টি)' : 'Public Tournament Highlights (Max 5)'}
+                </h4>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {lang === 'bn' ? 'পাবলিক পেজের টুর্নামেন্ট কার্ডে প্রদর্শিত আইটেমগুলো সম্পাদনা করুন।' : 'Edit the featured cup rows displayed on the landing page.'}
+                </p>
+              </div>
+              {publicForm.tournamentHighlights.length < 5 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prev = publicLatestRef.current;
+                    const next = {
+                      ...prev,
+                      tournamentHighlights: [
+                        ...prev.tournamentHighlights,
+                        { titleEn: 'New Skill Cup', titleBn: 'নতুন স্কিল কাপ', poolText: '৳2,000 Pool' }
+                      ]
+                    };
+                    publicLatestRef.current = next;
+                    setPublicForm(next);
+                    persistPublicForm(next, { immediate: true, skipAuditLog: true });
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {lang === 'bn' ? 'যোগ করুন' : 'Add Row'}
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              {publicForm.tournamentHighlights.map((item, idx) => (
+                <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40">
+                  <input
+                    type="text"
+                    maxLength={100}
+                    placeholder="Title (EN)"
+                    value={item.titleEn}
+                    onChange={(e) => {
+                      const prev = publicLatestRef.current;
+                      const next = {
+                        ...prev,
+                        tournamentHighlights: prev.tournamentHighlights.map((h, i) =>
+                          i === idx ? { ...h, titleEn: e.target.value } : h
+                        )
+                      };
+                      publicLatestRef.current = next;
+                      setPublicForm(next);
+                      persistPublicForm(next, { immediate: false, skipAuditLog: true });
+                    }}
+                    onBlur={flushPublicPending}
+                    className="md:col-span-4 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  />
+                  <input
+                    type="text"
+                    maxLength={100}
+                    placeholder="Title (বাংলা)"
+                    value={item.titleBn}
+                    onChange={(e) => {
+                      const prev = publicLatestRef.current;
+                      const next = {
+                        ...prev,
+                        tournamentHighlights: prev.tournamentHighlights.map((h, i) =>
+                          i === idx ? { ...h, titleBn: e.target.value } : h
+                        )
+                      };
+                      publicLatestRef.current = next;
+                      setPublicForm(next);
+                      persistPublicForm(next, { immediate: false, skipAuditLog: true });
+                    }}
+                    onBlur={flushPublicPending}
+                    className="md:col-span-4 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  />
+                  <input
+                    type="text"
+                    maxLength={40}
+                    placeholder="Pool e.g. ৳5,000 Pool"
+                    value={item.poolText}
+                    onChange={(e) => {
+                      const prev = publicLatestRef.current;
+                      const next = {
+                        ...prev,
+                        tournamentHighlights: prev.tournamentHighlights.map((h, i) =>
+                          i === idx ? { ...h, poolText: e.target.value } : h
+                        )
+                      };
+                      publicLatestRef.current = next;
+                      setPublicForm(next);
+                      persistPublicForm(next, { immediate: false, skipAuditLog: true });
+                    }}
+                    onBlur={flushPublicPending}
+                    className="md:col-span-3 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prev = publicLatestRef.current;
+                      const next = {
+                        ...prev,
+                        tournamentHighlights: prev.tournamentHighlights.filter((_, i) => i !== idx)
+                      };
+                      publicLatestRef.current = next;
+                      setPublicForm(next);
+                      persistPublicForm(next, { immediate: true, skipAuditLog: true });
+                    }}
+                    className="md:col-span-1 p-2 rounded-lg text-rose-500 hover:bg-rose-500/10 flex items-center justify-center cursor-pointer"
+                    aria-label="Remove highlight"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
-              );
-            })}
+              ))}
+            </div>
           </div>
         </form>
       )}
@@ -1079,6 +3190,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               onChange={(e) => setCupGame(e.target.value as GameId)}
               className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
             >
+              <option value="ludo_arena">Royal Ludo Arena</option>
+              <option value="sholo_guti">Sholo Guti (16 Beads)</option>
+              <option value="carrom_clash">Carrom Clash</option>
+              <option value="snakes_ladders">Snakes &amp; Ladders</option>
               <option value="mosaic_2048">Tile 2048 Clash</option>
               <option value="cards21">Royal 21 Card Duel</option>
               <option value="treasure_grid">Emerald Vault Grid</option>
@@ -1121,24 +3236,70 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
             <h3 className="font-display font-semibold text-base">Manage Tournaments</h3>
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {tournaments.map((cup) => (
-                <div key={cup.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-sm">{cup.title}</div>
-                    <div className="text-xs text-slate-500 font-mono">
-                      Pool ৳{cup.prizePool} · Entry ৳{cup.entryFee} · {cup.participantCount}/{cup.maxParticipants} · {cup.status}
+              {tournaments.map((cup) => {
+                const cupImg =
+                  gameForm.games[cup.gameId]?.customImageUrl?.trim() ||
+                  GAME_CATALOG[cup.gameId]?.image;
+                return (
+                  <div key={cup.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-800 shrink-0 flex items-center justify-center">
+                        {cupImg && !failedGameIcons[`cup:${cup.id}`] ? (
+                          <img
+                            src={cupImg}
+                            alt={cup.title}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedGameIcons((p) => ({ ...p, [`cup:${cup.id}`]: true }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Trophy className="w-4 h-4 text-amber-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm truncate">{cup.title}</div>
+                        <div className="text-xs text-slate-500 font-mono">
+                          Pool ৳{cup.prizePool} · Entry ৳{cup.entryFee} · {cup.participantCount}/{cup.maxParticipants} · {cup.status}
+                        </div>
+                      </div>
                     </div>
-                  </div>
                   {cup.status !== 'completed' && (
                     <button
-                      onClick={() => adminDistributeTournamentPrizes(cup, currentUser.uid)}
-                      className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer"
+                      type="button"
+                      disabled={finalizingCupId === cup.id}
+                      onClick={async () => {
+                        setFinalizingCupId(cup.id);
+                        try {
+                          await adminDistributeTournamentPrizes(cup, currentUser.uid);
+                          onNotifyToast(
+                            lang === 'bn'
+                              ? 'টুর্নামেন্ট পুরস্কার তাৎক্ষণিক বিতরণ করা হয়েছে!'
+                              : 'Tournament finalized & Top 3 prizes awarded!',
+                            'success'
+                          );
+                        } catch (err) {
+                          onNotifyToast(
+                            err instanceof Error ? err.message : 'Failed to finalize tournament',
+                            'error'
+                          );
+                        } finally {
+                          setFinalizingCupId(null);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer disabled:opacity-50"
                     >
-                      Finalize & Award Top 3
+                      {finalizingCupId === cup.id
+                        ? t.common.loading
+                        : lang === 'bn'
+                        ? 'চূড়ান্ত ও পুরস্কার দিন'
+                        : 'Finalize & Award Top 3'}
                     </button>
                   )}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1240,68 +3401,108 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           </div>
 
           <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col h-[440px]">
-            {selectedTicket ? (
-              <>
-                <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                  <div>
-                    <div className="font-semibold text-sm">{selectedTicket.subject}</div>
-                    <div className="text-xs text-slate-500">@{selectedTicket.username}</div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => adminUpdateTicketStatus(selectedTicket.id, 'resolved')}
-                      className="px-3 py-1 rounded bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Mark Resolved
-                    </button>
-                  </div>
-                </div>
-                <div className="flex-1 p-4 overflow-y-auto space-y-3">
-                  {ticketMessages.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`flex flex-col ${m.senderRole === 'staff' ? 'items-end' : 'items-start'}`}
-                    >
-                      <span className="text-[11px] text-slate-400 mb-0.5">{m.senderName}</span>
-                      <div
-                        className={`px-3.5 py-2 rounded-xl text-sm max-w-[80%] ${
-                          m.senderRole === 'staff'
-                            ? 'bg-slate-900 dark:bg-emerald-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800'
-                        }`}
-                      >
-                        {m.text}
+            {selectedTicket ? (() => {
+              const liveTicket =
+                allTickets.find((tk) => tk.id === selectedTicket.id) || selectedTicket;
+              return (
+                <>
+                  <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-sm">{liveTicket.subject}</div>
+                      <div className="text-xs text-slate-500 flex items-center gap-2">
+                        <span>@{liveTicket.username}</span>
+                        <span className="uppercase font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
+                          {liveTicket.status}
+                        </span>
                       </div>
                     </div>
-                  ))}
-                </div>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!staffReply.trim()) return;
-                    const txt = staffReply;
-                    setStaffReply('');
-                    await sendSupportMessage(selectedTicket, currentUser.uid, currentUser.displayName, 'staff', txt);
-                  }}
-                  className="p-3 border-t border-slate-200 dark:border-slate-800 flex gap-2"
-                >
-                  <input
-                    type="text"
-                    value={staffReply}
-                    onChange={(e) => setStaffReply(e.target.value)}
-                    placeholder="Reply as support staff..."
-                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1 cursor-pointer"
+                    <div className="flex gap-2">
+                      {liveTicket.status !== 'resolved' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await adminUpdateTicketStatus(liveTicket.id, 'resolved');
+                              setSelectedTicket({ ...liveTicket, status: 'resolved' });
+                              onNotifyToast(
+                                lang === 'bn' ? 'টিকেট সমাধানকৃত হিসেবে চিহ্নিত হয়েছে।' : 'Ticket marked as resolved!',
+                                'success'
+                              );
+                            } catch (err) {
+                              onNotifyToast(
+                                err instanceof Error ? err.message : 'Failed to resolve ticket',
+                                'error'
+                              );
+                            }
+                          }}
+                          className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Mark Resolved
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex-1 p-4 overflow-y-auto space-y-3">
+                    {ticketMessages.map((m) => (
+                      <div
+                        key={m.id}
+                        className={`flex flex-col ${m.senderRole === 'staff' ? 'items-end' : 'items-start'}`}
+                      >
+                        <span className="text-[11px] text-slate-400 mb-0.5">{m.senderName}</span>
+                        <div
+                          className={`px-3.5 py-2 rounded-xl text-sm max-w-[80%] ${
+                            m.senderRole === 'staff'
+                              ? 'bg-slate-900 dark:bg-emerald-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800'
+                          }`}
+                        >
+                          {m.text}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!staffReply.trim()) return;
+                      const txt = staffReply;
+                      setStaffReply('');
+                      try {
+                        await sendSupportMessage(
+                          liveTicket,
+                          currentUser.uid,
+                          currentUser.displayName,
+                          'staff',
+                          txt
+                        );
+                      } catch (err) {
+                        setStaffReply(txt);
+                        onNotifyToast(
+                          err instanceof Error ? err.message : 'Failed to send reply',
+                          'error'
+                        );
+                      }
+                    }}
+                    className="p-3 border-t border-slate-200 dark:border-slate-800 flex gap-2"
                   >
-                    <Send className="w-4 h-4" />
-                    Reply
-                  </button>
-                </form>
-              </>
-            ) : (
+                    <input
+                      type="text"
+                      value={staffReply}
+                      onChange={(e) => setStaffReply(e.target.value)}
+                      placeholder="Reply as support staff..."
+                      className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Send className="w-4 h-4" />
+                      Reply
+                    </button>
+                  </form>
+                </>
+              );
+            })() : (
               <div className="flex-1 flex items-center justify-center text-sm text-slate-500">
                 Select a ticket to reply.
               </div>
@@ -1363,29 +3564,88 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await adminSaveGatewaySettings(
-              {
-                bkashMerchant: gwForm.bkashMerchant,
-                nagadMerchant: gwForm.nagadMerchant,
-                rocketMerchant: gwForm.rocketMerchant,
-                minDeposit: Number(gwForm.minDeposit) || 50,
-                minWithdraw: Number(gwForm.minWithdraw) || 100,
-                maintenanceMode: gwForm.maintenanceMode
-              },
-              currentUser.uid
-            );
-            onNotifyToast('Gateway settings saved!', 'success');
+            await persistGatewayForm(gwForm, {
+              immediate: true,
+              toastMsg:
+                lang === 'bn'
+                  ? 'পেমেন্ট গেটওয়ে সেটিংস সংরক্ষিত ও কার্যকর হয়েছে!'
+                  : 'Gateway settings saved & live!'
+            });
           }}
           className="max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
         >
-          <h3 className="font-display font-semibold text-base">Payment Gateway Merchant Configuration</h3>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-display font-semibold text-base">Payment Gateway Merchant Configuration</h3>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap ${
+                gwSaveStatus === 'saving'
+                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-300'
+                  : gwSaveStatus === 'error'
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-300'
+                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  gwSaveStatus === 'saving'
+                    ? 'bg-amber-500 animate-pulse'
+                    : gwSaveStatus === 'error'
+                    ? 'bg-rose-500'
+                    : 'bg-emerald-500'
+                }`}
+              />
+              {gwSaveStatus === 'saving'
+                ? lang === 'bn'
+                  ? 'সিঙ্ক হচ্ছে...'
+                  : 'Syncing...'
+                : gwSaveStatus === 'error'
+                ? lang === 'bn'
+                  ? 'সিঙ্ক ব্যর্থ'
+                  : 'Sync failed'
+                : lang === 'bn'
+                ? 'লাইভ ও তাৎক্ষণিক কার্যকর'
+                : 'Live · Auto-saved'}
+            </span>
+          </div>
+
+          <label className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 cursor-pointer">
+            <div>
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                {lang === 'bn' ? 'পেমেন্ট গেটওয়ে মেইনটেন্যান্স মোড' : 'Payment Gateway Maintenance Mode'}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                {lang === 'bn'
+                  ? 'চালু করলে ওয়ালেটে নতুন ডিপোজিট ও উইথড্রয়াল তাৎক্ষণিক স্থগিত হবে।'
+                  : 'Immediately pauses new deposits and withdrawals in the Wallet.'}
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={gwForm.maintenanceMode}
+              onChange={(e) => {
+                const next = { ...gwLatestRef.current, maintenanceMode: e.target.checked };
+                gwLatestRef.current = next;
+                setGwForm(next);
+                persistGatewayForm(next, { immediate: true });
+              }}
+              className="w-4 h-4 accent-amber-500 cursor-pointer"
+            />
+          </label>
+
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1">bKash Merchant / Agent</label>
               <input
                 type="text"
+                maxLength={20}
                 value={gwForm.bkashMerchant}
-                onChange={(e) => setGwForm({ ...gwForm, bkashMerchant: e.target.value })}
+                onChange={(e) => {
+                  const next = { ...gwLatestRef.current, bkashMerchant: e.target.value };
+                  gwLatestRef.current = next;
+                  setGwForm(next);
+                  persistGatewayForm(next, { immediate: false, skipAuditLog: true });
+                }}
+                onBlur={flushGatewayPending}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm"
               />
             </div>
@@ -1393,8 +3653,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <label className="block text-xs font-medium text-slate-500 mb-1">Nagad Merchant / Agent</label>
               <input
                 type="text"
+                maxLength={20}
                 value={gwForm.nagadMerchant}
-                onChange={(e) => setGwForm({ ...gwForm, nagadMerchant: e.target.value })}
+                onChange={(e) => {
+                  const next = { ...gwLatestRef.current, nagadMerchant: e.target.value };
+                  gwLatestRef.current = next;
+                  setGwForm(next);
+                  persistGatewayForm(next, { immediate: false, skipAuditLog: true });
+                }}
+                onBlur={flushGatewayPending}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm"
               />
             </div>
@@ -1402,8 +3669,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <label className="block text-xs font-medium text-slate-500 mb-1">Rocket Agent</label>
               <input
                 type="text"
+                maxLength={20}
                 value={gwForm.rocketMerchant}
-                onChange={(e) => setGwForm({ ...gwForm, rocketMerchant: e.target.value })}
+                onChange={(e) => {
+                  const next = { ...gwLatestRef.current, rocketMerchant: e.target.value };
+                  gwLatestRef.current = next;
+                  setGwForm(next);
+                  persistGatewayForm(next, { immediate: false, skipAuditLog: true });
+                }}
+                onBlur={flushGatewayPending}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm"
               />
             </div>
@@ -1412,8 +3686,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <label className="block text-xs font-medium text-slate-500 mb-1">Min Deposit (৳)</label>
                 <input
                   type="number"
+                  min={10}
                   value={gwForm.minDeposit}
-                  onChange={(e) => setGwForm({ ...gwForm, minDeposit: e.target.value })}
+                  onChange={(e) => {
+                    const next = { ...gwLatestRef.current, minDeposit: e.target.value };
+                    gwLatestRef.current = next;
+                    setGwForm(next);
+                    persistGatewayForm(next, { immediate: false, skipAuditLog: true });
+                  }}
+                  onBlur={flushGatewayPending}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm"
                 />
               </div>
@@ -1421,8 +3702,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <label className="block text-xs font-medium text-slate-500 mb-1">Min Withdraw (৳)</label>
                 <input
                   type="number"
+                  min={50}
                   value={gwForm.minWithdraw}
-                  onChange={(e) => setGwForm({ ...gwForm, minWithdraw: e.target.value })}
+                  onChange={(e) => {
+                    const next = { ...gwLatestRef.current, minWithdraw: e.target.value };
+                    gwLatestRef.current = next;
+                    setGwForm(next);
+                    persistGatewayForm(next, { immediate: false, skipAuditLog: true });
+                  }}
+                  onBlur={flushGatewayPending}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm"
                 />
               </div>
@@ -1432,7 +3720,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             type="submit"
             className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
           >
-            Save Gateway Settings
+            {lang === 'bn' ? 'এখনই সংরক্ষণ করুন' : 'Save Gateway Settings'}
           </button>
         </form>
       )}

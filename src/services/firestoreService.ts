@@ -13,22 +13,44 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  where
+  where,
+  writeBatch
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { extractTimestampMillis } from '../utils/offlineCache';
+import {
+  calculateCommissionSplit,
+  GAME_CATALOG,
+  mergeGameSettings,
+  sanitizeGameControlConfig
+} from '../utils/gameCatalog';
 import {
   ActivityLog,
   AdminPermission,
   AdminRecord,
+  ALL_GAME_IDS,
   AVATAR_PRESETS,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  CHECKIN_COOLDOWN_MS,
+  CommissionMode,
+  DAILY_CHECKIN_REWARDS,
   DEFAULT_GAME_SETTINGS,
+  DEFAULT_PUBLIC_PANEL_SETTINGS,
   GameControlSettings,
   GameId,
+  GameRoom,
+  GameRoomSeat,
   GatewaySettings,
+  INVITEE_BONUS_BDT,
   Language,
+  MULTIPLAYER_GAME_CAPS,
+  MultiplayerGameId,
   PaymentGateway,
+  PlayerDirectoryEntry,
+  PublicPanelSettings,
+  REFERRER_BONUS_BDT,
   ROLE_DEFAULT_PERMISSIONS,
+  SeatColor,
   SupportTicket,
   ThemeMode,
   Tournament,
@@ -46,6 +68,27 @@ function makeId(prefix: string): string {
 function sanitizeUsername(raw: string): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24);
   return cleaned.length >= 2 ? cleaned : `player_${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+async function generateUniqueReferralCode(uid: string): Promise<string> {
+  const baseSeed = uid.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const baseCandidate = `KP${(baseSeed + 'PLAYER').slice(0, 6)}`;
+  const candidates = [
+    baseCandidate,
+    `KP${Math.random().toString(36).replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase().padEnd(6, 'X')}`,
+    `KP${Date.now().toString(36).toUpperCase().slice(-6)}`
+  ];
+  for (const cand of candidates) {
+    const clean = cand.replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    if (clean.length < 4) continue;
+    try {
+      const snap = await getDoc(doc(db, 'referralCodes', clean));
+      if (!snap.exists()) return clean;
+    } catch {
+      return clean;
+    }
+  }
+  return `KP${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
 }
 
 export async function logActivity(
@@ -90,11 +133,12 @@ export async function ensureUserProvisioned(fbUser: FirebaseUser): Promise<{
   }
 
   const isBootAdmin =
-    fbUser.emailVerified && fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+    fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 
   if (!profileSnap.exists()) {
     const baseName = fbUser.displayName?.trim() || fbUser.email?.split('@')[0] || 'Player';
     const username = sanitizeUsername(baseName.toLowerCase().replace(/\s+/g, '_'));
+    const referralCode = await generateUniqueReferralCode(uid);
     const newProfile: Record<string, unknown> = {
       uid,
       displayName: baseName.slice(0, 60),
@@ -113,14 +157,36 @@ export async function ensureUserProvisioned(fbUser: FirebaseUser): Promise<{
       totalTournamentPrizes: 0,
       totalReferralBonus: 100,
       gamesPlayed: 0,
+      currentWinStreak: 0,
+      bestWinStreak: 0,
       twoFactorEnabled: false,
       lastReadBroadcastMs: 0,
+      referralCode,
+      referralCount: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     };
 
     try {
-      await setDoc(userRef, newProfile);
+      const batch = writeBatch(db);
+      batch.set(userRef, newProfile);
+      batch.set(doc(db, 'referralCodes', referralCode), {
+        code: referralCode,
+        ownerUid: uid,
+        ownerUsername: username.slice(0, 30),
+        createdAt: serverTimestamp()
+      });
+      batch.set(doc(db, 'playerDirectory', uid), {
+        uid,
+        username,
+        usernameLower: username.toLowerCase(),
+        displayName: baseName.slice(0, 60),
+        displayNameLower: baseName.slice(0, 60).toLowerCase(),
+        avatarUrl: newProfile.avatarUrl as string,
+        gamesPlayed: 0,
+        updatedAt: serverTimestamp()
+      });
+      await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
     }
@@ -147,10 +213,45 @@ export async function ensureUserProvisioned(fbUser: FirebaseUser): Promise<{
     }
 
     await logActivity(uid, username, 'account_created', 'New player account provisioned with starter wallet.');
-  } else if (typeof navigator === 'undefined' || navigator.onLine) {
-    logActivity(uid, profileSnap.data().username || 'player', 'user_login', 'Signed in via Google Authentication.').catch(
-      () => {}
-    );
+  } else {
+    const existingData = profileSnap.data() as UserProfile;
+    if (!existingData.referralCode && (typeof navigator === 'undefined' || navigator.onLine)) {
+      try {
+        const referralCode = await generateUniqueReferralCode(uid);
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'referralCodes', referralCode), {
+          code: referralCode,
+          ownerUid: uid,
+          ownerUsername: (existingData.username || 'player').slice(0, 30),
+          createdAt: serverTimestamp()
+        });
+        batch.update(userRef, {
+          referralCode,
+          ...(typeof existingData.referralCount === 'number' ? {} : { referralCount: 0 }),
+          updatedAt: serverTimestamp()
+        });
+        await batch.commit();
+      } catch {
+        // Retry cleanly on next online session if offline or race
+      }
+    }
+    if (typeof navigator === 'undefined' || navigator.onLine) {
+      const uname = (existingData.username || 'player').slice(0, 30);
+      const dname = (existingData.displayName || uname).slice(0, 60);
+      setDoc(doc(db, 'playerDirectory', uid), {
+        uid,
+        username: uname,
+        usernameLower: uname.toLowerCase(),
+        displayName: dname,
+        displayNameLower: dname.toLowerCase(),
+        avatarUrl: (existingData.avatarUrl || AVATAR_PRESETS[0]).slice(0, 500),
+        gamesPlayed: existingData.gamesPlayed || 0,
+        updatedAt: serverTimestamp()
+      }).catch(() => {});
+      logActivity(uid, existingData.username || 'player', 'user_login', 'Signed in via Google Authentication.').catch(
+        () => {}
+      );
+    }
   }
 
   let privSnap;
@@ -247,7 +348,45 @@ export async function seedInitialPlatformData(adminUid: string) {
       await setDoc(gameCfgRef, {
         globalMaintenance: DEFAULT_GAME_SETTINGS.globalMaintenance,
         globalNotice: DEFAULT_GAME_SETTINGS.globalNotice,
+        globalCommissionPercent: DEFAULT_GAME_SETTINGS.globalCommissionPercent,
+        commissionMode: DEFAULT_GAME_SETTINGS.commissionMode,
         games: DEFAULT_GAME_SETTINGS.games,
+        updatedBy: adminUid,
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      const existingData = gameCfgSnap.data() as Partial<GameControlSettings>;
+      const existingGames = (existingData.games || {}) as Record<string, Record<string, unknown>>;
+      const needsUpgrade =
+        typeof existingData.globalCommissionPercent !== 'number' ||
+        !existingData.commissionMode ||
+        ALL_GAME_IDS.some(
+          (gId) =>
+            !(gId in existingGames) ||
+            typeof existingGames[gId]?.adminCommissionPercent !== 'number' ||
+            typeof existingGames[gId]?.customNameEn !== 'string' ||
+            typeof existingGames[gId]?.sortOrder !== 'number'
+        );
+      if (needsUpgrade) {
+        const merged = mergeGameSettings(existingData);
+        await setDoc(gameCfgRef, {
+          globalMaintenance: merged.globalMaintenance,
+          globalNotice: merged.globalNotice.slice(0, 200),
+          globalCommissionPercent: merged.globalCommissionPercent,
+          commissionMode: merged.commissionMode,
+          games: merged.games,
+          updatedBy: adminUid,
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+
+    const pubCfgRef = doc(db, 'systemConfig', 'publicSettings');
+    const pubCfgSnap = await getDoc(pubCfgRef);
+    if (!pubCfgSnap.exists()) {
+      const { updatedBy: _u, updatedAt: _t, ...pubDefaults } = DEFAULT_PUBLIC_PANEL_SETTINGS;
+      await setDoc(pubCfgRef, {
+        ...pubDefaults,
         updatedBy: adminUid,
         updatedAt: serverTimestamp()
       });
@@ -331,8 +470,225 @@ export async function updateUserPreferences(
       ...updates,
       updatedAt: serverTimestamp()
     });
+    if (updates.displayName !== undefined || updates.username !== undefined || updates.avatarUrl !== undefined) {
+      const snap = await getDoc(doc(db, 'users', uid));
+      if (snap.exists()) {
+        const u = snap.data() as UserProfile;
+        const uname = (u.username || 'player').slice(0, 30);
+        const dname = (u.displayName || uname).slice(0, 60);
+        setDoc(doc(db, 'playerDirectory', uid), {
+          uid,
+          username: uname,
+          usernameLower: uname.toLowerCase(),
+          displayName: dname,
+          displayNameLower: dname.toLowerCase(),
+          avatarUrl: (u.avatarUrl || AVATAR_PRESETS[0]).slice(0, 500),
+          gamesPlayed: u.gamesPlayed || 0,
+          updatedAt: serverTimestamp()
+        }).catch(() => {});
+      }
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function claimDailyCheckIn(user: UserProfile): Promise<{ amount: number; streak: number }> {
+  const txId = `checkin_${user.uid}_${Date.now()}`;
+  const userRef = doc(db, 'users', user.uid);
+  const txRef = doc(db, 'transactions', txId);
+  let awardedAmount = 0;
+  let awardedStreak = 1;
+
+  try {
+    await runTransaction(db, async (trx) => {
+      const uSnap = await trx.get(userRef);
+      if (!uSnap.exists()) throw new Error('User profile not found');
+      const uData = uSnap.data() as UserProfile;
+      if (uData.status !== 'active') throw new Error('Account is blocked');
+
+      const nowMs = Date.now();
+      const lastCheckInMs = extractTimestampMillis(uData.lastCheckInAt);
+      if (lastCheckInMs > 0 && nowMs - lastCheckInMs < CHECKIN_COOLDOWN_MS) {
+        throw new Error('Daily check-in bonus already claimed within the last 24 hours.');
+      }
+
+      const withinStreakWindow = lastCheckInMs > 0 && nowMs - lastCheckInMs <= 48 * 60 * 60 * 1000;
+      const nextStreak = withinStreakWindow ? Math.min(10000, (uData.checkInStreak || 0) + 1) : 1;
+      const dayIndex = (nextStreak - 1) % DAILY_CHECKIN_REWARDS.length;
+      const reward = DAILY_CHECKIN_REWARDS[dayIndex];
+
+      const balanceBefore = uData.balance;
+      const balanceAfter = Number((balanceBefore + reward).toFixed(2));
+      const newBonusTotal = Number(((uData.totalReferralBonus || 0) + reward).toFixed(2));
+
+      awardedAmount = reward;
+      awardedStreak = nextStreak;
+
+      trx.update(userRef, {
+        balance: balanceAfter,
+        totalReferralBonus: newBonusTotal,
+        lastCheckInAt: serverTimestamp(),
+        checkInStreak: nextStreak,
+        updatedAt: serverTimestamp()
+      });
+
+      trx.set(txRef, {
+        txId,
+        userId: user.uid,
+        username: uData.username || user.username,
+        type: 'bonus',
+        amount: reward,
+        gateway: 'wallet',
+        referenceId: `CHECKIN_D${dayIndex + 1}_S${nextStreak}`,
+        status: 'completed',
+        balanceBefore,
+        balanceAfter,
+        note: `Daily Check-In Bonus (Day ${dayIndex + 1} · Streak ${nextStreak})`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+
+    logActivity(
+      user.uid,
+      user.username,
+      'daily_checkin',
+      `Claimed ৳${awardedAmount} daily check-in reward (Streak ${awardedStreak}).`
+    ).catch(() => {});
+
+    return { amount: awardedAmount, streak: awardedStreak };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
+  }
+}
+
+export async function applyReferralCode(
+  invitee: UserProfile,
+  rawCode: string
+): Promise<{ referrerUsername: string; inviteeBonus: number }> {
+  const code = rawCode.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,16}$/.test(code)) {
+    throw new Error('Invalid referral code format.');
+  }
+  if (invitee.referredBy) {
+    throw new Error('You have already redeemed a referral code.');
+  }
+  if (invitee.referralCode && invitee.referralCode === code) {
+    throw new Error('You cannot redeem your own referral code.');
+  }
+
+  const codeSnap = await getDoc(doc(db, 'referralCodes', code));
+  if (!codeSnap.exists()) {
+    throw new Error('Referral code not found.');
+  }
+  const codeData = codeSnap.data() as { code: string; ownerUid: string; ownerUsername: string };
+  if (codeData.ownerUid === invitee.uid) {
+    throw new Error('You cannot redeem your own referral code.');
+  }
+
+  const inviteeRef = doc(db, 'users', invitee.uid);
+  const referrerRef = doc(db, 'users', codeData.ownerUid);
+  const referralDocRef = doc(db, 'referrals', invitee.uid);
+  const invTxRef = doc(db, 'transactions', `refin_${invitee.uid}`);
+  const refTxRef = doc(db, 'transactions', `refout_${invitee.uid}`);
+
+  try {
+    await runTransaction(db, async (trx) => {
+      const [invSnap, refSnap, existingRefSnap] = await Promise.all([
+        trx.get(inviteeRef),
+        trx.get(referrerRef),
+        trx.get(referralDocRef)
+      ]);
+      if (!invSnap.exists()) throw new Error('User profile not found');
+      if (!refSnap.exists()) throw new Error('Referrer profile not found');
+      if (existingRefSnap.exists()) throw new Error('Referral code already redeemed');
+
+      const invData = invSnap.data() as UserProfile;
+      const refData = refSnap.data() as UserProfile;
+      if (invData.status !== 'active') throw new Error('Account is blocked');
+      if (refData.status !== 'active') throw new Error('Referrer account is unavailable');
+      if (invData.referredBy) throw new Error('Referral code already redeemed');
+
+      const invBalBefore = invData.balance;
+      const invBalAfter = Number((invBalBefore + INVITEE_BONUS_BDT).toFixed(2));
+      const refBalBefore = refData.balance;
+      const refBalAfter = Number((refBalBefore + REFERRER_BONUS_BDT).toFixed(2));
+
+      trx.set(referralDocRef, {
+        id: invitee.uid,
+        referrerUid: codeData.ownerUid,
+        referrerCode: code,
+        referrerUsername: (codeData.ownerUsername || refData.username).slice(0, 30),
+        inviteeUid: invitee.uid,
+        inviteeUsername: (invData.username || invitee.username).slice(0, 30),
+        referrerBonus: REFERRER_BONUS_BDT,
+        inviteeBonus: INVITEE_BONUS_BDT,
+        status: 'completed',
+        createdAt: serverTimestamp()
+      });
+
+      trx.update(inviteeRef, {
+        balance: invBalAfter,
+        totalReferralBonus: Number(((invData.totalReferralBonus || 0) + INVITEE_BONUS_BDT).toFixed(2)),
+        referredBy: codeData.ownerUid,
+        referredByCode: code,
+        updatedAt: serverTimestamp()
+      });
+
+      trx.update(referrerRef, {
+        balance: refBalAfter,
+        totalReferralBonus: Number(((refData.totalReferralBonus || 0) + REFERRER_BONUS_BDT).toFixed(2)),
+        referralCount: (refData.referralCount || 0) + 1,
+        updatedAt: serverTimestamp()
+      });
+
+      trx.set(invTxRef, {
+        txId: `refin_${invitee.uid}`,
+        userId: invitee.uid,
+        username: (invData.username || invitee.username).slice(0, 30),
+        type: 'bonus',
+        amount: INVITEE_BONUS_BDT,
+        gateway: 'wallet',
+        referenceId: `REFIN_${code}`,
+        status: 'completed',
+        balanceBefore: invBalBefore,
+        balanceAfter: invBalAfter,
+        note: `Referral Bonus via ${code} (+৳${INVITEE_BONUS_BDT})`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      trx.set(refTxRef, {
+        txId: `refout_${invitee.uid}`,
+        userId: codeData.ownerUid,
+        username: (codeData.ownerUsername || refData.username).slice(0, 30),
+        type: 'bonus',
+        amount: REFERRER_BONUS_BDT,
+        gateway: 'wallet',
+        referenceId: `REFOUT_${(invData.username || invitee.username).slice(0, 20)}`,
+        status: 'completed',
+        balanceBefore: refBalBefore,
+        balanceAfter: refBalAfter,
+        note: `Friend Referral Bonus from @${(invData.username || invitee.username).slice(0, 24)} (+৳${REFERRER_BONUS_BDT})`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+
+    logActivity(
+      invitee.uid,
+      invitee.username,
+      'referral_redeemed',
+      `Redeemed referral code ${code} (+৳${INVITEE_BONUS_BDT} invitee, +৳${REFERRER_BONUS_BDT} referrer).`
+    ).catch(() => {});
+
+    return {
+      referrerUsername: codeData.ownerUsername,
+      inviteeBonus: INVITEE_BONUS_BDT
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `referrals/${invitee.uid}`);
   }
 }
 
@@ -466,96 +822,230 @@ export async function submitWithdrawalRequest(
   }
 }
 
-export async function settleGameRound(params: {
+/**
+ * Upfront Stake Locking: Deducts entry fee immediately from wallet balance upon starting a match.
+ * Generates an active match session and transaction record.
+ */
+export async function lockGameEntryStake(params: {
   uid: string;
   username: string;
   gameId: GameId;
   stake: number;
-  payout: number;
-  score: number;
-  outcome: 'win' | 'loss' | 'draw' | 'cashed_out';
-  tournamentId?: string;
-}) {
-  const { uid, username, gameId, stake, payout, score, outcome, tournamentId } = params;
+}): Promise<{ sessionId: string; balanceAfter: number }> {
+  const { uid, username, gameId, stake } = params;
+  const cleanStake = Number(Math.max(0, Math.min(50000, stake)).toFixed(2));
   const sessionId = makeId('gs');
   const userRef = doc(db, 'users', uid);
+  const gameTitle = GAME_CATALOG[gameId]?.defaultNameEn || gameId;
 
   try {
-    let balanceBefore = 0;
     let balanceAfter = 0;
-
-    if (stake > 0 || payout > 0) {
+    if (cleanStake > 0) {
+      const txId = makeId('gme');
       await runTransaction(db, async (trx) => {
         const uSnap = await trx.get(userRef);
-        if (!uSnap.exists()) throw new Error('User not found');
+        if (!uSnap.exists()) throw new Error('User profile not found');
         const u = uSnap.data() as UserProfile;
-        if (u.status !== 'active') throw new Error('Account blocked');
-        if (u.balance < stake) throw new Error('Insufficient balance');
+        if (u.status !== 'active') throw new Error('Account is blocked');
+        if (u.balance < cleanStake) throw new Error('Insufficient balance for this stake');
 
-        balanceBefore = u.balance;
-        const delta = Number((payout - stake).toFixed(2));
-        balanceAfter = Math.max(0, Number((u.balance + delta).toFixed(2)));
-        const winCredit = payout > stake ? Number((payout - stake).toFixed(2)) : 0;
+        const balanceBefore = u.balance;
+        balanceAfter = Number((u.balance - cleanStake).toFixed(2));
 
         trx.update(userRef, {
           balance: balanceAfter,
-          totalGameWins: Number((u.totalGameWins + winCredit).toFixed(2)),
-          gamesPlayed: u.gamesPlayed + 1,
+          gamesPlayed: (u.gamesPlayed || 0) + 1,
           updatedAt: serverTimestamp()
         });
-      });
 
-      if (stake > 0) {
-        const entryTxId = makeId('gme');
-        await setDoc(doc(db, 'transactions', entryTxId), {
-          txId: entryTxId,
+        trx.set(doc(db, 'transactions', txId), {
+          txId,
           userId: uid,
-          username,
+          username: username.slice(0, 30),
           type: 'game_entry',
-          amount: stake,
+          amount: cleanStake,
           gateway: 'wallet',
           referenceId: sessionId,
           status: 'completed',
           balanceBefore,
-          balanceAfter: Math.max(0, Number((balanceBefore - stake).toFixed(2))),
-          note: `${gameId} match stake`,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-      }
-
-      if (payout > 0) {
-        const winTxId = makeId('gmw');
-        await setDoc(doc(db, 'transactions', winTxId), {
-          txId: winTxId,
-          userId: uid,
-          username,
-          type: 'game_win',
-          amount: payout,
-          gateway: 'wallet',
-          referenceId: sessionId,
-          status: 'completed',
-          balanceBefore: Math.max(0, Number((balanceBefore - stake).toFixed(2))),
           balanceAfter,
-          note: `${gameId} payout (${outcome})`,
+          note: `${gameTitle} ম্যাচ বাজি এন্ট্রি ফি (৳${cleanStake} লক করা হয়েছে)`.slice(0, 240),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
-      }
+      });
+
+      logActivity(
+        uid,
+        username,
+        'game_stake_locked',
+        `Locked ৳${cleanStake} entry stake for ${gameTitle} (Session: ${sessionId}).`
+      ).catch(() => {});
     } else {
+      const uSnap = await getDoc(userRef);
+      const u = uSnap.exists() ? (uSnap.data() as UserProfile) : null;
+      balanceAfter = u?.balance || 0;
       await updateDoc(userRef, {
         gamesPlayed: increment(1),
         updatedAt: serverTimestamp()
       });
     }
 
+    return { sessionId, balanceAfter };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+    throw error;
+  }
+}
+
+/**
+ * Match Settlement:
+ * Since stake was already deducted upfront:
+ * - If WON: Gross payout (stake + profit minus admin fee) is credited to balance.
+ * - If LOST: 0 is credited (nothing returned).
+ * - If DRAW: Original stake is refunded.
+ */
+export async function settleCompletedGameRound(params: {
+  uid: string;
+  username: string;
+  gameId: GameId;
+  sessionId: string;
+  stake: number;
+  payout: number;
+  grossPayout?: number;
+  adminCommission?: number;
+  commissionRate?: number;
+  score: number;
+  outcome: 'win' | 'loss' | 'draw' | 'cashed_out';
+  tournamentId?: string;
+}): Promise<{ netCredit: number; newBalance: number }> {
+  const {
+    uid,
+    username,
+    gameId,
+    sessionId,
+    stake,
+    payout,
+    grossPayout,
+    adminCommission,
+    commissionRate,
+    score,
+    outcome,
+    tournamentId
+  } = params;
+
+  const userRef = doc(db, 'users', uid);
+  const gameTitle = GAME_CATALOG[gameId]?.defaultNameEn || gameId;
+  const isWin = outcome === 'win' || outcome === 'cashed_out' || (payout > stake && outcome !== 'loss' && outcome !== 'draw');
+  const safeCommission = typeof adminCommission === 'number' && adminCommission > 0 ? Number(adminCommission.toFixed(2)) : 0;
+  const netCredit = isWin ? Math.max(0, Number((payout - safeCommission).toFixed(2))) : 0;
+  const netProfit = isWin ? Math.max(0, Number((netCredit - stake).toFixed(2))) : 0;
+
+  try {
+    let newBalance = 0;
+
+    if (isWin && netCredit > 0) {
+      // WIN: Credit net payout back to user's wallet
+      const winTxId = makeId('gmw');
+      await runTransaction(db, async (trx) => {
+        const uSnap = await trx.get(userRef);
+        if (!uSnap.exists()) throw new Error('User not found');
+        const u = uSnap.data() as UserProfile;
+        const balanceBefore = u.balance;
+        newBalance = Number((u.balance + netCredit).toFixed(2));
+
+        trx.update(userRef, {
+          balance: newBalance,
+          totalGameWins: Number(((u.totalGameWins || 0) + netProfit).toFixed(2)),
+          currentWinStreak: (u.currentWinStreak || 0) + 1,
+          bestWinStreak: Math.max(u.bestWinStreak || 0, (u.currentWinStreak || 0) + 1),
+          updatedAt: serverTimestamp()
+        });
+
+        trx.set(doc(db, 'transactions', winTxId), {
+          txId: winTxId,
+          userId: uid,
+          username: username.slice(0, 30),
+          type: 'game_win',
+          amount: netCredit,
+          gateway: 'wallet',
+          referenceId: sessionId,
+          status: 'completed',
+          balanceBefore,
+          balanceAfter: newBalance,
+          note: `${gameTitle} বিজয় পেআউট (+৳${netCredit} যোগ হয়েছে · নিট লাভ ৳${netProfit}${safeCommission > 0 ? ` · ফি ৳${safeCommission}` : ''})`.slice(0, 240),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      });
+
+      logActivity(
+        uid,
+        username,
+        'game_victory',
+        `Won ৳${netCredit} in ${gameTitle} (Stake: ৳${stake}, Profit: ৳${netProfit}).`
+      ).catch(() => {});
+    } else if (outcome === 'draw' && stake > 0) {
+      // DRAW: Refund the locked stake
+      const refTxId = makeId('gref');
+      await runTransaction(db, async (trx) => {
+        const uSnap = await trx.get(userRef);
+        if (!uSnap.exists()) throw new Error('User not found');
+        const u = uSnap.data() as UserProfile;
+        const balanceBefore = u.balance;
+        newBalance = Number((u.balance + stake).toFixed(2));
+
+        trx.update(userRef, {
+          balance: newBalance,
+          updatedAt: serverTimestamp()
+        });
+
+        trx.set(doc(db, 'transactions', refTxId), {
+          txId: refTxId,
+          userId: uid,
+          username: username.slice(0, 30),
+          type: 'refund',
+          amount: stake,
+          gateway: 'wallet',
+          referenceId: sessionId,
+          status: 'completed',
+          balanceBefore,
+          balanceAfter: newBalance,
+          note: `${gameTitle} ম্যাচ ড্র / বাজি ফেরত (+৳${stake})`.slice(0, 240),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      });
+    } else {
+      // LOSS: Stake was already deducted upfront. Nothing more is returned.
+      const uSnap = await getDoc(userRef);
+      const u = uSnap.exists() ? (uSnap.data() as UserProfile) : null;
+      newBalance = u?.balance || 0;
+
+      await updateDoc(userRef, {
+        currentWinStreak: 0,
+        updatedAt: serverTimestamp()
+      });
+
+      logActivity(
+        uid,
+        username,
+        'game_loss',
+        `Match loss in ${gameTitle} (Stake ৳${stake} forfeited).`
+      ).catch(() => {});
+    }
+
+    // Record session history
     await setDoc(doc(db, 'gameSessions', sessionId), {
       id: sessionId,
       userId: uid,
       gameId,
       stake,
-      payout,
-      netResult: Number((payout - stake).toFixed(2)),
+      payout: isWin ? netCredit : outcome === 'draw' ? stake : 0,
+      ...(typeof grossPayout === 'number' ? { grossPayout: Number(grossPayout.toFixed(2)) } : {}),
+      ...(typeof adminCommission === 'number' ? { adminCommission: Number(adminCommission.toFixed(2)) } : {}),
+      ...(typeof commissionRate === 'number' ? { commissionRate: Number(commissionRate.toFixed(2)) } : {}),
+      netResult: isWin ? netProfit : outcome === 'draw' ? 0 : -stake,
       score,
       outcome,
       ...(tournamentId ? { tournamentId } : {}),
@@ -574,9 +1064,80 @@ export async function settleGameRound(params: {
         });
       }
     }
+
+    return { netCredit, newBalance };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `gameSessions/${sessionId}`);
+    throw error;
+  }
+}
+
+/**
+ * Mid-match Forfeit:
+ * If a player leaves an active staked match, the stake is forfeited with 0 returned.
+ */
+export async function forfeitActiveMatch(params: {
+  uid: string;
+  username: string;
+  gameId: GameId;
+  sessionId: string;
+  stake: number;
+}): Promise<void> {
+  const { uid, username, gameId, sessionId, stake } = params;
+  const userRef = doc(db, 'users', uid);
+  const gameTitle = GAME_CATALOG[gameId]?.defaultNameEn || gameId;
+
+  try {
+    await updateDoc(userRef, {
+      currentWinStreak: 0,
+      updatedAt: serverTimestamp()
+    });
+
+    await setDoc(doc(db, 'gameSessions', sessionId), {
+      id: sessionId,
+      userId: uid,
+      gameId,
+      stake,
+      payout: 0,
+      netResult: -stake,
+      score: 0,
+      outcome: 'loss',
+      createdAt: serverTimestamp()
+    });
+
+    logActivity(
+      uid,
+      username,
+      'game_forfeited',
+      `Forfeited match in ${gameTitle} (Stake ৳${stake} lost).`,
+      'warning'
+    ).catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `gameSessions/${sessionId}`);
   }
+}
+
+/**
+ * Backward-compatible settleGameRound adapter
+ */
+export async function settleGameRound(params: {
+  uid: string;
+  username: string;
+  gameId: GameId;
+  stake: number;
+  payout: number;
+  grossPayout?: number;
+  adminCommission?: number;
+  commissionRate?: number;
+  score: number;
+  outcome: 'win' | 'loss' | 'draw' | 'cashed_out';
+  tournamentId?: string;
+}) {
+  const sessionId = makeId('gs');
+  return settleCompletedGameRound({
+    ...params,
+    sessionId
+  });
 }
 
 export async function joinTournament(user: UserProfile, tournament: Tournament) {
@@ -983,13 +1544,36 @@ export async function adminDistributeTournamentPrizes(tournament: Tournament, ad
   }
 }
 
-export async function adminSaveGatewaySettings(settings: Omit<GatewaySettings, 'updatedBy' | 'updatedAt'>, adminUid: string) {
+export async function adminSaveGatewaySettings(
+  settings: Omit<GatewaySettings, 'updatedBy' | 'updatedAt'>,
+  adminUid: string,
+  options?: { adminUsername?: string; skipAuditLog?: boolean }
+) {
   try {
+    const cleanMinDeposit = Math.max(10, Math.round(Number(settings.minDeposit) || 50));
+    const cleanMinWithdraw = Math.max(50, Math.round(Number(settings.minWithdraw) || 100));
+    const cleanMaint = Boolean(settings.maintenanceMode);
+
     await setDoc(doc(db, 'systemConfig', 'gatewaySettings'), {
-      ...settings,
+      bkashMerchant: (settings.bkashMerchant || '').trim().slice(0, 20),
+      nagadMerchant: (settings.nagadMerchant || '').trim().slice(0, 20),
+      rocketMerchant: (settings.rocketMerchant || '').trim().slice(0, 20),
+      minDeposit: cleanMinDeposit,
+      minWithdraw: cleanMinWithdraw,
+      maintenanceMode: cleanMaint,
       updatedBy: adminUid,
       updatedAt: serverTimestamp()
     });
+
+    if (!options?.skipAuditLog && options?.adminUsername) {
+      await logActivity(
+        adminUid,
+        options.adminUsername,
+        'admin_gateway_updated',
+        `Updated payment gateway settings (minDeposit=৳${cleanMinDeposit}, minWithdraw=৳${cleanMinWithdraw}, maintenance=${cleanMaint}).`,
+        cleanMaint ? 'warning' : 'info'
+      );
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'systemConfig/gatewaySettings');
   }
@@ -998,25 +1582,124 @@ export async function adminSaveGatewaySettings(settings: Omit<GatewaySettings, '
 export async function adminSaveGameSettings(
   settings: Omit<GameControlSettings, 'updatedBy' | 'updatedAt'>,
   adminUid: string,
-  adminUsername: string
+  adminUsername: string,
+  options?: { skipAuditLog?: boolean }
 ) {
   try {
+    const sanitizedGames = { ...DEFAULT_GAME_SETTINGS.games };
+    ALL_GAME_IDS.forEach((gId) => {
+      sanitizedGames[gId] = sanitizeGameControlConfig(
+        settings.games?.[gId],
+        GAME_CATALOG[gId].defaultSortOrder
+      );
+    });
+    const safeGlobalCommission = Math.max(
+      0,
+      Math.min(50, Number(Number(settings.globalCommissionPercent ?? 5).toFixed(2)))
+    );
+    const safeCommissionMode =
+      settings.commissionMode === 'on_win_payout' || settings.commissionMode === 'on_stake'
+        ? settings.commissionMode
+        : 'on_profit';
+
     await setDoc(doc(db, 'systemConfig', 'gameSettings'), {
-      globalMaintenance: settings.globalMaintenance,
+      globalMaintenance: Boolean(settings.globalMaintenance),
       globalNotice: settings.globalNotice.trim().slice(0, 200),
-      games: settings.games,
+      globalCommissionPercent: safeGlobalCommission,
+      commissionMode: safeCommissionMode,
+      games: sanitizedGames,
       updatedBy: adminUid,
       updatedAt: serverTimestamp()
     });
-    await logActivity(
-      adminUid,
-      adminUsername,
-      'admin_game_controls_updated',
-      `Updated arena game controls (globalMaintenance=${settings.globalMaintenance}).`,
-      settings.globalMaintenance ? 'warning' : 'info'
-    );
+    if (!options?.skipAuditLog) {
+      await logActivity(
+        adminUid,
+        adminUsername,
+        'admin_game_controls_updated',
+        `Updated arena game controls (globalMaintenance=${settings.globalMaintenance}, commission=${safeGlobalCommission}% ${safeCommissionMode}).`,
+        settings.globalMaintenance ? 'warning' : 'info'
+      );
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'systemConfig/gameSettings');
+  }
+}
+
+export async function adminSavePublicSettings(
+  settings: Omit<PublicPanelSettings, 'updatedBy' | 'updatedAt'>,
+  adminUid: string,
+  adminUsername: string,
+  options?: { skipAuditLog?: boolean }
+) {
+  try {
+    const cleanHighlights = (settings.tournamentHighlights || [])
+      .slice(0, 5)
+      .filter((h) => h.titleEn.trim() || h.titleBn.trim())
+      .map((h) => ({
+        titleEn: (h.titleEn.trim() || h.titleBn.trim() || 'Tournament').slice(0, 100),
+        titleBn: (h.titleBn.trim() || h.titleEn.trim() || 'টুর্নামেন্ট').slice(0, 100),
+        poolText: (h.poolText.trim() || '৳1,000 Pool').slice(0, 40)
+      }));
+
+    await setDoc(doc(db, 'systemConfig', 'publicSettings'), {
+      brandName: (settings.brandName.trim() || 'KhelaPay Arena').slice(0, 40),
+      publicSignInEnabled: Boolean(settings.publicSignInEnabled),
+      maintenanceBannerEnabled: Boolean(settings.maintenanceBannerEnabled),
+      maintenanceBannerTextEn: settings.maintenanceBannerTextEn.trim().slice(0, 200),
+      maintenanceBannerTextBn: settings.maintenanceBannerTextBn.trim().slice(0, 200),
+      showCapabilitiesStrip: Boolean(settings.showCapabilitiesStrip),
+      showGamesSection: Boolean(settings.showGamesSection),
+      showTournamentsSection: Boolean(settings.showTournamentsSection),
+      showPaymentsSection: Boolean(settings.showPaymentsSection),
+      showHelpSection: Boolean(settings.showHelpSection),
+      showFooter: Boolean(settings.showFooter),
+      showStarterBonus: Boolean(settings.showStarterBonus),
+      showBkashBadge: Boolean(settings.showBkashBadge),
+      showNagadBadge: Boolean(settings.showNagadBadge),
+      showRocketBadge: Boolean(settings.showRocketBadge),
+      show2faBadge: Boolean(settings.show2faBadge),
+      heroKickerEn: settings.heroKickerEn.trim().slice(0, 120),
+      heroKickerBn: settings.heroKickerBn.trim().slice(0, 120),
+      heroTitleEn: settings.heroTitleEn.trim().slice(0, 140),
+      heroTitleBn: settings.heroTitleBn.trim().slice(0, 140),
+      heroSubtitleEn: settings.heroSubtitleEn.trim().slice(0, 400),
+      heroSubtitleBn: settings.heroSubtitleBn.trim().slice(0, 400),
+      heroPrimaryCtaEn: settings.heroPrimaryCtaEn.trim().slice(0, 80),
+      heroPrimaryCtaBn: settings.heroPrimaryCtaBn.trim().slice(0, 80),
+      heroSecondaryCtaEn: settings.heroSecondaryCtaEn.trim().slice(0, 60),
+      heroSecondaryCtaBn: settings.heroSecondaryCtaBn.trim().slice(0, 60),
+      heroBannerTagEn: settings.heroBannerTagEn.trim().slice(0, 80),
+      heroBannerTagBn: settings.heroBannerTagBn.trim().slice(0, 80),
+      heroBannerTitleEn: settings.heroBannerTitleEn.trim().slice(0, 140),
+      heroBannerTitleBn: settings.heroBannerTitleBn.trim().slice(0, 140),
+      gamesTitleEn: settings.gamesTitleEn.trim().slice(0, 120),
+      gamesTitleBn: settings.gamesTitleBn.trim().slice(0, 120),
+      gamesSubtitleEn: settings.gamesSubtitleEn.trim().slice(0, 300),
+      gamesSubtitleBn: settings.gamesSubtitleBn.trim().slice(0, 300),
+      paymentsTitleEn: settings.paymentsTitleEn.trim().slice(0, 120),
+      paymentsTitleBn: settings.paymentsTitleBn.trim().slice(0, 120),
+      paymentsSubtitleEn: settings.paymentsSubtitleEn.trim().slice(0, 300),
+      paymentsSubtitleBn: settings.paymentsSubtitleBn.trim().slice(0, 300),
+      helpSubtitleEn: settings.helpSubtitleEn.trim().slice(0, 300),
+      helpSubtitleBn: settings.helpSubtitleBn.trim().slice(0, 300),
+      footerNoteEn: settings.footerNoteEn.trim().slice(0, 200),
+      footerNoteBn: settings.footerNoteBn.trim().slice(0, 200),
+      tournamentHighlights: cleanHighlights,
+      updatedBy: adminUid,
+      updatedAt: serverTimestamp()
+    });
+
+    if (!options?.skipAuditLog) {
+      await logActivity(
+        adminUid,
+        adminUsername,
+        'admin_public_panel_updated',
+        `Updated public landing panel configuration (signIn=${settings.publicSignInEnabled}, banner=${settings.maintenanceBannerEnabled}).`,
+        settings.publicSignInEnabled ? 'info' : 'warning'
+      );
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'systemConfig/publicSettings');
   }
 }
 
@@ -1038,4 +1721,689 @@ export async function fetchUserEmailForAdmin(uid: string): Promise<string> {
   } catch {
     return '';
   }
+}
+
+// ---------------- FRIEND SEARCH & MULTIPLAYER ROOMS (1-4 PLAYERS) ----------------
+
+const SEAT_COLORS: SeatColor[] = ['emerald', 'amber', 'rose', 'sky'];
+
+async function generateUniqueRoomCode(): Promise<string> {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let attempt = 0; attempt < 6; attempt++) {
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    try {
+      const snap = await getDoc(doc(db, 'gameRoomCodes', code));
+      if (!snap.exists()) return code;
+    } catch {
+      return code;
+    }
+  }
+  return `KP${Date.now().toString(36).toUpperCase().slice(-4)}`;
+}
+
+export async function searchPlayersDirectory(
+  searchTerm: string,
+  excludeUid: string
+): Promise<PlayerDirectoryEntry[]> {
+  const clean = searchTerm.trim().replace(/^@+/, '').toLowerCase();
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'playerDirectory'), orderBy('updatedAt', 'desc'), limit(80))
+    );
+    const all = snap.docs
+      .map((d) => d.data() as PlayerDirectoryEntry)
+      .filter((entry) => entry.uid !== excludeUid);
+
+    if (!clean) {
+      return all.slice(0, 15);
+    }
+
+    return all
+      .filter(
+        (entry) =>
+          entry.usernameLower.includes(clean) ||
+          entry.displayNameLower.includes(clean) ||
+          entry.uid.toLowerCase() === clean
+      )
+      .slice(0, 15);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'playerDirectory');
+  }
+}
+
+export async function clearStaleActiveRoom(uid: string): Promise<void> {
+  const uRef = doc(db, 'users', uid);
+  try {
+    const uSnap = await getDoc(uRef);
+    if (!uSnap.exists()) return;
+    const u = uSnap.data() as UserProfile;
+    if (!u.activeRoomId) return;
+    const rSnap = await getDoc(doc(db, 'gameRooms', u.activeRoomId));
+    if (!rSnap.exists() || ['completed', 'cancelled'].includes((rSnap.data() as GameRoom).status)) {
+      await updateDoc(uRef, {
+        activeRoomId: '',
+        updatedAt: serverTimestamp()
+      });
+    }
+  } catch {
+    // Non-fatal
+  }
+}
+
+export async function createMultiplayerRoom(params: {
+  host: UserProfile;
+  gameId: MultiplayerGameId;
+  stake: number;
+  maxPlayers: number;
+  commissionRate: number;
+  commissionMode: CommissionMode;
+}): Promise<{ roomId: string; roomCode: string }> {
+  const { host, gameId, commissionRate, commissionMode } = params;
+  const caps = MULTIPLAYER_GAME_CAPS[gameId];
+  const clampedMax = Math.max(caps.minPlayers, Math.min(caps.maxPlayers, Math.round(params.maxPlayers)));
+  const cleanStake = Number(Math.max(0, Math.min(10000, params.stake)).toFixed(2));
+
+  if (host.status !== 'active') throw new Error('Account is blocked.');
+  if (host.activeRoomId) {
+    await clearStaleActiveRoom(host.uid);
+  }
+
+  const roomId = makeId('room');
+  const roomCode = await generateUniqueRoomCode();
+  const userRef = doc(db, 'users', host.uid);
+  const roomRef = doc(db, 'gameRooms', roomId);
+  const codeRef = doc(db, 'gameRoomCodes', roomCode);
+
+  try {
+    await runTransaction(db, async (trx) => {
+      const uSnap = await trx.get(userRef);
+      if (!uSnap.exists()) throw new Error('User profile not found.');
+      const uData = uSnap.data() as UserProfile;
+      if (uData.status !== 'active') throw new Error('Account is blocked.');
+      if (uData.activeRoomId) {
+        throw new Error('You already have an active match room. Please leave or finish it first.');
+      }
+      if (uData.balance < cleanStake) {
+        throw new Error('Insufficient wallet balance for this room stake.');
+      }
+
+      const hostSeat: GameRoomSeat = {
+        seatIndex: 0,
+        uid: uData.uid,
+        username: uData.username.slice(0, 30),
+        displayName: uData.displayName.slice(0, 60),
+        avatarUrl: (uData.avatarUrl || AVATAR_PRESETS[0]).slice(0, 500),
+        isBot: false,
+        color: SEAT_COLORS[0],
+        stakeLocked: cleanStake
+      };
+
+      const userUpdates: Record<string, unknown> = {
+        activeRoomId: roomId,
+        updatedAt: serverTimestamp()
+      };
+      if (cleanStake > 0) {
+        userUpdates.balance = Number((uData.balance - cleanStake).toFixed(2));
+        userUpdates.lockedBalance = Number((uData.lockedBalance + cleanStake).toFixed(2));
+      }
+      trx.update(userRef, userUpdates);
+
+      trx.set(roomRef, {
+        id: roomId,
+        roomCode,
+        gameId,
+        hostUid: uData.uid,
+        hostUsername: uData.username.slice(0, 30),
+        stake: cleanStake,
+        maxPlayers: clampedMax,
+        status: 'waiting',
+        invitedUids: [],
+        playerUids: [uData.uid],
+        seats: [hostSeat],
+        totalPot: cleanStake,
+        commissionRate: Number(Math.max(0, Math.min(50, commissionRate)).toFixed(2)),
+        commissionMode,
+        adminCommission: 0,
+        winnerUid: '',
+        winnerUsername: '',
+        winnerSeatIndex: -1,
+        winnerPayout: 0,
+        turnSeat: 0,
+        turnSeq: 0,
+        gameState: {},
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      trx.set(codeRef, {
+        roomCode,
+        roomId,
+        gameId,
+        hostUid: uData.uid,
+        status: 'waiting',
+        createdAt: serverTimestamp()
+      });
+    });
+
+    logActivity(host.uid, host.username, 'mp_room_created', `Created ${gameId} room ${roomCode} (Stake ৳${cleanStake}).`).catch(() => {});
+    return { roomId, roomCode };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `gameRooms/${roomId}`);
+  }
+}
+
+export async function inviteFriendToRoom(roomId: string, hostUid: string, friendUid: string): Promise<void> {
+  const roomRef = doc(db, 'gameRooms', roomId);
+  try {
+    await runTransaction(db, async (trx) => {
+      const rSnap = await trx.get(roomRef);
+      if (!rSnap.exists()) throw new Error('Room not found.');
+      const room = rSnap.data() as GameRoom;
+      if (room.hostUid !== hostUid) throw new Error('Only the room host can send invites.');
+      if (room.status !== 'waiting') throw new Error('Match has already started.');
+      if (room.playerUids.includes(friendUid)) throw new Error('Player is already seated.');
+      const nextInvited = Array.from(new Set([...(room.invitedUids || []), friendUid])).slice(0, 10);
+      trx.update(roomRef, {
+        invitedUids: nextInvited,
+        updatedAt: serverTimestamp()
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameRooms/${roomId}`);
+  }
+}
+
+export async function joinMultiplayerRoomById(roomId: string, player: UserProfile): Promise<GameRoom> {
+  if (player.status !== 'active') throw new Error('Account is blocked.');
+  if (player.activeRoomId && player.activeRoomId !== roomId) {
+    await clearStaleActiveRoom(player.uid);
+  }
+
+  const roomRef = doc(db, 'gameRooms', roomId);
+  const userRef = doc(db, 'users', player.uid);
+  let joinedRoom: GameRoom | null = null;
+
+  try {
+    await runTransaction(db, async (trx) => {
+      const [rSnap, uSnap] = await Promise.all([trx.get(roomRef), trx.get(userRef)]);
+      if (!rSnap.exists()) throw new Error('Match room not found.');
+      if (!uSnap.exists()) throw new Error('User profile not found.');
+
+      const room = rSnap.data() as GameRoom;
+      const uData = uSnap.data() as UserProfile;
+
+      if (room.playerUids.includes(uData.uid)) {
+        joinedRoom = room;
+        return;
+      }
+      if (room.status !== 'waiting') {
+        throw new Error('This room is no longer accepting players.');
+      }
+      if (room.seats.length >= room.maxPlayers) {
+        throw new Error('This match room is already full.');
+      }
+      if (uData.activeRoomId && uData.activeRoomId !== roomId) {
+        throw new Error('Please leave your current active room before joining another.');
+      }
+      if (uData.balance < room.stake) {
+        throw new Error(`Insufficient balance. Need ৳${room.stake} to join this room.`);
+      }
+
+      const nextSeatIndex = room.seats.length;
+      const newSeat: GameRoomSeat = {
+        seatIndex: nextSeatIndex,
+        uid: uData.uid,
+        username: uData.username.slice(0, 30),
+        displayName: uData.displayName.slice(0, 60),
+        avatarUrl: (uData.avatarUrl || AVATAR_PRESETS[0]).slice(0, 500),
+        isBot: false,
+        color: SEAT_COLORS[nextSeatIndex % SEAT_COLORS.length],
+        stakeLocked: room.stake
+      };
+
+      const nextPlayerUids = [...room.playerUids, uData.uid];
+      const nextSeats = [...room.seats, newSeat];
+      const nextPot = Number((room.stake * nextPlayerUids.length).toFixed(2));
+
+      const userUpdates: Record<string, unknown> = {
+        activeRoomId: roomId,
+        updatedAt: serverTimestamp()
+      };
+      if (room.stake > 0) {
+        userUpdates.balance = Number((uData.balance - room.stake).toFixed(2));
+        userUpdates.lockedBalance = Number((uData.lockedBalance + room.stake).toFixed(2));
+      }
+      trx.update(userRef, userUpdates);
+
+      trx.update(roomRef, {
+        playerUids: nextPlayerUids,
+        seats: nextSeats,
+        totalPot: nextPot,
+        updatedAt: serverTimestamp()
+      });
+
+      joinedRoom = {
+        ...room,
+        playerUids: nextPlayerUids,
+        seats: nextSeats,
+        totalPot: nextPot
+      };
+    });
+
+    return joinedRoom!;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameRooms/${roomId}`);
+  }
+}
+
+export async function joinMultiplayerRoomByCode(rawCode: string, player: UserProfile): Promise<GameRoom> {
+  const cleanCode = rawCode.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,12}$/.test(cleanCode)) {
+    throw new Error('Invalid room code format.');
+  }
+  const codeSnap = await getDoc(doc(db, 'gameRoomCodes', cleanCode));
+  if (!codeSnap.exists()) {
+    throw new Error('Room code not found.');
+  }
+  const codeData = codeSnap.data() as { roomId: string; status: string };
+  if (codeData.status !== 'waiting') {
+    throw new Error('This match room has already started or ended.');
+  }
+  return joinMultiplayerRoomById(codeData.roomId, player);
+}
+
+export async function leaveOrCancelMultiplayerRoom(roomId: string, actorUid: string): Promise<void> {
+  const roomRef = doc(db, 'gameRooms', roomId);
+  try {
+    await runTransaction(db, async (trx) => {
+      const rSnap = await trx.get(roomRef);
+      if (!rSnap.exists()) return;
+      const room = rSnap.data() as GameRoom;
+      if (room.status !== 'waiting') {
+        throw new Error('Cannot cancel or leave an active match from lobby. Use Forfeit inside the game.');
+      }
+
+      const isHost = room.hostUid === actorUid;
+      if (isHost) {
+        const userSnaps = await Promise.all(
+          room.playerUids.map((uid) => trx.get(doc(db, 'users', uid)))
+        );
+
+        userSnaps.forEach((uSnap) => {
+          if (!uSnap.exists()) return;
+          const uData = uSnap.data() as UserProfile;
+          const refund = Math.min(uData.lockedBalance, room.stake);
+          const updates: Record<string, unknown> = {
+            activeRoomId: '',
+            updatedAt: serverTimestamp()
+          };
+          if (room.stake > 0 && refund > 0) {
+            updates.balance = Number((uData.balance + refund).toFixed(2));
+            updates.lockedBalance = Math.max(0, Number((uData.lockedBalance - refund).toFixed(2)));
+          }
+          trx.update(uSnap.ref, updates);
+        });
+
+        trx.update(roomRef, {
+          status: 'cancelled',
+          playerUids: [],
+          seats: [],
+          totalPot: 0,
+          updatedAt: serverTimestamp()
+        });
+        trx.update(doc(db, 'gameRoomCodes', room.roomCode), {
+          status: 'cancelled'
+        });
+      } else {
+        if (!room.playerUids.includes(actorUid)) return;
+        const uRef = doc(db, 'users', actorUid);
+        const uSnap = await trx.get(uRef);
+        if (uSnap.exists()) {
+          const uData = uSnap.data() as UserProfile;
+          const refund = Math.min(uData.lockedBalance, room.stake);
+          const updates: Record<string, unknown> = {
+            activeRoomId: '',
+            updatedAt: serverTimestamp()
+          };
+          if (room.stake > 0 && refund > 0) {
+            updates.balance = Number((uData.balance + refund).toFixed(2));
+            updates.lockedBalance = Math.max(0, Number((uData.lockedBalance - refund).toFixed(2)));
+          }
+          trx.update(uRef, updates);
+        }
+
+        const nextPlayerUids = room.playerUids.filter((id) => id !== actorUid);
+        const nextSeats = room.seats
+          .filter((s) => s.uid !== actorUid)
+          .map((s, idx) => ({
+            ...s,
+            seatIndex: idx,
+            color: SEAT_COLORS[idx % SEAT_COLORS.length]
+          }));
+        const nextPot = Number((room.stake * nextPlayerUids.length).toFixed(2));
+
+        trx.update(roomRef, {
+          playerUids: nextPlayerUids,
+          seats: nextSeats,
+          totalPot: nextPot,
+          updatedAt: serverTimestamp()
+        });
+      }
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameRooms/${roomId}`);
+  }
+}
+
+export async function startMultiplayerRoom(
+  roomId: string,
+  hostUid: string,
+  fillWithBots: boolean,
+  initialGameStateBuilder: (seats: GameRoomSeat[]) => Record<string, unknown>
+): Promise<void> {
+  const roomRef = doc(db, 'gameRooms', roomId);
+  try {
+    await runTransaction(db, async (trx) => {
+      const rSnap = await trx.get(roomRef);
+      if (!rSnap.exists()) throw new Error('Match room not found.');
+      const room = rSnap.data() as GameRoom;
+      if (room.hostUid !== hostUid) throw new Error('Only the room host can start the match.');
+      if (room.status !== 'waiting') throw new Error('Match already started.');
+
+      const seats: GameRoomSeat[] = [...room.seats];
+      if (fillWithBots) {
+        while (seats.length < room.maxPlayers) {
+          const idx = seats.length;
+          seats.push({
+            seatIndex: idx,
+            uid: `bot_${idx}`,
+            username: `bot_${idx + 1}`,
+            displayName: `Arena Bot ${idx + 1}`,
+            avatarUrl: 'preset:slate',
+            isBot: true,
+            color: SEAT_COLORS[idx % SEAT_COLORS.length],
+            stakeLocked: 0
+          });
+        }
+      }
+
+      if (seats.length < 2) {
+        throw new Error('At least 2 players are needed to start. Invite a friend or fill empty seats with Bots.');
+      }
+
+      const initialGameState = initialGameStateBuilder(seats);
+      const totalPot = Number((room.stake * room.playerUids.length).toFixed(2));
+
+      trx.update(roomRef, {
+        status: 'playing',
+        seats,
+        totalPot,
+        turnSeat: 0,
+        turnSeq: 1,
+        gameState: initialGameState,
+        updatedAt: serverTimestamp()
+      });
+
+      trx.update(doc(db, 'gameRoomCodes', room.roomCode), {
+        status: 'playing'
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameRooms/${roomId}`);
+  }
+}
+
+export async function submitMultiplayerMove(
+  roomId: string,
+  actorUid: string,
+  expectedTurnSeq: number,
+  nextGameState: Record<string, unknown>,
+  nextTurnSeat: number
+): Promise<boolean> {
+  const roomRef = doc(db, 'gameRooms', roomId);
+  try {
+    let applied = false;
+    await runTransaction(db, async (trx) => {
+      const rSnap = await trx.get(roomRef);
+      if (!rSnap.exists()) return;
+      const room = rSnap.data() as GameRoom;
+      if (room.status !== 'playing') return;
+      if (!room.playerUids.includes(actorUid)) return;
+      if (room.turnSeq !== expectedTurnSeq) return;
+
+      trx.update(roomRef, {
+        gameState: nextGameState,
+        turnSeat: nextTurnSeat,
+        turnSeq: expectedTurnSeq + 1,
+        updatedAt: serverTimestamp()
+      });
+      applied = true;
+    });
+    return applied;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameRooms/${roomId}`);
+  }
+}
+
+export async function completeMultiplayerRoom(params: {
+  roomId: string;
+  actorUid: string;
+  winnerSeatIndex: number;
+  finalGameState: Record<string, unknown>;
+  playerScores?: Record<string, number>;
+  note?: string;
+}): Promise<{ winnerPayout: number; adminCommission: number; winnerUid: string } | null> {
+  const { roomId, actorUid, winnerSeatIndex, finalGameState, playerScores = {}, note } = params;
+  const roomRef = doc(db, 'gameRooms', roomId);
+  let result: { winnerPayout: number; adminCommission: number; winnerUid: string } | null = null;
+
+  try {
+    await runTransaction(db, async (trx) => {
+      const rSnap = await trx.get(roomRef);
+      if (!rSnap.exists()) return;
+      const room = rSnap.data() as GameRoom;
+      if (room.status !== 'playing') return;
+      if (!room.playerUids.includes(actorUid)) {
+        throw new Error('Only seated room participants can settle the match.');
+      }
+
+      const userSnaps = await Promise.all(
+        room.playerUids.map((uid) => trx.get(doc(db, 'users', uid)))
+      );
+
+      const winnerSeat = room.seats.find((s) => s.seatIndex === winnerSeatIndex) || room.seats[0];
+      const isHumanWinner = Boolean(winnerSeat && !winnerSeat.isBot && room.playerUids.includes(winnerSeat.uid));
+      const humanPot = Number((room.stake * room.playerUids.length).toFixed(2));
+
+      let winnerPayout = 0;
+      let adminCommission = 0;
+
+      if (humanPot > 0) {
+        if (isHumanWinner) {
+          const split = calculateCommissionSplit({
+            stake: room.stake,
+            grossPayout: humanPot,
+            outcome: 'win',
+            commissionPercent: room.commissionRate,
+            commissionMode: room.commissionMode
+          });
+          winnerPayout = split.netPayout;
+          adminCommission = split.adminCommission;
+        } else {
+          winnerPayout = 0;
+          adminCommission = humanPot;
+        }
+      }
+
+      trx.update(roomRef, {
+        status: 'completed',
+        totalPot: humanPot,
+        adminCommission,
+        winnerUid: winnerSeat.uid,
+        winnerUsername: winnerSeat.username,
+        winnerSeatIndex: winnerSeat.seatIndex,
+        winnerPayout,
+        turnSeq: room.turnSeq + 1,
+        gameState: finalGameState,
+        updatedAt: serverTimestamp()
+      });
+
+      trx.update(doc(db, 'gameRoomCodes', room.roomCode), {
+        status: 'completed'
+      });
+
+      userSnaps.forEach((uSnap) => {
+        if (!uSnap.exists()) return;
+        const u = uSnap.data() as UserProfile;
+        const isWinner = isHumanWinner && u.uid === winnerSeat.uid;
+        const lockedRelease = Math.min(u.lockedBalance, room.stake);
+        const newLocked = Math.max(0, Number((u.lockedBalance - lockedRelease).toFixed(2)));
+        const newBal = isWinner ? Number((u.balance + winnerPayout).toFixed(2)) : u.balance;
+        const netGain = isWinner ? Math.max(0, Number((winnerPayout - room.stake).toFixed(2))) : 0;
+        const nextStreak = isWinner ? (u.currentWinStreak || 0) + 1 : 0;
+        const bestStreak = Math.max(u.bestWinStreak || 0, nextStreak);
+
+        trx.update(uSnap.ref, {
+          balance: newBal,
+          lockedBalance: newLocked,
+          totalGameWins: Number((u.totalGameWins + netGain).toFixed(2)),
+          gamesPlayed: u.gamesPlayed + 1,
+          currentWinStreak: nextStreak,
+          bestWinStreak: bestStreak,
+          activeRoomId: '',
+          updatedAt: serverTimestamp()
+        });
+
+        const sessionId = `mp_${roomId}_${u.uid}`;
+        const payoutVal = isWinner ? winnerPayout : 0;
+        const commissionForDoc =
+          isWinner || (!isHumanWinner && u.uid === room.hostUid) ? adminCommission : 0;
+
+        trx.set(doc(db, 'gameSessions', sessionId), {
+          id: sessionId,
+          userId: u.uid,
+          gameId: room.gameId,
+          stake: room.stake,
+          payout: payoutVal,
+          grossPayout: isWinner ? humanPot : 0,
+          adminCommission: commissionForDoc,
+          commissionRate: room.commissionRate,
+          netResult: Number((payoutVal - room.stake).toFixed(2)),
+          score: Math.max(0, Math.round(playerScores[u.uid] ?? (isWinner ? 500 : 100))),
+          outcome: isWinner ? 'win' : 'loss',
+          roomId,
+          createdAt: serverTimestamp()
+        });
+
+        if (room.stake > 0) {
+          if (isWinner && winnerPayout > 0) {
+            const txId = `mpsettle_win_${roomId}_${u.uid}`;
+            trx.set(doc(db, 'transactions', txId), {
+              txId,
+              userId: u.uid,
+              username: u.username,
+              type: 'game_win',
+              amount: winnerPayout,
+              gateway: 'wallet',
+              referenceId: roomId,
+              status: 'completed',
+              balanceBefore: u.balance,
+              balanceAfter: newBal,
+              note: (
+                note ||
+                `${room.gameId} Friend Room Win (+৳${winnerPayout} · Fee ৳${adminCommission})`
+              ).slice(0, 240),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            });
+          } else if (!isWinner) {
+            const txId = `mpsettle_entry_${roomId}_${u.uid}`;
+            trx.set(doc(db, 'transactions', txId), {
+              txId,
+              userId: u.uid,
+              username: u.username,
+              type: 'game_entry',
+              amount: room.stake,
+              gateway: 'wallet',
+              referenceId: roomId,
+              status: 'completed',
+              balanceBefore: Number((u.balance + room.stake).toFixed(2)),
+              balanceAfter: u.balance,
+              note: `${room.gameId} Friend Room Entry (-৳${room.stake})`.slice(0, 240),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            });
+          }
+        }
+      });
+
+      result = {
+        winnerPayout,
+        adminCommission,
+        winnerUid: winnerSeat.uid
+      };
+    });
+
+    return result;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `gameRooms/${roomId}`);
+  }
+}
+
+export async function forfeitMultiplayerRoom(roomId: string, actorUid: string): Promise<void> {
+  const roomSnap = await getDoc(doc(db, 'gameRooms', roomId));
+  if (!roomSnap.exists()) return;
+  const room = roomSnap.data() as GameRoom;
+  if (room.status !== 'playing') return;
+
+  const existingForfeits = Array.isArray(room.gameState?.forfeitedUids)
+    ? (room.gameState.forfeitedUids as string[])
+    : [];
+  const nextForfeits = Array.from(new Set([...existingForfeits, actorUid]));
+
+  const activeSeats = room.seats.filter((s) => !nextForfeits.includes(s.uid));
+  const activeHumans = activeSeats.filter((s) => !s.isBot);
+
+  // If 1 seat remains (or no active humans remain), settle immediately!
+  if (activeSeats.length <= 1 || activeHumans.length === 0) {
+    const winnerSeat = activeSeats[0] || room.seats.find((s) => s.uid !== actorUid) || room.seats[0];
+    await completeMultiplayerRoom({
+      roomId,
+      actorUid,
+      winnerSeatIndex: winnerSeat.seatIndex,
+      finalGameState: {
+        ...(room.gameState || {}),
+        forfeitedUids: nextForfeits
+      },
+      note: `${room.gameId} match won by forfeit (+৳)`
+    });
+    return;
+  }
+
+  // Otherwise mark forfeited in 3-4 player room and advance turn if it was actor's turn
+  let nextTurnSeat = room.turnSeat;
+  const currentTurnSeatObj = room.seats[room.turnSeat];
+  if (!currentTurnSeatObj || nextForfeits.includes(currentTurnSeatObj.uid)) {
+    for (let offset = 1; offset <= room.seats.length; offset++) {
+      const cand = (room.turnSeat + offset) % room.seats.length;
+      if (!nextForfeits.includes(room.seats[cand].uid)) {
+        nextTurnSeat = cand;
+        break;
+      }
+    }
+  }
+
+  await submitMultiplayerMove(
+    roomId,
+    actorUid,
+    room.turnSeq,
+    {
+      ...(room.gameState || {}),
+      forfeitedUids: nextForfeits
+    },
+    nextTurnSeat
+  );
 }

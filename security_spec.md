@@ -8,7 +8,10 @@
 5. **Blocked User Enforcement**: Users with `status == 'blocked'` on `/users/{uid}` cannot create new game sessions, join tournaments, or submit withdrawals.
 6. **Master Gate & Subcollections**: Tournament participants (`/tournaments/{tid}/participants/{uid}`) verify parent tournament existence (`exists()`), and support messages verify ownership of `/supportTickets/{ticketId}` (`get()`).
 7. **Temporal & ID Integrity**: All document IDs match `^[a-zA-Z0-9_\-]+$` (`size <= 128`), and `createdAt`/`updatedAt` strictly equal `request.time`.
-8. **Admin Game Controls Integrity**: `/systemConfig/gameSettings` is readable by signed-in users (`allow get`) and writable only by verified `super_admin` or admins holding `manage_games` permission, enforcing strict stake limits (`0 <= minStake <= 1000`, `minStake <= maxStake <= 10000`) and payout multiplier scale (`0.5 <= payoutMultiplierScale <= 2.0`) across all 7 games.
+8. **Admin Game Controls & Commission Integrity**: `/systemConfig/gameSettings` is publicly readable (`allow get`) and writable only by verified `super_admin` or admins holding `manage_games` permission, enforcing strict stake limits (`0 <= minStake <= 10000`, `minStake <= maxStake <= 50000`), payout multiplier scale (`0.1 <= payoutMultiplierScale <= 5.0`), admin commission (`0 <= adminCommissionPercent <= 50`, `commissionMode in ['on_profit', 'on_win_payout', 'on_stake']`), and bounded customization strings across all 11 games.
+9. **24-Hour Daily Check-In Integrity**: Claiming the daily check-in bonus requires `lastCheckInAt == request.time`, `request.time >= existing().lastCheckInAt + duration.value(24, 'h')`, `<= ৳20` reward delta, and atomic `getAfter()` pairing with the `checkin_*` bonus transaction record.
+10. **Refer-a-Friend Atomicity & Anti-Abuse**: Referral codes in `/referralCodes/{code}` are immutable and readable by exact `get` only; `/referrals/{inviteeUid}` enforces one attribution per invitee, blocks self-referrals (`referrerUid != inviteeUid`), and atomically validates referrer (`+৳50`) and invitee (`+৳25`) balance/ledger updates via `existsAfter`/`getAfter`.
+11. **Public Panel Governance**: `/systemConfig/publicSettings` contains zero PII, is readable via single-document `allow get: if true;` (listing forbidden), and is writable only by verified `super_admin` or admins granted the `manage_public_panel` permission, with strict field allowlists, string length caps, and bounded `tournamentHighlights` array checks.
 
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
 1. **Self-Role Escalation on Signup**: `CREATE /users/{uid}` with `{ role: 'super_admin', ... }` -> DENIED (`role == 'user'` required).
@@ -24,3 +27,6 @@
 11. **Blocked User Bypass**: `CREATE /gameSessions/{sid}` when `/users/{uid}.status == 'blocked'` -> DENIED.
 12. **Support Chat Eavesdropping**: `LIST /supportTickets/{otherTicketId}/messages` by non-owner non-admin -> DENIED (Master Gate `get()` on parent ticket).
 13. **Unauthorized Game Control Tampering**: `UPDATE /systemConfig/gameSettings` by standard user or out-of-bounds `payoutMultiplierScale: 50` -> DENIED.
+14. **Early Daily Check-In Replay / Overclaim**: `UPDATE /users/{uid}` claiming check-in within 24 hours or adding `৳500` instead of `<= ৳20` -> DENIED.
+15. **Self-Referral & Duplicate Referral Replay**: `CREATE /referrals/{uid}` with `referrerUid == uid` or claiming twice -> DENIED (`referrerUid != inviteeUid` and `!exists(/referrals/{uid})`).
+16. **Unauthorized Public Panel Defacement**: `UPDATE /systemConfig/publicSettings` by standard user or admin lacking `manage_public_panel`, or injecting oversized strings/extra fields -> DENIED (`canManagePublicPanel()` and `isValidPublicPanelSettings()` required).

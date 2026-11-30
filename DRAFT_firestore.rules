@@ -21,7 +21,7 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn();
     }
 
     function isValidId(id) {
@@ -33,7 +33,7 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'allservicebd1178@gmail.com';
+      return isSignedIn() && request.auth.token.email == 'allservicebd1178@gmail.com';
     }
 
     function isAdmin() {
@@ -68,6 +68,13 @@ service cloud.firestore {
       );
     }
 
+    function canManagePublicPanel() {
+      return isSuperAdmin() || (
+        isAdmin() &&
+        'manage_public_panel' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
+      );
+    }
+
     function isActiveUser(userId) {
       return exists(/databases/$(database)/documents/users/$(userId)) &&
         get(/databases/$(database)/documents/users/$(userId)).data.status == 'active';
@@ -86,8 +93,10 @@ service cloud.firestore {
           'uid', 'displayName', 'username', 'avatarUrl', 'bio', 'language', 'theme',
           'role', 'status', 'blockReason', 'balance', 'lockedBalance', 'totalDeposited',
           'totalWithdrawn', 'totalGameWins', 'totalTournamentPrizes',
-          'totalReferralBonus', 'gamesPlayed', 'twoFactorEnabled',
-          'lastReadBroadcastMs', 'createdAt', 'updatedAt'
+          'totalReferralBonus', 'gamesPlayed', 'currentWinStreak', 'bestWinStreak', 'twoFactorEnabled',
+          'lastReadBroadcastMs', 'lastCheckInAt', 'checkInStreak',
+          'referralCode', 'referredBy', 'referredByCode', 'referralCount', 'activeRoomId',
+          'createdAt', 'updatedAt'
         ]) &&
         data.uid == userId &&
         isValidId(data.uid) &&
@@ -108,10 +117,94 @@ service cloud.firestore {
         data.totalTournamentPrizes is number && data.totalTournamentPrizes >= 0 &&
         data.totalReferralBonus is number && data.totalReferralBonus >= 0 &&
         data.gamesPlayed is number && data.gamesPlayed >= 0 &&
+        data.currentWinStreak is int && data.currentWinStreak >= 0 && data.currentWinStreak <= 100000 &&
+        data.bestWinStreak is int && data.bestWinStreak >= 0 && data.bestWinStreak <= 100000 &&
         data.twoFactorEnabled is bool &&
         (!('lastReadBroadcastMs' in data) || (data.lastReadBroadcastMs is number && data.lastReadBroadcastMs >= 0)) &&
+        (!('lastCheckInAt' in data) || data.lastCheckInAt == null || data.lastCheckInAt is timestamp) &&
+        (!('checkInStreak' in data) || (data.checkInStreak is int && data.checkInStreak >= 0 && data.checkInStreak <= 10000)) &&
+        (!('referralCode' in data) || (data.referralCode is string && data.referralCode.matches('^[A-Z0-9]{4,16}$'))) &&
+        (!('referredBy' in data) || isValidId(data.referredBy)) &&
+        (!('referredByCode' in data) || (data.referredByCode is string && data.referredByCode.matches('^[A-Z0-9]{4,16}$'))) &&
+        (!('referralCount' in data) || (data.referralCount is int && data.referralCount >= 0 && data.referralCount <= 100000)) &&
+        (!('activeRoomId' in data) || (data.activeRoomId is string && (data.activeRoomId == '' || isValidId(data.activeRoomId)))) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerDirectory(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'username', 'usernameLower', 'displayName', 'displayNameLower',
+          'avatarUrl', 'gamesPlayed', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'usernameLower', 'displayName', 'displayNameLower',
+          'avatarUrl', 'gamesPlayed', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
+        data.usernameLower is string && data.usernameLower.size() >= 2 && data.usernameLower.size() <= 30 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.displayNameLower is string && data.displayNameLower.size() >= 1 && data.displayNameLower.size() <= 60 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.gamesPlayed is number && data.gamesPlayed >= 0 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidGameRoom(data, roomId) {
+      return data.keys().hasAll([
+          'id', 'roomCode', 'gameId', 'hostUid', 'hostUsername', 'stake', 'maxPlayers',
+          'status', 'invitedUids', 'playerUids', 'seats', 'totalPot', 'commissionRate',
+          'commissionMode', 'adminCommission', 'winnerUid', 'winnerUsername',
+          'winnerSeatIndex', 'winnerPayout', 'turnSeat', 'turnSeq', 'gameState',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'roomCode', 'gameId', 'hostUid', 'hostUsername', 'stake', 'maxPlayers',
+          'status', 'invitedUids', 'playerUids', 'seats', 'totalPot', 'commissionRate',
+          'commissionMode', 'adminCommission', 'winnerUid', 'winnerUsername',
+          'winnerSeatIndex', 'winnerPayout', 'turnSeat', 'turnSeq', 'gameState',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == roomId &&
+        isValidId(data.id) &&
+        data.roomCode is string && data.roomCode.matches('^[A-Z0-9]{4,12}$') &&
+        data.gameId in ['cards21', 'dice_duel', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'] &&
+        isValidId(data.hostUid) &&
+        data.hostUsername is string && data.hostUsername.size() <= 30 &&
+        data.stake is number && data.stake >= 0 && data.stake <= 10000 &&
+        data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 4 &&
+        data.status in ['waiting', 'playing', 'completed', 'cancelled'] &&
+        data.invitedUids is list && data.invitedUids.size() <= 10 &&
+        data.playerUids is list && data.playerUids.size() <= 4 &&
+        data.seats is list && data.seats.size() <= 4 &&
+        data.totalPot is number && data.totalPot >= 0 && data.totalPot <= 40000 &&
+        data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 50 &&
+        data.commissionMode in ['on_profit', 'on_win_payout', 'on_stake'] &&
+        data.adminCommission is number && data.adminCommission >= 0 && data.adminCommission <= 20000 &&
+        data.winnerUid is string && data.winnerUid.size() <= 128 &&
+        data.winnerUsername is string && data.winnerUsername.size() <= 30 &&
+        data.winnerSeatIndex is int && data.winnerSeatIndex >= -1 && data.winnerSeatIndex <= 3 &&
+        data.winnerPayout is number && data.winnerPayout >= 0 && data.winnerPayout <= 40000 &&
+        (data.winnerPayout + data.adminCommission) <= (data.totalPot + 0.05) &&
+        data.turnSeat is int && data.turnSeat >= 0 && data.turnSeat <= 3 &&
+        data.turnSeq is int && data.turnSeq >= 0 && data.turnSeq <= 100000 &&
+        data.gameState is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGameRoomCode(data, roomCode) {
+      return data.keys().hasAll(['roomCode', 'roomId', 'gameId', 'hostUid', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['roomCode', 'roomId', 'gameId', 'hostUid', 'status', 'createdAt']) &&
+        data.roomCode == roomCode &&
+        roomCode is string && roomCode.matches('^[A-Z0-9]{4,12}$') &&
+        isValidId(data.roomId) &&
+        data.gameId in ['cards21', 'dice_duel', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'] &&
+        isValidId(data.hostUid) &&
+        data.status in ['waiting', 'playing', 'completed', 'cancelled'] &&
+        data.createdAt is timestamp;
     }
 
     function isValidUserPrivateInfo(data, userId) {
@@ -145,7 +238,7 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
         data.role in ['moderator', 'finance_admin', 'super_admin'] &&
         data.permissions is list && data.permissions.size() <= 10 &&
-        data.permissions.hasOnly(['approve_payments', 'manage_users', 'manage_games', 'manage_tournaments', 'send_broadcasts', 'reply_support', 'manage_roles', 'view_analytics']) &&
+        data.permissions.hasOnly(['approve_payments', 'manage_users', 'manage_games', 'manage_public_panel', 'manage_tournaments', 'send_broadcasts', 'reply_support', 'manage_roles', 'view_analytics']) &&
         data.assignedBy is string && data.assignedBy.size() <= 128 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -195,7 +288,7 @@ service cloud.firestore {
         isValidId(data.id) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
         data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 100 &&
-        data.gameId in ['cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip', 'dice_duel', 'color_reflex'] &&
+        data.gameId in ['cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip', 'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'] &&
         data.entryFee is number && data.entryFee >= 0 && data.entryFee <= 50000 &&
         data.prizePool is number && data.prizePool > 0 && data.prizePool <= 5000000 &&
         data.maxParticipants is number && data.maxParticipants >= 2 && data.maxParticipants <= 500 &&
@@ -237,19 +330,24 @@ service cloud.firestore {
           'score', 'outcome', 'createdAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'userId', 'gameId', 'stake', 'payout', 'netResult',
-          'score', 'outcome', 'tournamentId', 'createdAt'
+          'id', 'userId', 'gameId', 'stake', 'payout',
+          'grossPayout', 'adminCommission', 'commissionRate',
+          'netResult', 'score', 'outcome', 'tournamentId', 'roomId', 'createdAt'
         ]) &&
         data.id == sessionId &&
         isValidId(data.id) &&
         isValidId(data.userId) &&
-        data.gameId in ['cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip', 'dice_duel', 'color_reflex'] &&
+        data.gameId in ['cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip', 'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'] &&
         data.stake is number && data.stake >= 0 && data.stake <= 10000 &&
         data.payout is number && data.payout >= 0 && data.payout <= 100000 &&
+        (!('grossPayout' in data) || (data.grossPayout is number && data.grossPayout >= 0 && data.grossPayout <= 100000)) &&
+        (!('adminCommission' in data) || (data.adminCommission is number && data.adminCommission >= 0 && data.adminCommission <= 50000)) &&
+        (!('commissionRate' in data) || (data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 50)) &&
         data.netResult is number && data.netResult >= -10000 && data.netResult <= 100000 &&
         data.score is number && data.score >= 0 &&
         data.outcome in ['win', 'loss', 'draw', 'cashed_out'] &&
         (!('tournamentId' in data) || isValidId(data.tournamentId)) &&
+        (!('roomId' in data) || isValidId(data.roomId)) &&
         data.createdAt == request.time;
     }
 
@@ -354,39 +452,64 @@ service cloud.firestore {
       return cfg is map &&
         cfg.keys().hasAll([
           'enabled', 'maintenance', 'practiceOnly', 'featured',
-          'minStake', 'maxStake', 'payoutMultiplierScale', 'bannerNote'
+          'minStake', 'maxStake', 'payoutMultiplierScale',
+          'adminCommissionPercent', 'allowCustomStakeInput', 'customStakePresets',
+          'sortOrder', 'customNameEn', 'customNameBn',
+          'customDescEn', 'customDescBn', 'customMetaEn', 'customMetaBn',
+          'customImageUrl', 'bannerNote'
         ]) &&
         cfg.keys().hasOnly([
           'enabled', 'maintenance', 'practiceOnly', 'featured',
-          'minStake', 'maxStake', 'payoutMultiplierScale', 'bannerNote'
+          'minStake', 'maxStake', 'payoutMultiplierScale',
+          'adminCommissionPercent', 'allowCustomStakeInput', 'customStakePresets',
+          'sortOrder', 'customNameEn', 'customNameBn',
+          'customDescEn', 'customDescBn', 'customMetaEn', 'customMetaBn',
+          'customImageUrl', 'bannerNote'
         ]) &&
         cfg.enabled is bool &&
         cfg.maintenance is bool &&
         cfg.practiceOnly is bool &&
         cfg.featured is bool &&
-        cfg.minStake is number && cfg.minStake >= 0 && cfg.minStake <= 1000 &&
-        cfg.maxStake is number && cfg.maxStake >= cfg.minStake && cfg.maxStake <= 10000 &&
-        cfg.payoutMultiplierScale is number && cfg.payoutMultiplierScale >= 0.5 && cfg.payoutMultiplierScale <= 2.0 &&
+        cfg.minStake is number && cfg.minStake >= 0 && cfg.minStake <= 10000 &&
+        cfg.maxStake is number && cfg.maxStake >= cfg.minStake && cfg.maxStake <= 50000 &&
+        cfg.payoutMultiplierScale is number && cfg.payoutMultiplierScale >= 0.1 && cfg.payoutMultiplierScale <= 5.0 &&
+        cfg.adminCommissionPercent is number && cfg.adminCommissionPercent >= 0 && cfg.adminCommissionPercent <= 50 &&
+        cfg.allowCustomStakeInput is bool &&
+        cfg.customStakePresets is string && cfg.customStakePresets.size() <= 80 &&
+        cfg.sortOrder is int && cfg.sortOrder >= 0 && cfg.sortOrder <= 999 &&
+        cfg.customNameEn is string && cfg.customNameEn.size() <= 80 &&
+        cfg.customNameBn is string && cfg.customNameBn.size() <= 80 &&
+        cfg.customDescEn is string && cfg.customDescEn.size() <= 260 &&
+        cfg.customDescBn is string && cfg.customDescBn.size() <= 260 &&
+        cfg.customMetaEn is string && cfg.customMetaEn.size() <= 80 &&
+        cfg.customMetaBn is string && cfg.customMetaBn.size() <= 80 &&
+        cfg.customImageUrl is string && cfg.customImageUrl.size() <= 500 &&
         cfg.bannerNote is string && cfg.bannerNote.size() <= 120;
     }
 
     function isValidGameSettings(data) {
       return data.keys().hasAll([
-          'globalMaintenance', 'globalNotice', 'games', 'updatedBy', 'updatedAt'
+          'globalMaintenance', 'globalNotice', 'globalCommissionPercent', 'commissionMode',
+          'games', 'updatedBy', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'globalMaintenance', 'globalNotice', 'games', 'updatedBy', 'updatedAt'
+          'globalMaintenance', 'globalNotice', 'globalCommissionPercent', 'commissionMode',
+          'games', 'updatedBy', 'updatedAt'
         ]) &&
         data.globalMaintenance is bool &&
         data.globalNotice is string && data.globalNotice.size() <= 200 &&
+        data.globalCommissionPercent is number && data.globalCommissionPercent >= 0 && data.globalCommissionPercent <= 50 &&
+        data.commissionMode in ['on_profit', 'on_win_payout', 'on_stake'] &&
         data.games is map &&
         data.games.keys().hasAll([
           'cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz',
-          'memory_flip', 'dice_duel', 'color_reflex'
+          'memory_flip', 'dice_duel', 'color_reflex',
+          'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
         ]) &&
         data.games.keys().hasOnly([
           'cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz',
-          'memory_flip', 'dice_duel', 'color_reflex'
+          'memory_flip', 'dice_duel', 'color_reflex',
+          'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
         ]) &&
         isValidGameControlConfig(data.games.cards21) &&
         isValidGameControlConfig(data.games.treasure_grid) &&
@@ -395,8 +518,135 @@ service cloud.firestore {
         isValidGameControlConfig(data.games.memory_flip) &&
         isValidGameControlConfig(data.games.dice_duel) &&
         isValidGameControlConfig(data.games.color_reflex) &&
+        isValidGameControlConfig(data.games.ludo_arena) &&
+        isValidGameControlConfig(data.games.sholo_guti) &&
+        isValidGameControlConfig(data.games.carrom_clash) &&
+        isValidGameControlConfig(data.games.snakes_ladders) &&
         isValidId(data.updatedBy) &&
         data.updatedAt == request.time;
+    }
+
+    function isValidTournamentHighlight(item) {
+      return item is map &&
+        item.keys().hasAll(['titleEn', 'titleBn', 'poolText']) &&
+        item.keys().hasOnly(['titleEn', 'titleBn', 'poolText']) &&
+        item.titleEn is string && item.titleEn.size() >= 1 && item.titleEn.size() <= 100 &&
+        item.titleBn is string && item.titleBn.size() >= 1 && item.titleBn.size() <= 100 &&
+        item.poolText is string && item.poolText.size() >= 1 && item.poolText.size() <= 40;
+    }
+
+    function isValidPublicPanelSettings(data) {
+      return data.keys().hasAll([
+          'brandName', 'publicSignInEnabled', 'maintenanceBannerEnabled',
+          'maintenanceBannerTextEn', 'maintenanceBannerTextBn',
+          'showCapabilitiesStrip', 'showGamesSection', 'showTournamentsSection',
+          'showPaymentsSection', 'showHelpSection', 'showFooter', 'showStarterBonus',
+          'showBkashBadge', 'showNagadBadge', 'showRocketBadge', 'show2faBadge',
+          'heroKickerEn', 'heroKickerBn', 'heroTitleEn', 'heroTitleBn',
+          'heroSubtitleEn', 'heroSubtitleBn', 'heroPrimaryCtaEn', 'heroPrimaryCtaBn',
+          'heroSecondaryCtaEn', 'heroSecondaryCtaBn', 'heroBannerTagEn', 'heroBannerTagBn',
+          'heroBannerTitleEn', 'heroBannerTitleBn', 'gamesTitleEn', 'gamesTitleBn',
+          'gamesSubtitleEn', 'gamesSubtitleBn', 'paymentsTitleEn', 'paymentsTitleBn',
+          'paymentsSubtitleEn', 'paymentsSubtitleBn', 'helpSubtitleEn', 'helpSubtitleBn',
+          'footerNoteEn', 'footerNoteBn', 'tournamentHighlights', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'brandName', 'publicSignInEnabled', 'maintenanceBannerEnabled',
+          'maintenanceBannerTextEn', 'maintenanceBannerTextBn',
+          'showCapabilitiesStrip', 'showGamesSection', 'showTournamentsSection',
+          'showPaymentsSection', 'showHelpSection', 'showFooter', 'showStarterBonus',
+          'showBkashBadge', 'showNagadBadge', 'showRocketBadge', 'show2faBadge',
+          'heroKickerEn', 'heroKickerBn', 'heroTitleEn', 'heroTitleBn',
+          'heroSubtitleEn', 'heroSubtitleBn', 'heroPrimaryCtaEn', 'heroPrimaryCtaBn',
+          'heroSecondaryCtaEn', 'heroSecondaryCtaBn', 'heroBannerTagEn', 'heroBannerTagBn',
+          'heroBannerTitleEn', 'heroBannerTitleBn', 'gamesTitleEn', 'gamesTitleBn',
+          'gamesSubtitleEn', 'gamesSubtitleBn', 'paymentsTitleEn', 'paymentsTitleBn',
+          'paymentsSubtitleEn', 'paymentsSubtitleBn', 'helpSubtitleEn', 'helpSubtitleBn',
+          'footerNoteEn', 'footerNoteBn', 'tournamentHighlights', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 40 &&
+        data.publicSignInEnabled is bool &&
+        data.maintenanceBannerEnabled is bool &&
+        data.maintenanceBannerTextEn is string && data.maintenanceBannerTextEn.size() <= 200 &&
+        data.maintenanceBannerTextBn is string && data.maintenanceBannerTextBn.size() <= 200 &&
+        data.showCapabilitiesStrip is bool &&
+        data.showGamesSection is bool &&
+        data.showTournamentsSection is bool &&
+        data.showPaymentsSection is bool &&
+        data.showHelpSection is bool &&
+        data.showFooter is bool &&
+        data.showStarterBonus is bool &&
+        data.showBkashBadge is bool &&
+        data.showNagadBadge is bool &&
+        data.showRocketBadge is bool &&
+        data.show2faBadge is bool &&
+        data.heroKickerEn is string && data.heroKickerEn.size() <= 120 &&
+        data.heroKickerBn is string && data.heroKickerBn.size() <= 120 &&
+        data.heroTitleEn is string && data.heroTitleEn.size() <= 140 &&
+        data.heroTitleBn is string && data.heroTitleBn.size() <= 140 &&
+        data.heroSubtitleEn is string && data.heroSubtitleEn.size() <= 400 &&
+        data.heroSubtitleBn is string && data.heroSubtitleBn.size() <= 400 &&
+        data.heroPrimaryCtaEn is string && data.heroPrimaryCtaEn.size() <= 80 &&
+        data.heroPrimaryCtaBn is string && data.heroPrimaryCtaBn.size() <= 80 &&
+        data.heroSecondaryCtaEn is string && data.heroSecondaryCtaEn.size() <= 60 &&
+        data.heroSecondaryCtaBn is string && data.heroSecondaryCtaBn.size() <= 60 &&
+        data.heroBannerTagEn is string && data.heroBannerTagEn.size() <= 80 &&
+        data.heroBannerTagBn is string && data.heroBannerTagBn.size() <= 80 &&
+        data.heroBannerTitleEn is string && data.heroBannerTitleEn.size() <= 140 &&
+        data.heroBannerTitleBn is string && data.heroBannerTitleBn.size() <= 140 &&
+        data.gamesTitleEn is string && data.gamesTitleEn.size() <= 120 &&
+        data.gamesTitleBn is string && data.gamesTitleBn.size() <= 120 &&
+        data.gamesSubtitleEn is string && data.gamesSubtitleEn.size() <= 300 &&
+        data.gamesSubtitleBn is string && data.gamesSubtitleBn.size() <= 300 &&
+        data.paymentsTitleEn is string && data.paymentsTitleEn.size() <= 120 &&
+        data.paymentsTitleBn is string && data.paymentsTitleBn.size() <= 120 &&
+        data.paymentsSubtitleEn is string && data.paymentsSubtitleEn.size() <= 300 &&
+        data.paymentsSubtitleBn is string && data.paymentsSubtitleBn.size() <= 300 &&
+        data.helpSubtitleEn is string && data.helpSubtitleEn.size() <= 300 &&
+        data.helpSubtitleBn is string && data.helpSubtitleBn.size() <= 300 &&
+        data.footerNoteEn is string && data.footerNoteEn.size() <= 200 &&
+        data.footerNoteBn is string && data.footerNoteBn.size() <= 200 &&
+        data.tournamentHighlights is list &&
+        data.tournamentHighlights.size() <= 5 &&
+        (data.tournamentHighlights.size() == 0 || isValidTournamentHighlight(data.tournamentHighlights[0])) &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidReferralCodeDoc(data, code) {
+      return data.keys().hasAll(['code', 'ownerUid', 'ownerUsername', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'ownerUid', 'ownerUsername', 'createdAt']) &&
+        data.code == code &&
+        code is string &&
+        code.matches('^[A-Z0-9]{4,16}$') &&
+        isValidId(data.ownerUid) &&
+        data.ownerUsername is string && data.ownerUsername.size() <= 30 &&
+        data.createdAt == request.time;
+    }
+
+    function isValidReferralRecord(data, referralId) {
+      return data.keys().hasAll([
+          'id', 'referrerUid', 'referrerCode', 'referrerUsername',
+          'inviteeUid', 'inviteeUsername', 'referrerBonus', 'inviteeBonus',
+          'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'referrerUid', 'referrerCode', 'referrerUsername',
+          'inviteeUid', 'inviteeUsername', 'referrerBonus', 'inviteeBonus',
+          'status', 'createdAt'
+        ]) &&
+        data.id == referralId &&
+        data.inviteeUid == referralId &&
+        isValidId(data.id) &&
+        isValidId(data.referrerUid) &&
+        data.referrerUid != data.inviteeUid &&
+        data.referrerCode is string && data.referrerCode.matches('^[A-Z0-9]{4,16}$') &&
+        data.referrerUsername is string && data.referrerUsername.size() <= 30 &&
+        data.inviteeUsername is string && data.inviteeUsername.size() <= 30 &&
+        data.referrerBonus is number && data.referrerBonus == 50 &&
+        data.inviteeBonus is number && data.inviteeBonus == 25 &&
+        data.status == 'completed' &&
+        data.createdAt == request.time;
     }
 
     // 4. Collection Rules
@@ -417,7 +667,13 @@ service cloud.firestore {
         incoming().totalTournamentPrizes == 0 &&
         incoming().totalReferralBonus == 100 &&
         incoming().gamesPlayed == 0 &&
+        incoming().currentWinStreak == 0 &&
+        incoming().bestWinStreak == 0 &&
         incoming().twoFactorEnabled == false &&
+        (!('referralCount' in incoming()) || incoming().referralCount == 0) &&
+        !('referredBy' in incoming()) &&
+        (!('referralCode' in incoming()) || existsAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))) &&
+        (!('activeRoomId' in incoming()) || incoming().activeRoomId == '') &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
@@ -446,10 +702,10 @@ service cloud.firestore {
                 incoming().balance < existing().balance &&
                 (incoming().balance + incoming().lockedBalance) == (existing().balance + existing().lockedBalance)
               ) ||
-              // Action 3: Verified Game / Tournament Settlement
+              // Action 3: Verified Game / Tournament Settlement (Solo & vs Bot)
               (
                 incoming().diff(existing()).affectedKeys().hasOnly([
-                  'balance', 'totalGameWins', 'totalTournamentPrizes', 'gamesPlayed', 'updatedAt'
+                  'balance', 'totalGameWins', 'totalTournamentPrizes', 'gamesPlayed', 'currentWinStreak', 'bestWinStreak', 'updatedAt'
                 ]) &&
                 (incoming().balance - existing().balance) <= 50000 &&
                 incoming().totalGameWins >= existing().totalGameWins &&
@@ -457,7 +713,174 @@ service cloud.firestore {
                 incoming().totalTournamentPrizes >= existing().totalTournamentPrizes &&
                 (incoming().totalTournamentPrizes - existing().totalTournamentPrizes) <= 50000 &&
                 incoming().gamesPlayed >= existing().gamesPlayed &&
-                (incoming().gamesPlayed - existing().gamesPlayed) <= 5
+                (incoming().gamesPlayed - existing().gamesPlayed) <= 5 &&
+                incoming().currentWinStreak is int && incoming().currentWinStreak >= 0 &&
+                incoming().bestWinStreak is int && incoming().bestWinStreak >= 0
+              ) ||
+              // Action 4: 24-Hour Daily Check-In Reward Claim
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'balance', 'totalReferralBonus', 'lastCheckInAt', 'checkInStreak', 'updatedAt'
+                ]) &&
+                incoming().lastCheckInAt == request.time &&
+                (
+                  !('lastCheckInAt' in existing()) ||
+                  existing().lastCheckInAt == null ||
+                  request.time >= existing().lastCheckInAt + duration.value(24, 'h')
+                ) &&
+                incoming().balance > existing().balance &&
+                (incoming().balance - existing().balance) <= 20.01 &&
+                incoming().totalReferralBonus > existing().totalReferralBonus &&
+                (incoming().totalReferralBonus - existing().totalReferralBonus) <= 20.01 &&
+                incoming().checkInStreak is int &&
+                incoming().checkInStreak >= 1 &&
+                (
+                  !('checkInStreak' in existing()) ||
+                  incoming().checkInStreak == 1 ||
+                  incoming().checkInStreak == existing().checkInStreak + 1
+                )
+              ) ||
+              // Action 6: Invitee One-Time Referral Bonus Claim (+৳25)
+              (
+                !('referredBy' in existing()) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'balance', 'totalReferralBonus', 'referredBy', 'referredByCode', 'updatedAt'
+                ]) &&
+                isValidId(incoming().referredBy) &&
+                incoming().referredBy != userId &&
+                incoming().referredByCode is string &&
+                incoming().referredByCode.matches('^[A-Z0-9]{4,16}$') &&
+                (incoming().balance - existing().balance) >= 1 &&
+                (incoming().balance - existing().balance) <= 25.01 &&
+                (incoming().totalReferralBonus - existing().totalReferralBonus) >= 1 &&
+                (incoming().totalReferralBonus - existing().totalReferralBonus) <= 25.01 &&
+                existsAfter(/databases/$(database)/documents/referrals/$(userId)) &&
+                getAfter(/databases/$(database)/documents/referrals/$(userId)).data.referrerUid == incoming().referredBy
+              ) ||
+              // Action 7: One-Time Referral Code Backfill
+              (
+                !('referralCode' in existing()) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'referralCode', 'referralCount', 'updatedAt'
+                ]) &&
+                (!('referralCount' in existing()) && incoming().referralCount == 0) &&
+                existsAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
+              ) ||
+              // Action 8A: Join or Create Multiplayer Room Stake Escrow
+              (
+                (!('activeRoomId' in existing()) || existing().activeRoomId == '') &&
+                isValidId(incoming().activeRoomId) &&
+                existsAfter(/databases/$(database)/documents/gameRooms/$(incoming().activeRoomId)) &&
+                request.auth.uid in getAfter(/databases/$(database)/documents/gameRooms/$(incoming().activeRoomId)).data.playerUids &&
+                (
+                  (
+                    incoming().diff(existing()).affectedKeys().hasOnly(['activeRoomId', 'updatedAt']) &&
+                    getAfter(/databases/$(database)/documents/gameRooms/$(incoming().activeRoomId)).data.stake == 0
+                  ) ||
+                  (
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'balance', 'lockedBalance', 'activeRoomId', 'updatedAt'
+                    ]) &&
+                    incoming().balance < existing().balance &&
+                    (incoming().balance + incoming().lockedBalance) == (existing().balance + existing().lockedBalance) &&
+                    (existing().balance - incoming().balance) >= (getAfter(/databases/$(database)/documents/gameRooms/$(incoming().activeRoomId)).data.stake - 0.01) &&
+                    (existing().balance - incoming().balance) <= (getAfter(/databases/$(database)/documents/gameRooms/$(incoming().activeRoomId)).data.stake + 0.01)
+                  )
+                )
+              ) ||
+              // Action 8D: Owner clears stale activeRoomId after room completed/cancelled
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['activeRoomId', 'updatedAt']) &&
+                incoming().activeRoomId == '' &&
+                'activeRoomId' in existing() &&
+                isValidId(existing().activeRoomId) &&
+                exists(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)) &&
+                get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.status in ['completed', 'cancelled']
+              )
+            )
+          ) ||
+          // Action 5: Atomic Referrer Reward Credit (+৳50) by Invitee during /referrals/{inviteeUid} creation
+          (
+            userId != request.auth.uid &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            isActiveUser(request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'balance', 'totalReferralBonus', 'referralCount', 'updatedAt'
+            ]) &&
+            (incoming().balance - existing().balance) >= 1 &&
+            (incoming().balance - existing().balance) <= 50.01 &&
+            (incoming().totalReferralBonus - existing().totalReferralBonus) >= 1 &&
+            (incoming().totalReferralBonus - existing().totalReferralBonus) <= 50.01 &&
+            (
+              (!('referralCount' in existing()) && incoming().referralCount == 1) ||
+              ('referralCount' in existing() && incoming().referralCount == existing().referralCount + 1)
+            ) &&
+            !exists(/databases/$(database)/documents/referrals/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)) &&
+            getAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referrerUid == userId
+          ) ||
+          // Action 8B: Leave or Cancel Waiting Multiplayer Room Stake Refund (Owner leaving or Host cancelling)
+          (
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            'activeRoomId' in existing() &&
+            isValidId(existing().activeRoomId) &&
+            exists(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)) &&
+            get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.status == 'waiting' &&
+            (isOwner(userId) || get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.hostUid == request.auth.uid) &&
+            incoming().activeRoomId == '' &&
+            (
+              getAfter(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.status == 'cancelled' ||
+              !(userId in getAfter(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.playerUids)
+            ) &&
+            (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['activeRoomId', 'updatedAt']) &&
+                get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.stake == 0
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'balance', 'lockedBalance', 'activeRoomId', 'updatedAt'
+                ]) &&
+                incoming().lockedBalance <= existing().lockedBalance &&
+                (incoming().balance + incoming().lockedBalance) == (existing().balance + existing().lockedBalance) &&
+                (existing().lockedBalance - incoming().lockedBalance) <= (get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.stake + 0.01)
+              )
+            )
+          ) ||
+          // Action 8C: Complete Multiplayer Match Atomic Loser-to-Winner Settlement
+          (
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            'activeRoomId' in existing() &&
+            isValidId(existing().activeRoomId) &&
+            exists(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)) &&
+            get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.status == 'playing' &&
+            request.auth.uid in get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.playerUids &&
+            userId in get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.playerUids &&
+            getAfter(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.status == 'completed' &&
+            incoming().activeRoomId == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'balance', 'lockedBalance', 'totalGameWins', 'gamesPlayed', 'currentWinStreak', 'bestWinStreak', 'activeRoomId', 'updatedAt'
+            ]) &&
+            incoming().gamesPlayed == existing().gamesPlayed + 1 &&
+            (existing().lockedBalance - incoming().lockedBalance) >= (get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.stake - 0.01) &&
+            (existing().lockedBalance - incoming().lockedBalance) <= (get(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.stake + 0.01) &&
+            (
+              (
+                getAfter(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.winnerUid == userId &&
+                incoming().balance >= existing().balance &&
+                (incoming().balance - existing().balance) <= (getAfter(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.winnerPayout + 0.01) &&
+                (incoming().totalGameWins - existing().totalGameWins) <= (getAfter(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.winnerPayout + 0.01)
+              ) ||
+              (
+                getAfter(/databases/$(database)/documents/gameRooms/$(existing().activeRoomId)).data.winnerUid != userId &&
+                incoming().balance == existing().balance &&
+                incoming().totalGameWins == existing().totalGameWins
               )
             )
           )
@@ -486,6 +909,162 @@ service cloud.firestore {
       }
     }
 
+    // Zero-PII Searchable Player Directory (for finding friends by @username or name)
+    match /playerDirectory/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(userId) && isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidPlayerDirectory(incoming(), userId);
+      allow delete: if false;
+    }
+
+    // Room Code Lookup Mapping (O(1) get by code, no list scan)
+    match /gameRoomCodes/{roomCode} {
+      allow get: if isValidId(roomCode) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(roomCode) && isVerifiedUser() &&
+        isActiveUser(request.auth.uid) &&
+        isValidGameRoomCode(incoming(), roomCode) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'waiting' &&
+        incoming().createdAt == request.time &&
+        !exists(/databases/$(database)/documents/gameRoomCodes/$(roomCode));
+      allow update: if isValidId(roomCode) && isVerifiedUser() &&
+        isValidGameRoomCode(incoming(), roomCode) &&
+        incoming().roomCode == existing().roomCode &&
+        incoming().roomId == existing().roomId &&
+        incoming().gameId == existing().gameId &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          existing().hostUid == request.auth.uid ||
+          (
+            exists(/databases/$(database)/documents/gameRooms/$(existing().roomId)) &&
+            request.auth.uid in get(/databases/$(database)/documents/gameRooms/$(existing().roomId)).data.playerUids
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Real-Time Multiplayer Rooms (2-4 Players, Friend or Bot fill)
+    match /gameRooms/{roomId} {
+      allow get: if isValidId(roomId) && isSignedIn() && (
+        isAdmin() ||
+        request.auth.uid in existing().playerUids ||
+        request.auth.uid in existing().invitedUids ||
+        existing().status == 'waiting'
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        request.auth.uid in resource.data.playerUids ||
+        request.auth.uid in resource.data.invitedUids
+      );
+      allow create: if isValidId(roomId) && isVerifiedUser() &&
+        isActiveUser(request.auth.uid) &&
+        isValidGameRoom(incoming(), roomId) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'waiting' &&
+        incoming().playerUids.size() == 1 &&
+        request.auth.uid in incoming().playerUids &&
+        incoming().seats.size() == 1 &&
+        incoming().totalPot == incoming().stake &&
+        incoming().adminCommission == 0 &&
+        incoming().winnerPayout == 0 &&
+        incoming().winnerUid == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(roomId) && isVerifiedUser() &&
+        isActiveUser(request.auth.uid) &&
+        isValidGameRoom(incoming(), roomId) &&
+        incoming().id == existing().id &&
+        incoming().roomCode == existing().roomCode &&
+        incoming().gameId == existing().gameId &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().stake == existing().stake &&
+        incoming().maxPlayers == existing().maxPlayers &&
+        incoming().commissionRate == existing().commissionRate &&
+        incoming().commissionMode == existing().commissionMode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Waiting Room Transitions
+          (
+            existing().status == 'waiting' && (
+              // Friend joins waiting room (if invited or via room code)
+              (
+                incoming().status == 'waiting' &&
+                !(request.auth.uid in existing().playerUids) &&
+                request.auth.uid in incoming().playerUids &&
+                incoming().playerUids.size() == existing().playerUids.size() + 1 &&
+                incoming().seats.size() == existing().seats.size() + 1 &&
+                incoming().seats.size() <= existing().maxPlayers &&
+                incoming().totalPot == existing().stake * incoming().playerUids.size() &&
+                incoming().winnerPayout == 0 &&
+                incoming().adminCommission == 0
+              ) ||
+              // Non-host seated player leaves waiting room
+              (
+                incoming().status == 'waiting' &&
+                request.auth.uid != existing().hostUid &&
+                request.auth.uid in existing().playerUids &&
+                !(request.auth.uid in incoming().playerUids) &&
+                incoming().playerUids.size() == existing().playerUids.size() - 1 &&
+                incoming().seats.size() == existing().seats.size() - 1 &&
+                incoming().totalPot == existing().stake * incoming().playerUids.size()
+              ) ||
+              // Host invites friends, kicks, or manages waiting lobby
+              (
+                request.auth.uid == existing().hostUid &&
+                incoming().status == 'waiting' &&
+                incoming().totalPot == existing().stake * incoming().playerUids.size() &&
+                incoming().winnerPayout == 0 &&
+                incoming().adminCommission == 0
+              ) ||
+              // Host starts match (optionally filling remaining seats with bots)
+              (
+                request.auth.uid == existing().hostUid &&
+                incoming().status == 'playing' &&
+                incoming().playerUids == existing().playerUids &&
+                incoming().seats.size() >= 2 &&
+                incoming().seats.size() <= existing().maxPlayers &&
+                incoming().totalPot == existing().stake * incoming().playerUids.size() &&
+                incoming().winnerPayout == 0 &&
+                incoming().adminCommission == 0
+              ) ||
+              // Host cancels waiting lobby
+              (
+                request.auth.uid == existing().hostUid &&
+                incoming().status == 'cancelled' &&
+                incoming().playerUids.size() == 0 &&
+                incoming().totalPot == 0
+              )
+            )
+          ) ||
+          // Playing Transitions (Moves & Atomic Completion)
+          (
+            existing().status == 'playing' &&
+            request.auth.uid in existing().playerUids &&
+            incoming().playerUids == existing().playerUids &&
+            incoming().totalPot == existing().totalPot && (
+              (
+                incoming().status == 'playing' &&
+                incoming().turnSeq >= existing().turnSeq &&
+                incoming().winnerPayout == 0 &&
+                incoming().adminCommission == 0 &&
+                incoming().winnerUid == ''
+              ) ||
+              (
+                incoming().status == 'completed' &&
+                incoming().turnSeq >= existing().turnSeq &&
+                (incoming().winnerPayout + incoming().adminCommission) <= (existing().totalPot + 0.05)
+              )
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
     // Admins RBAC Registry
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
@@ -510,11 +1089,72 @@ service cloud.firestore {
         incoming().updatedAt == request.time && (
           isAdmin() ||
           (
+            // Referrer Bonus ledger record (atomically paired with /referrals/{inviteeUid})
+            txId == ('refout_' + request.auth.uid) &&
+            incoming().type == 'bonus' &&
+            incoming().gateway == 'wallet' &&
+            incoming().amount == 50 &&
+            incoming().status == 'completed' &&
+            isActiveUser(request.auth.uid) &&
+            !exists(/databases/$(database)/documents/referrals/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)) &&
+            incoming().userId == getAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referrerUid
+          ) ||
+          (
+            // Multiplayer Room Match Settlement ledger records (atomically paired with room completion)
+            incoming().gateway == 'wallet' &&
+            incoming().status == 'completed' &&
+            isActiveUser(request.auth.uid) &&
+            isValidId(incoming().referenceId) &&
+            exists(/databases/$(database)/documents/gameRooms/$(incoming().referenceId)) &&
+            get(/databases/$(database)/documents/gameRooms/$(incoming().referenceId)).data.status == 'playing' &&
+            request.auth.uid in get(/databases/$(database)/documents/gameRooms/$(incoming().referenceId)).data.playerUids &&
+            incoming().userId in get(/databases/$(database)/documents/gameRooms/$(incoming().referenceId)).data.playerUids &&
+            getAfter(/databases/$(database)/documents/gameRooms/$(incoming().referenceId)).data.status == 'completed' &&
+            (
+              (
+                txId == ('mpsettle_win_' + incoming().referenceId + '_' + incoming().userId) &&
+                incoming().type == 'game_win' &&
+                incoming().userId == getAfter(/databases/$(database)/documents/gameRooms/$(incoming().referenceId)).data.winnerUid &&
+                incoming().amount <= getAfter(/databases/$(database)/documents/gameRooms/$(incoming().referenceId)).data.winnerPayout + 0.01
+              ) ||
+              (
+                txId == ('mpsettle_entry_' + incoming().referenceId + '_' + incoming().userId) &&
+                incoming().type == 'game_entry' &&
+                incoming().amount <= get(/databases/$(database)/documents/gameRooms/$(incoming().referenceId)).data.stake + 0.01
+              )
+            )
+          ) ||
+          (
             incoming().userId == request.auth.uid &&
             isActiveUser(request.auth.uid) &&
             (
               // Deposit or Withdrawal request must start pending
               (incoming().type in ['deposit', 'withdrawal'] && incoming().status == 'pending') ||
+              // One-time Welcome Starter Bonus ledger record
+              (txId == ('welcome_' + request.auth.uid) && incoming().type == 'bonus' && incoming().amount == 100 && incoming().status == 'completed') ||
+              // Daily Check-In Bonus ledger record (atomically paired with 24h check-in update on users/{uid})
+              (
+                txId.matches('^checkin_[a-zA-Z0-9_\\-]+_[0-9]+$') &&
+                incoming().type == 'bonus' &&
+                incoming().gateway == 'wallet' &&
+                incoming().amount >= 1 &&
+                incoming().amount <= 20 &&
+                incoming().status == 'completed' &&
+                getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastCheckInAt == request.time &&
+                (getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance - get(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance) >= 1 &&
+                (getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance - get(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance) <= 20.01
+              ) ||
+              // Invitee Referral Bonus ledger record (atomically paired with /referrals/{inviteeUid})
+              (
+                txId == ('refin_' + request.auth.uid) &&
+                incoming().type == 'bonus' &&
+                incoming().gateway == 'wallet' &&
+                incoming().amount == 25 &&
+                incoming().status == 'completed' &&
+                !exists(/databases/$(database)/documents/referrals/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/referrals/$(request.auth.uid))
+              ) ||
               // Game or Tournament entry/win recorded atomically as completed
               (incoming().type in ['game_win', 'game_entry', 'tournament_entry'] && incoming().status == 'completed' && incoming().amount <= 50000)
             )
@@ -600,9 +1240,19 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid || isAdmin()
       );
       allow create: if isValidId(sessionId) && isVerifiedUser() &&
-        incoming().userId == request.auth.uid &&
         isActiveUser(request.auth.uid) &&
-        isValidGameSession(incoming(), sessionId);
+        isValidGameSession(incoming(), sessionId) && (
+          incoming().userId == request.auth.uid ||
+          (
+            'roomId' in incoming() &&
+            isValidId(incoming().roomId) &&
+            exists(/databases/$(database)/documents/gameRooms/$(incoming().roomId)) &&
+            get(/databases/$(database)/documents/gameRooms/$(incoming().roomId)).data.status == 'playing' &&
+            request.auth.uid in get(/databases/$(database)/documents/gameRooms/$(incoming().roomId)).data.playerUids &&
+            incoming().userId in get(/databases/$(database)/documents/gameRooms/$(incoming().roomId)).data.playerUids &&
+            getAfter(/databases/$(database)/documents/gameRooms/$(incoming().roomId)).data.status == 'completed'
+          )
+        );
       allow update, delete: if false;
     }
 
@@ -713,12 +1363,53 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Admin Game Controls
+    // Admin Game Controls (non-PII single-doc get allowed for public games showcase sync)
     match /systemConfig/gameSettings {
-      allow get: if isSignedIn();
+      allow get: if true;
       allow list: if false;
       allow create, update: if canManageGames() && isValidGameSettings(incoming());
       allow delete: if false;
+    }
+
+    // Admin Public Landing Panel Controls (non-PII single-doc get allowed for public landing page)
+    match /systemConfig/publicSettings {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if canManagePublicPanel() && isValidPublicPanelSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Referral Code Registry (exact code lookup without exposing user list or PII)
+    match /referralCodes/{code} {
+      allow get: if isValidId(code) && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isValidId(code) && isVerifiedUser() &&
+        isValidReferralCodeDoc(incoming(), code) &&
+        incoming().ownerUid == request.auth.uid &&
+        !exists(/databases/$(database)/documents/referralCodes/$(code));
+      allow update, delete: if false;
+    }
+
+    // Completed Referral Attribution Ledger
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && isSignedIn() && (
+        existing().inviteeUid == request.auth.uid ||
+        existing().referrerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.referrerUid == request.auth.uid ||
+        resource.data.inviteeUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(referralId) && isVerifiedUser() &&
+        referralId == request.auth.uid &&
+        isActiveUser(request.auth.uid) &&
+        isValidReferralRecord(incoming(), referralId) &&
+        !exists(/databases/$(database)/documents/referrals/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/referralCodes/$(incoming().referrerCode)) &&
+        get(/databases/$(database)/documents/referralCodes/$(incoming().referrerCode)).data.ownerUid == incoming().referrerUid;
+      allow update, delete: if false;
     }
   }
 }

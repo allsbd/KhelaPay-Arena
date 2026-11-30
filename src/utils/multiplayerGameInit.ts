@@ -1,0 +1,164 @@
+import { GameRoomSeat, MultiplayerGameId } from '../types';
+
+export interface MultiplayerCard {
+  suit: '♠' | '♥' | '♦' | '♣';
+  rank: string;
+  value: number;
+}
+
+export function createShuffledDeck(): MultiplayerCard[] {
+  const suits: MultiplayerCard['suit'][] = ['♠', '♥', '♦', '♣'];
+  const ranks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  const deck: MultiplayerCard[] = [];
+  for (const suit of suits) {
+    for (const rank of ranks) {
+      let value = Number(rank);
+      if (rank === 'A') value = 11;
+      else if (['J', 'Q', 'K'].includes(rank)) value = 10;
+      deck.push({ suit, rank, value });
+    }
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+export function calcHandTotal(cards: MultiplayerCard[]): number {
+  let total = cards.reduce((acc, c) => acc + c.value, 0);
+  let aces = cards.filter((c) => c.rank === 'A').length;
+  while (total > 21 && aces > 0) {
+    total -= 10;
+    aces -= 1;
+  }
+  return total;
+}
+
+export function buildInitialMultiplayerState(
+  gameId: MultiplayerGameId,
+  seats: GameRoomSeat[],
+  options?: { ludoTokenMode?: 2 | 4 }
+): Record<string, unknown> {
+  const count = seats.length;
+
+  if (gameId === 'ludo_arena') {
+    const tokenMode = options?.ludoTokenMode === 4 ? 4 : 2;
+    return {
+      tokenMode,
+      tokensBySeat: seats.map(() => Array.from({ length: tokenMode }, () => -1)),
+      capturesBySeat: seats.map(() => 0),
+      lastDice: null,
+      awaitingMove: false,
+      lastEvent: '',
+      forfeitedUids: []
+    };
+  }
+
+  if (gameId === 'snakes_ladders') {
+    return {
+      positions: seats.map(() => 1),
+      lastDice: null,
+      lastEvent: '',
+      forfeitedUids: []
+    };
+  }
+
+  if (gameId === 'sholo_guti') {
+    const board: number[] = Array(37).fill(-1);
+    for (let i = 0; i <= 15; i++) board[i] = 1; // Top seat 1
+    for (let i = 21; i <= 36; i++) board[i] = 0; // Bottom seat 0
+    return {
+      board,
+      quietMoves: 0,
+      lastEvent: '',
+      forfeitedUids: []
+    };
+  }
+
+  if (gameId === 'carrom_clash') {
+    const BOARD_SIZE = 460;
+    const CENTER = BOARD_SIZE / 2;
+    const PUCK_R = 11.5;
+    const balls: Array<{
+      id: string;
+      type: 'white' | 'black' | 'queen';
+      x: number;
+      y: number;
+      pocketed: boolean;
+    }> = [{ id: 'queen', type: 'queen', x: CENTER, y: CENTER, pocketed: false }];
+
+    const innerR = PUCK_R * 2.18;
+    for (let i = 0; i < 6; i++) {
+      const angle = (i * Math.PI) / 3 - Math.PI / 2;
+      const type = i % 2 === 0 ? 'white' : 'black';
+      balls.push({
+        id: `${type}_in_${i}`,
+        type,
+        x: Number((CENTER + Math.cos(angle) * innerR).toFixed(2)),
+        y: Number((CENTER + Math.sin(angle) * innerR).toFixed(2)),
+        pocketed: false
+      });
+    }
+    const outerR = PUCK_R * 4.25;
+    const outerSpecs: Array<{ angle: number; type: 'white' | 'black' }> = [
+      { angle: -Math.PI / 2, type: 'white' },
+      { angle: Math.PI / 2, type: 'white' },
+      { angle: 0, type: 'black' },
+      { angle: Math.PI, type: 'black' }
+    ];
+    outerSpecs.forEach((spec, idx) => {
+      balls.push({
+        id: `${spec.type}_out_${idx}`,
+        type: spec.type,
+        x: Number((CENTER + Math.cos(spec.angle) * outerR).toFixed(2)),
+        y: Number((CENTER + Math.sin(spec.angle) * outerR).toFixed(2)),
+        pocketed: false
+      });
+    });
+
+    return {
+      balls,
+      scores: seats.map(() => 0),
+      queenOwnerSeat: -1,
+      queenPendingSeat: -1,
+      shotsTaken: 0,
+      maxShots: Math.max(12, count * 5),
+      lastShot: null,
+      lastEvent: '',
+      forfeitedUids: []
+    };
+  }
+
+  if (gameId === 'cards21') {
+    const deck = createShuffledDeck();
+    let cursor = 0;
+    const hands = seats.map((_, idx) => {
+      const cards = [deck[cursor++], deck[cursor++]];
+      const total = calcHandTotal(cards);
+      return {
+        seatIndex: idx,
+        cards,
+        total,
+        status: total === 21 ? 'blackjack' : 'active'
+      };
+    });
+    return {
+      deck: deck.slice(cursor),
+      hands,
+      lastEvent: '',
+      forfeitedUids: []
+    };
+  }
+
+  // dice_duel
+  return {
+    round: 1,
+    maxRounds: 3,
+    totals: seats.map(() => 0),
+    rollsPerSeat: seats.map(() => [] as number[]),
+    lastDice: [1, 1],
+    lastEvent: '',
+    forfeitedUids: []
+  };
+}

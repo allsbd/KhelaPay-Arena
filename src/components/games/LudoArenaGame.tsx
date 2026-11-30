@@ -1,0 +1,1118 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Language, MultiplayerMatchBridge } from '../../types';
+import { soundFx } from '../../utils/sound';
+import { Bot, Crown, Dices, Flag, RotateCcw, Shield, Star, Users } from 'lucide-react';
+
+interface LudoArenaGameProps {
+  stake: number;
+  lang: Language;
+  payoutScale?: number;
+  botPlayerCount?: number;
+  multiplayer?: MultiplayerMatchBridge;
+  onFinishRound: (result: {
+    payout: number;
+    score: number;
+    outcome: 'win' | 'loss';
+  }) => Promise<void>;
+}
+
+type TokenMode = 2 | 4;
+
+// 52-cell outer loop on 15x15 grid [row, col]
+const OUTER_TRACK: [number, number][] = [
+  [13, 6], [12, 6], [11, 6], [10, 6], [9, 6], // 0..4 (Emerald start = 0)
+  [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0], // 5..10 (Star = 8)
+  [7, 0], // 11
+  [6, 0], [6, 1], [6, 2], [6, 3], [6, 4], [6, 5], // 12..17 (Rose start = 13)
+  [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6], // 18..23 (Star = 21)
+  [0, 7], // 24
+  [0, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8], // 25..30 (Amber start = 26)
+  [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14], // 31..36 (Star = 34)
+  [7, 14], // 37
+  [8, 14], [8, 13], [8, 12], [8, 11], [8, 10], [8, 9], // 38..43 (Sky start = 39)
+  [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8], // 44..49 (Star = 47)
+  [14, 7], // 50
+  [14, 6] // 51
+];
+
+const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+
+interface SeatGeometry {
+  offset: number;
+  homeStretch: [number, number][];
+  yardSlots: [number, number][];
+  homeGoal: [number, number];
+  bgClass: string;
+  textClass: string;
+  labelEn: string;
+  labelBn: string;
+}
+
+const SEAT_GEOMETRY: SeatGeometry[] = [
+  {
+    offset: 0,
+    homeStretch: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
+    yardSlots: [[10.5, 1.5], [10.5, 3.5], [12.5, 1.5], [12.5, 3.5]],
+    homeGoal: [7.7, 6.7],
+    bgClass: 'bg-emerald-600 text-white',
+    textClass: 'text-emerald-400',
+    labelEn: 'Emerald',
+    labelBn: 'সবুজ'
+  },
+  {
+    offset: 26,
+    homeStretch: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
+    yardSlots: [[1.5, 10.5], [1.5, 12.5], [3.5, 10.5], [3.5, 12.5]],
+    homeGoal: [6.3, 7.3],
+    bgClass: 'bg-amber-500 text-slate-950',
+    textClass: 'text-amber-400',
+    labelEn: 'Amber',
+    labelBn: 'হলুদ'
+  },
+  {
+    offset: 13,
+    homeStretch: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+    yardSlots: [[1.5, 1.5], [1.5, 3.5], [3.5, 1.5], [3.5, 3.5]],
+    homeGoal: [6.6, 6.3],
+    bgClass: 'bg-rose-600 text-white',
+    textClass: 'text-rose-400',
+    labelEn: 'Rose',
+    labelBn: 'লাল'
+  },
+  {
+    offset: 39,
+    homeStretch: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+    yardSlots: [[10.5, 10.5], [10.5, 12.5], [12.5, 10.5], [12.5, 12.5]],
+    homeGoal: [7.4, 7.7],
+    bgClass: 'bg-sky-600 text-white',
+    textClass: 'text-sky-400',
+    labelEn: 'Sky',
+    labelBn: 'নীল'
+  }
+];
+
+function getTrackIndex(seatIdx: number, progress: number): number | null {
+  if (progress < 0 || progress > 50) return null;
+  const geom = SEAT_GEOMETRY[seatIdx % SEAT_GEOMETRY.length];
+  return (geom.offset + progress) % 52;
+}
+
+function getTokenGridCoord(seatIdx: number, progress: number, tokenIdx: number): [number, number] {
+  const geom = SEAT_GEOMETRY[seatIdx % SEAT_GEOMETRY.length];
+  if (progress === -1) {
+    return geom.yardSlots[tokenIdx % geom.yardSlots.length];
+  }
+  if (progress >= 56) {
+    return [geom.homeGoal[0] + (tokenIdx % 2) * 0.2, geom.homeGoal[1] + Math.floor(tokenIdx / 2) * 0.2];
+  }
+  if (progress >= 51) {
+    return geom.homeStretch[progress - 51];
+  }
+  const idx = getTrackIndex(seatIdx, progress)!;
+  return OUTER_TRACK[idx];
+}
+
+function getMovableIndices(tokens: number[], roll: number): number[] {
+  return tokens
+    .map((p, idx) => {
+      if (p === 56) return -1;
+      if (p === -1) return roll === 6 ? idx : -1;
+      return p + roll <= 56 ? idx : -1;
+    })
+    .filter((idx) => idx !== -1);
+}
+
+function pickBestBotMove(
+  seatIdx: number,
+  allTokens: number[][],
+  roll: number,
+  movable: number[],
+  forfeitedSeats: Set<number>
+): number {
+  let bestIdx = movable[0];
+  let bestScore = -Infinity;
+  const botTokens = allTokens[seatIdx];
+
+  for (const idx of movable) {
+    const curP = botTokens[idx];
+    const nextP = curP === -1 ? 0 : curP + roll;
+    let s = nextP;
+    const targetTrack = getTrackIndex(seatIdx, nextP);
+    if (targetTrack !== null && !SAFE_INDICES.has(targetTrack)) {
+      const hitsOpp = allTokens.some((oppToks, oIdx) => {
+        if (oIdx === seatIdx || forfeitedSeats.has(oIdx)) return false;
+        return oppToks.some((pp) => getTrackIndex(oIdx, pp) === targetTrack);
+      });
+      if (hitsOpp) s += 500;
+    }
+    if (nextP === 56) s += 420;
+    if (curP === -1) s += 260;
+    if (nextP >= 51) s += 160;
+    if (targetTrack !== null && SAFE_INDICES.has(targetTrack)) s += 90;
+    if (s > bestScore) {
+      bestScore = s;
+      bestIdx = idx;
+    }
+  }
+  return bestIdx;
+}
+
+export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
+  stake,
+  lang,
+  payoutScale = 1,
+  botPlayerCount = 2,
+  multiplayer,
+  onFinishRound
+}) => {
+  const isBn = lang === 'bn';
+  const [tokenMode, setTokenMode] = useState<TokenMode>(2);
+  const [localPlayerCount, setLocalPlayerCount] = useState<number>(
+    Math.max(2, Math.min(4, botPlayerCount))
+  );
+  const [phase, setPhase] = useState<'MENU' | 'PLAYING' | 'GAME_OVER'>('MENU');
+  const [tokensBySeat, setTokensBySeat] = useState<number[][]>([[-1, -1], [-1, -1]]);
+  const [capturesBySeat, setCapturesBySeat] = useState<number[]>([0, 0]);
+  const [turnSeat, setTurnSeat] = useState<number>(0);
+  const [dice, setDice] = useState<number | null>(null);
+  const [rolling, setRolling] = useState(false);
+  const [awaitingMove, setAwaitingMove] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string>('');
+  const [winnerSeat, setWinnerSeat] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const timersRef = useRef<number[]>([]);
+  const clearTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  };
+  useEffect(() => () => clearTimers(), []);
+
+  useEffect(() => {
+    if (!multiplayer) {
+      setLocalPlayerCount(Math.max(2, Math.min(4, botPlayerCount)));
+    }
+  }, [botPlayerCount, multiplayer]);
+
+  const schedule = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms);
+    timersRef.current.push(id);
+  };
+
+  // ---------------- MULTIPLAYER LIVE STATE ----------------
+  const isMp = Boolean(multiplayer);
+  const mpRoom = multiplayer?.room;
+  const mpState = (mpRoom?.gameState || {}) as {
+    tokenMode?: TokenMode;
+    tokensBySeat?: number[][];
+    capturesBySeat?: number[];
+    lastDice?: number | null;
+    awaitingMove?: boolean;
+    lastEvent?: string;
+    forfeitedUids?: string[];
+  };
+
+  const activeSeatCount = isMp
+    ? mpRoom!.seats.length
+    : localPlayerCount;
+
+  const activeTokenMode: TokenMode = isMp
+    ? mpState.tokenMode === 4
+      ? 4
+      : 2
+    : tokenMode;
+
+  const activeTokensBySeat: number[][] = isMp
+    ? mpState.tokensBySeat || mpRoom!.seats.map(() => Array(activeTokenMode).fill(-1))
+    : tokensBySeat;
+
+  const activeCapturesBySeat: number[] = isMp
+    ? mpState.capturesBySeat || mpRoom!.seats.map(() => 0)
+    : capturesBySeat;
+
+  const activeTurnSeat = isMp ? mpRoom!.turnSeat : turnSeat;
+  const activeDice = isMp ? (rolling ? dice : mpState.lastDice ?? null) : dice;
+  const activeAwaitingMove = isMp ? Boolean(mpState.awaitingMove) : awaitingMove;
+  const mpForfeitedUids = useMemo(
+    () => new Set<string>(Array.isArray(mpState.forfeitedUids) ? mpState.forfeitedUids : []),
+    [mpState.forfeitedUids]
+  );
+
+  const mpForfeitedSeatIndices = useMemo(() => {
+    const set = new Set<number>();
+    if (isMp && mpRoom) {
+      mpRoom.seats.forEach((s) => {
+        if (mpForfeitedUids.has(s.uid)) set.add(s.seatIndex);
+      });
+    }
+    return set;
+  }, [isMp, mpRoom, mpForfeitedUids]);
+
+  const mySeatIdx = isMp ? multiplayer!.mySeatIndex : 0;
+  const isMyTurn = isMp
+    ? mpRoom!.status === 'playing' && activeTurnSeat === mySeatIdx && !mpForfeitedUids.has(multiplayer!.currentUid)
+    : phase === 'PLAYING' && turnSeat === 0;
+
+  const seatDisplayNames = useMemo(() => {
+    if (isMp && mpRoom) {
+      return mpRoom.seats.map((s) =>
+        s.uid === multiplayer!.currentUid
+          ? isBn
+            ? `${s.displayName} (আপনি)`
+            : `${s.displayName} (You)`
+          : s.isBot
+          ? s.displayName
+          : `@${s.username}`
+      );
+    }
+    return Array.from({ length: localPlayerCount }, (_, idx) =>
+      idx === 0 ? (isBn ? 'আপনি' : 'You') : isBn ? `বট ${idx}` : `Bot ${idx}`
+    );
+  }, [isMp, mpRoom, multiplayer, localPlayerCount, isBn]);
+
+  const localWinMult = useMemo(() => {
+    const base =
+      localPlayerCount === 4
+        ? tokenMode === 4
+          ? 4.0
+          : 3.4
+        : localPlayerCount === 3
+        ? tokenMode === 4
+          ? 3.4
+          : 2.8
+        : tokenMode === 4
+        ? 2.8
+        : 2.2;
+    return Number((base * payoutScale).toFixed(2));
+  }, [localPlayerCount, tokenMode, payoutScale]);
+
+  const nextActiveSeat = (fromSeat: number, count: number, forfeited: Set<number>) => {
+    for (let step = 1; step <= count; step++) {
+      const cand = (fromSeat + step) % count;
+      if (!forfeited.has(cand)) return cand;
+    }
+    return (fromSeat + 1) % count;
+  };
+
+  // ---------------- LOCAL BOT MODE LOGIC ----------------
+  const startLocalGame = (mode: TokenMode = tokenMode, players: number = localPlayerCount) => {
+    clearTimers();
+    soundFx.click();
+    const initial = Array.from({ length: players }, () => Array.from({ length: mode }, () => -1));
+    setTokenMode(mode);
+    setLocalPlayerCount(players);
+    setTokensBySeat(initial);
+    setCapturesBySeat(Array.from({ length: players }, () => 0));
+    setTurnSeat(0);
+    setDice(null);
+    setRolling(false);
+    setAwaitingMove(false);
+    setWinnerSeat(null);
+    setStatusMsg(isBn ? 'আপনার চাল! ছক্কা (Dice) রোল করুন।' : 'Your turn! Roll the die.');
+    setPhase('PLAYING');
+  };
+
+  const finishLocalMatch = (winSeat: number, caps: number[], allToks: number[][]) => {
+    clearTimers();
+    setWinnerSeat(winSeat);
+    setPhase('GAME_OVER');
+    const won = winSeat === 0;
+    if (won) soundFx.win();
+    else soundFx.lose();
+
+    const pToks = allToks[0];
+    const finishedCount = pToks.filter((v) => v >= 56).length;
+    const progressSum = pToks.reduce((s, v) => s + Math.max(0, v), 0);
+    const score = won
+      ? Math.round(500 + caps[0] * 120 + tokenMode * 150 + (localPlayerCount - 2) * 180)
+      : Math.round(100 + finishedCount * 80 + progressSum + caps[0] * 60);
+    const payout = won ? Number((stake * localWinMult).toFixed(2)) : 0;
+
+    setBusy(true);
+    onFinishRound({
+      payout,
+      score: Math.max(20, score),
+      outcome: won ? 'win' : 'loss'
+    }).finally(() => setBusy(false));
+  };
+
+  const applyLocalMove = (
+    seatIdx: number,
+    tokenIdx: number,
+    roll: number,
+    curToks: number[][],
+    curCaps: number[]
+  ) => {
+    const nextToks = curToks.map((arr) => [...arr]);
+    const activeTokens = nextToks[seatIdx];
+    const oldProg = activeTokens[tokenIdx];
+    const newProg = oldProg === -1 ? 0 : oldProg + roll;
+    activeTokens[tokenIdx] = newProg;
+
+    let captured = false;
+    const trackIdx = getTrackIndex(seatIdx, newProg);
+    if (trackIdx !== null && !SAFE_INDICES.has(trackIdx)) {
+      for (let o = 0; o < nextToks.length; o++) {
+        if (o === seatIdx) continue;
+        nextToks[o].forEach((op, oi) => {
+          const opTrack = getTrackIndex(o, op);
+          if (opTrack !== null && opTrack === trackIdx) {
+            nextToks[o][oi] = -1;
+            captured = true;
+          }
+        });
+      }
+    }
+
+    const nextCaps = [...curCaps];
+    if (captured) nextCaps[seatIdx] = (nextCaps[seatIdx] || 0) + 1;
+
+    setTokensBySeat(nextToks);
+    setCapturesBySeat(nextCaps);
+    setAwaitingMove(false);
+
+    if (captured) soundFx.ding();
+    else soundFx.click();
+
+    if (activeTokens.every((v) => v >= 56)) {
+      finishLocalMatch(seatIdx, nextCaps, nextToks);
+      return;
+    }
+
+    const bonusTurn = roll === 6 || captured || newProg === 56;
+    const nextTurn = bonusTurn ? seatIdx : (seatIdx + 1) % nextToks.length;
+    setTurnSeat(nextTurn);
+    setDice(null);
+
+    if (nextTurn === 0) {
+      setStatusMsg(
+        bonusTurn
+          ? isBn
+            ? captured
+              ? 'গুটি কাটা হয়েছে! বোনাস চাল—আবার রোল করুন।'
+              : 'বোনাস চাল! আবার ছক্কা রোল করুন।'
+            : captured
+            ? 'Capture bonus! Roll the die again.'
+            : 'Bonus turn! Roll the die again.'
+          : isBn
+          ? 'আপনার চাল! ছক্কা রোল করুন।'
+          : 'Your turn! Roll the die.'
+      );
+    } else {
+      const botLabel = seatDisplayNames[nextTurn];
+      setStatusMsg(
+        bonusTurn
+          ? isBn
+            ? `${botLabel} বোনাস চাল পেয়েছে...`
+            : `${botLabel} earned a bonus turn...`
+          : isBn
+          ? `${botLabel} চাল দিচ্ছে...`
+          : `${botLabel} is rolling...`
+      );
+      schedule(() => executeLocalBotTurn(nextTurn, nextToks, nextCaps), 620);
+    }
+  };
+
+  const executeLocalBotTurn = (seatIdx: number, curToks: number[][], curCaps: number[]) => {
+    setRolling(true);
+    schedule(() => {
+      const roll = Math.floor(Math.random() * 6) + 1;
+      setDice(roll);
+      setRolling(false);
+      const movable = getMovableIndices(curToks[seatIdx], roll);
+      const botLabel = seatDisplayNames[seatIdx];
+
+      if (movable.length === 0) {
+        const nextTurn = (seatIdx + 1) % curToks.length;
+        setStatusMsg(
+          isBn
+            ? `${botLabel} ${roll} পেয়েছে — বৈধ চাল নেই।`
+            : `${botLabel} rolled ${roll} — no legal moves.`
+        );
+        schedule(() => {
+          setDice(null);
+          setTurnSeat(nextTurn);
+          if (nextTurn !== 0) {
+            executeLocalBotTurn(nextTurn, curToks, curCaps);
+          } else {
+            setStatusMsg(isBn ? 'আপনার চাল! ছক্কা রোল করুন।' : 'Your turn! Roll the die.');
+          }
+        }, 620);
+        return;
+      }
+
+      const bestIdx = pickBestBotMove(seatIdx, curToks, roll, movable, new Set());
+      setStatusMsg(isBn ? `${botLabel} ${roll} চালছে...` : `${botLabel} rolled ${roll}...`);
+      schedule(() => {
+        applyLocalMove(seatIdx, bestIdx, roll, curToks, curCaps);
+      }, 500);
+    }, 340);
+  };
+
+  // ---------------- MULTIPLAYER MOVE HELPERS ----------------
+  const applyMultiplayerMove = async (seatIdx: number, tokenIdx: number, roll: number) => {
+    if (!multiplayer || !mpRoom) return;
+    const nextToks = activeTokensBySeat.map((arr) => [...arr]);
+    const activeTokens = nextToks[seatIdx];
+    const oldProg = activeTokens[tokenIdx];
+    const newProg = oldProg === -1 ? 0 : oldProg + roll;
+    activeTokens[tokenIdx] = newProg;
+
+    let captured = false;
+    const trackIdx = getTrackIndex(seatIdx, newProg);
+    if (trackIdx !== null && !SAFE_INDICES.has(trackIdx)) {
+      for (let o = 0; o < nextToks.length; o++) {
+        if (o === seatIdx || mpForfeitedSeatIndices.has(o)) continue;
+        nextToks[o].forEach((op, oi) => {
+          const opTrack = getTrackIndex(o, op);
+          if (opTrack !== null && opTrack === trackIdx) {
+            nextToks[o][oi] = -1;
+            captured = true;
+          }
+        });
+      }
+    }
+
+    const nextCaps = [...activeCapturesBySeat];
+    if (captured) nextCaps[seatIdx] = (nextCaps[seatIdx] || 0) + 1;
+
+    if (captured) soundFx.ding();
+    else soundFx.click();
+
+    const actorName = seatDisplayNames[seatIdx];
+    const eventText = captured
+      ? isBn
+        ? `${actorName} (${roll}) গুটি কেটে বোনাস চাল পেয়েছেন!`
+        : `${actorName} rolled ${roll}, captured a token & earned bonus roll!`
+      : newProg === 56
+      ? isBn
+        ? `${actorName} ১টি গুটি হোমে পৌঁছেছে!`
+        : `${actorName} reached crown home with a token!`
+      : roll === 6
+      ? isBn
+        ? `${actorName} ৬ পেয়েছে — বোনাস চাল!`
+        : `${actorName} rolled 6 — bonus turn!`
+      : isBn
+      ? `${actorName} ${roll} চাল দিয়েছে।`
+      : `${actorName} rolled ${roll}.`;
+
+    const nextState: Record<string, unknown> = {
+      tokenMode: activeTokenMode,
+      tokensBySeat: nextToks,
+      capturesBySeat: nextCaps,
+      lastDice: null,
+      awaitingMove: false,
+      lastEvent: eventText,
+      forfeitedUids: Array.from(mpForfeitedUids)
+    };
+
+    if (activeTokens.every((v) => v >= 56)) {
+      const playerScores: Record<string, number> = {};
+      mpRoom.seats.forEach((s, idx) => {
+        const done = nextToks[idx].filter((v) => v >= 56).length;
+        const prog = nextToks[idx].reduce((a, b) => a + Math.max(0, b), 0);
+        playerScores[s.uid] = Math.round(done * 200 + prog + (nextCaps[idx] || 0) * 80);
+      });
+      await multiplayer.onCompleteRoom({
+        winnerSeatIndex: seatIdx,
+        finalGameState: nextState,
+        playerScores
+      });
+      return;
+    }
+
+    const bonusTurn = roll === 6 || captured || newProg === 56;
+    const nextTurn = bonusTurn
+      ? seatIdx
+      : nextActiveSeat(seatIdx, mpRoom.seats.length, mpForfeitedSeatIndices);
+    await multiplayer.onSyncMove(nextState, nextTurn);
+  };
+
+  // Host drives Bot seats in Live Friend+Bot Rooms
+  useEffect(() => {
+    if (!isMp || !mpRoom || mpRoom.status !== 'playing' || !multiplayer?.isHost) return;
+    const activeSeatObj = mpRoom.seats[mpRoom.turnSeat];
+    if (!activeSeatObj || !activeSeatObj.isBot) return;
+
+    const timer = window.setTimeout(async () => {
+      const roll = Math.floor(Math.random() * 6) + 1;
+      const movable = getMovableIndices(activeTokensBySeat[activeSeatObj.seatIndex], roll);
+      if (movable.length === 0) {
+        const nextTurn = nextActiveSeat(
+          activeSeatObj.seatIndex,
+          mpRoom.seats.length,
+          mpForfeitedSeatIndices
+        );
+        await multiplayer.onSyncMove(
+          {
+            tokenMode: activeTokenMode,
+            tokensBySeat: activeTokensBySeat,
+            capturesBySeat: activeCapturesBySeat,
+            lastDice: null,
+            awaitingMove: false,
+            lastEvent: isBn
+              ? `${activeSeatObj.displayName} ${roll} পেয়েছে — কোনো চাল নেই।`
+              : `${activeSeatObj.displayName} rolled ${roll} — no moves.`,
+            forfeitedUids: Array.from(mpForfeitedUids)
+          },
+          nextTurn
+        );
+        return;
+      }
+      const bestIdx = pickBestBotMove(
+        activeSeatObj.seatIndex,
+        activeTokensBySeat,
+        roll,
+        movable,
+        mpForfeitedSeatIndices
+      );
+      await applyMultiplayerMove(activeSeatObj.seatIndex, bestIdx, roll);
+    }, 780);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isMp,
+    mpRoom?.status,
+    mpRoom?.turnSeat,
+    mpRoom?.turnSeq,
+    multiplayer?.isHost
+  ]);
+
+  const handlePlayerRoll = () => {
+    if (!isMyTurn || rolling || activeAwaitingMove || busy) return;
+    soundFx.click();
+    setRolling(true);
+
+    schedule(async () => {
+      const roll = Math.floor(Math.random() * 6) + 1;
+      setDice(roll);
+      setRolling(false);
+
+      if (isMp && mpRoom && multiplayer) {
+        const myToks = activeTokensBySeat[mySeatIdx];
+        const movable = getMovableIndices(myToks, roll);
+        if (movable.length === 0) {
+          const nextTurn = nextActiveSeat(mySeatIdx, mpRoom.seats.length, mpForfeitedSeatIndices);
+          await multiplayer.onSyncMove(
+            {
+              tokenMode: activeTokenMode,
+              tokensBySeat: activeTokensBySeat,
+              capturesBySeat: activeCapturesBySeat,
+              lastDice: null,
+              awaitingMove: false,
+              lastEvent: isBn
+                ? `${seatDisplayNames[mySeatIdx]} ${roll} পেয়েছে — বৈধ চাল নেই।`
+                : `${seatDisplayNames[mySeatIdx]} rolled ${roll} — no legal moves.`,
+              forfeitedUids: Array.from(mpForfeitedUids)
+            },
+            nextTurn
+          );
+          return;
+        }
+        if (movable.length === 1) {
+          await applyMultiplayerMove(mySeatIdx, movable[0], roll);
+          return;
+        }
+        await multiplayer.onSyncMove(
+          {
+            tokenMode: activeTokenMode,
+            tokensBySeat: activeTokensBySeat,
+            capturesBySeat: activeCapturesBySeat,
+            lastDice: roll,
+            awaitingMove: true,
+            lastEvent: isBn
+              ? `${seatDisplayNames[mySeatIdx]} ${roll} পেয়েছে — গুটি নির্বাচন করছে...`
+              : `${seatDisplayNames[mySeatIdx]} rolled ${roll} — choosing token...`,
+            forfeitedUids: Array.from(mpForfeitedUids)
+          },
+          mySeatIdx
+        );
+        return;
+      }
+
+      // Local vs Bot mode
+      const movable = getMovableIndices(tokensBySeat[0], roll);
+      if (movable.length === 0) {
+        const nextTurn = 1 % tokensBySeat.length;
+        setStatusMsg(
+          isBn
+            ? `${roll} এসেছে — কোনো গুটি চালানো সম্ভব নয়। ${seatDisplayNames[nextTurn]}-এর চাল...`
+            : `Rolled ${roll} — no movable tokens. ${seatDisplayNames[nextTurn]}'s turn...`
+        );
+        schedule(() => {
+          setDice(null);
+          setTurnSeat(nextTurn);
+          executeLocalBotTurn(nextTurn, tokensBySeat, capturesBySeat);
+        }, 700);
+        return;
+      }
+
+      if (movable.length === 1) {
+        setStatusMsg(
+          isBn ? `${roll} এসেছে — চাল হচ্ছে...` : `Rolled ${roll} — moving token...`
+        );
+        schedule(() => {
+          applyLocalMove(0, movable[0], roll, tokensBySeat, capturesBySeat);
+        }, 300);
+        return;
+      }
+
+      setAwaitingMove(true);
+      setStatusMsg(
+        isBn
+          ? `${roll} এসেছে! হাইলাইট করা সবুজ গুটিতে ক্লিক করুন।`
+          : `Rolled ${roll}! Click any highlighted emerald token.`
+      );
+    }, 320);
+  };
+
+  const movableMyIndices = useMemo(() => {
+    if (!isMyTurn || !activeAwaitingMove || activeDice === null) return new Set<number>();
+    return new Set(getMovableIndices(activeTokensBySeat[mySeatIdx] || [], activeDice));
+  }, [isMyTurn, activeAwaitingMove, activeDice, activeTokensBySeat, mySeatIdx]);
+
+  const trackMap = useMemo(() => {
+    const map = new Map<string, number>();
+    OUTER_TRACK.forEach(([r, c], idx) => map.set(`${r},${c}`, idx));
+    return map;
+  }, []);
+
+  if (!isMp && phase === 'MENU') {
+    return (
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 p-6 sm:p-8 space-y-6">
+        <div className="max-w-xl mx-auto text-center space-y-3">
+          <div className="inline-flex items-center gap-2 text-xs font-mono text-emerald-400">
+            <Crown className="w-4 h-4" />
+            <span>
+              {isBn
+                ? `রয়্যাল লুডু · ১ বনাম ${localPlayerCount - 1} বট (${localPlayerCount}P)`
+                : `Royal Ludo · 1 vs ${localPlayerCount - 1} Bots (${localPlayerCount}P)`}
+            </span>
+          </div>
+          <h2 className="font-display text-2xl font-bold text-white">
+            {isBn ? 'লুডু বোর্ড চ্যালেঞ্জ' : 'Ludo Royal Arena'}
+          </h2>
+          <p className="text-sm text-slate-400 leading-relaxed">
+            {isBn
+              ? '৬ তুলে ঘর থেকে গুটি বের করুন, স্টার ঘরে নিরাপদ থাকুন, প্রতিপক্ষের গুটি কাটুন এবং সবার আগে সেন্টার হোমে পৌঁছান।'
+              : 'Roll a 6 to deploy tokens, use safe star tiles, capture opponent pawns, and reach the center crown home first.'}
+          </p>
+        </div>
+
+        <div className="max-w-md mx-auto space-y-4">
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-slate-400 text-center">
+              {isBn ? 'খেলোয়াড় সংখ্যা (১–৪ জন):' : 'Match Size (2–4 Players):'}
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {[2, 3, 4].map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  onClick={() => setLocalPlayerCount(cnt)}
+                  className={`py-2.5 px-3 rounded-xl border text-xs font-mono font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                    localPlayerCount === cnt
+                      ? 'bg-emerald-600/20 border-emerald-500 text-white'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600'
+                  }`}
+                >
+                  <Bot className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{cnt}P</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {([2, 4] as const).map((m) => {
+              const base =
+                localPlayerCount === 4
+                  ? m === 4
+                    ? 4.0
+                    : 3.4
+                  : localPlayerCount === 3
+                  ? m === 4
+                    ? 3.4
+                    : 2.8
+                  : m === 4
+                  ? 2.8
+                  : 2.2;
+              const mult = Number((base * payoutScale).toFixed(2));
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setTokenMode(m)}
+                  className={`p-4 rounded-xl border text-left transition-colors cursor-pointer ${
+                    tokenMode === m
+                      ? 'bg-emerald-600/20 border-emerald-500 text-white'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600'
+                  }`}
+                >
+                  <div className="font-display font-semibold text-sm">
+                    {m === 2
+                      ? isBn
+                        ? 'দ্রুত ডুয়েল (২ গুটি)'
+                        : 'Quick Duel (2 Tokens)'
+                      : isBn
+                      ? 'ক্লাসিক ম্যাচ (৪ গুটি)'
+                      : 'Classic Match (4 Tokens)'}
+                  </div>
+                  <div className="font-mono text-xs text-emerald-400 mt-1 tabular-nums">
+                    {mult.toFixed(2)}x {isBn ? 'পেআউট' : 'Payout'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="text-center">
+          <button
+            type="button"
+            onClick={() => startLocalGame(tokenMode, localPlayerCount)}
+            className="px-6 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors cursor-pointer"
+          >
+            {isBn
+              ? `${localPlayerCount} জন ম্যাচ শুরু (স্টেক ৳${stake})`
+              : `Start ${localPlayerCount}P Match (Stake ৳${stake})`}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const activeSeatLabel = seatDisplayNames[activeTurnSeat] || '';
+  const activeSeatGeom = SEAT_GEOMETRY[activeTurnSeat % SEAT_GEOMETRY.length];
+  const displayStatus = isMp
+    ? mpState.lastEvent ||
+      (isMyTurn
+        ? isBn
+          ? 'আপনার চাল! ছক্কা রোল করুন।'
+          : 'Your turn! Roll the die.'
+        : isBn
+        ? `${activeSeatLabel}-এর চালের অপেক্ষায়...`
+        : `Waiting for ${activeSeatLabel}...`)
+    : statusMsg;
+
+  return (
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 overflow-hidden">
+      <div className="px-5 py-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3 text-sm">
+          <span className="font-display font-semibold">
+            {isBn ? 'রয়্যাল লুডু' : 'Royal Ludo'} ({activeSeatCount}P)
+          </span>
+          <span className="text-slate-600">·</span>
+          <span className="font-mono text-xs text-emerald-400 tabular-nums">
+            {isMp
+              ? isBn
+                ? `পট: ৳${mpRoom!.totalPot.toFixed(2)}`
+                : `Pot: ৳${mpRoom!.totalPot.toFixed(2)}`
+              : `${localWinMult.toFixed(2)}x ${isBn ? 'জয়' : 'Win'}`}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums text-slate-400">
+          {Array.from({ length: activeSeatCount }).map((_, idx) => {
+            const geom = SEAT_GEOMETRY[idx % SEAT_GEOMETRY.length];
+            const homeCount = (activeTokensBySeat[idx] || []).filter((v) => v >= 56).length;
+            return (
+              <span key={idx}>
+                {seatDisplayNames[idx]}:{' '}
+                <strong className={geom.textClass}>
+                  {homeCount}/{activeTokenMode}
+                </strong>
+              </span>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        {/* 15x15 Ludo Board */}
+        <div className="lg:col-span-7 flex justify-center">
+          <div className="relative w-full max-w-[440px] aspect-square bg-amber-50 rounded-xl border-4 border-amber-900/80 shadow-xl overflow-hidden select-none">
+            <div
+              className="grid w-full h-full"
+              style={{
+                gridTemplateColumns: 'repeat(15, minmax(0, 1fr))',
+                gridTemplateRows: 'repeat(15, minmax(0, 1fr))'
+              }}
+            >
+              {Array.from({ length: 15 * 15 }).map((_, cellIdx) => {
+                const r = Math.floor(cellIdx / 15);
+                const c = cellIdx % 15;
+
+                // Top-left Rose Yard (Seat 2)
+                if (r < 6 && c < 6) {
+                  if (r === 0 && c === 0) {
+                    return (
+                      <div
+                        key={cellIdx}
+                        style={{ gridColumn: '1 / 7', gridRow: '1 / 7' }}
+                        className="bg-rose-600 border border-slate-800/30 p-3 flex items-center justify-center"
+                      >
+                        <div className="w-full h-full rounded-xl bg-white/95 border border-rose-200 grid grid-cols-2 gap-2 p-2.5">
+                          {[0, 1, 2, 3].map((s) => (
+                            <div key={s} className="rounded-full bg-rose-100 border border-rose-300" />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+                  return null;
+                }
+                // Top-right Amber Yard (Seat 1)
+                if (r < 6 && c > 8) {
+                  if (r === 0 && c === 9) {
+                    return (
+                      <div
+                        key={cellIdx}
+                        style={{ gridColumn: '10 / 16', gridRow: '1 / 7' }}
+                        className="bg-amber-500 border border-slate-800/30 p-3 flex items-center justify-center"
+                      >
+                        <div className="w-full h-full rounded-xl bg-white/95 border border-amber-200 grid grid-cols-2 gap-2 p-2.5">
+                          {[0, 1, 2, 3].map((s) => (
+                            <div key={s} className="rounded-full bg-amber-100 border border-amber-300" />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+                  return null;
+                }
+                // Bottom-left Emerald Yard (Seat 0)
+                if (r > 8 && c < 6) {
+                  if (r === 9 && c === 0) {
+                    return (
+                      <div
+                        key={cellIdx}
+                        style={{ gridColumn: '1 / 7', gridRow: '10 / 16' }}
+                        className="bg-emerald-600 border border-slate-800/30 p-3 flex items-center justify-center"
+                      >
+                        <div className="w-full h-full rounded-xl bg-white/95 border border-emerald-200 grid grid-cols-2 gap-2 p-2.5">
+                          {[0, 1, 2, 3].map((s) => (
+                            <div key={s} className="rounded-full bg-emerald-100 border border-emerald-300" />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+                  return null;
+                }
+                // Bottom-right Sky Yard (Seat 3)
+                if (r > 8 && c > 8) {
+                  if (r === 9 && c === 9) {
+                    return (
+                      <div
+                        key={cellIdx}
+                        style={{ gridColumn: '10 / 16', gridRow: '10 / 16' }}
+                        className="bg-sky-600 border border-slate-800/30 p-3 flex items-center justify-center"
+                      >
+                        <div className="w-full h-full rounded-xl bg-white/95 border border-sky-200 grid grid-cols-2 gap-2 p-2.5">
+                          {[0, 1, 2, 3].map((s) => (
+                            <div key={s} className="rounded-full bg-sky-100 border border-sky-300" />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+                  return null;
+                }
+
+                // Center Crown
+                if (r >= 6 && r <= 8 && c >= 6 && c <= 8) {
+                  if (r === 6 && c === 6) {
+                    return (
+                      <div
+                        key={cellIdx}
+                        style={{ gridColumn: '7 / 10', gridRow: '7 / 10' }}
+                        className="bg-slate-900 border border-slate-700 flex flex-col items-center justify-center text-amber-400"
+                      >
+                        <Crown className="w-6 h-6" />
+                        <span className="text-[9px] font-mono text-slate-300 mt-0.5">HOME</span>
+                      </div>
+                    );
+                  }
+                  return null;
+                }
+
+                const tIdx = trackMap.get(`${r},${c}`);
+                const isSafe = tIdx !== undefined && SAFE_INDICES.has(tIdx);
+                const isEmerald = (c === 7 && r >= 9 && r <= 13) || (r === 13 && c === 6);
+                const isAmber = (c === 7 && r >= 1 && r <= 5) || (r === 1 && c === 8);
+                const isRose = activeSeatCount >= 3 && ((r === 7 && c >= 1 && c <= 5) || (r === 6 && c === 1));
+                const isSky = activeSeatCount >= 4 && ((r === 7 && c >= 9 && c <= 13) || (r === 8 && c === 13));
+                const isStartCell =
+                  (r === 13 && c === 6) ||
+                  (r === 1 && c === 8) ||
+                  (activeSeatCount >= 3 && r === 6 && c === 1) ||
+                  (activeSeatCount >= 4 && r === 8 && c === 13);
+
+                let cellBg = 'bg-white';
+                if (isEmerald) cellBg = 'bg-emerald-500/90 text-white';
+                else if (isAmber) cellBg = 'bg-amber-400/95 text-slate-900';
+                else if (isRose) cellBg = 'bg-rose-500/90 text-white';
+                else if (isSky) cellBg = 'bg-sky-500/90 text-white';
+                else if (isSafe) cellBg = 'bg-slate-200 text-slate-700';
+
+                return (
+                  <div
+                    key={cellIdx}
+                    className={`border-[0.5px] border-slate-300 flex items-center justify-center ${cellBg}`}
+                  >
+                    {isSafe && !isStartCell && <Star className="w-3 h-3 opacity-60" />}
+                    {isStartCell && <Shield className="w-3 h-3 opacity-80" />}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Render Tokens Overlay for All Active Seats */}
+            <div className="absolute inset-0 pointer-events-none">
+              {activeTokensBySeat.map((toks, sIdx) => {
+                const geom = SEAT_GEOMETRY[sIdx % SEAT_GEOMETRY.length];
+                const isMine = sIdx === mySeatIdx;
+
+                return toks.map((prog, tIdx) => {
+                  const [r, c] = getTokenGridCoord(sIdx, prog, tIdx);
+                  const sameCount = toks.filter((p2, i2) => i2 < tIdx && p2 === prog && prog >= 0).length;
+                  const stackShift = (sIdx % 2 === 0 ? -1 : 1) * sameCount * 1.2;
+                  const topPct = ((r + 0.5) / 15) * 100 + stackShift;
+                  const leftPct = ((c + 0.5) / 15) * 100 + stackShift;
+                  const canMove = isMine && movableMyIndices.has(tIdx);
+
+                  return (
+                    <button
+                      key={`seat-${sIdx}-tok-${tIdx}`}
+                      type="button"
+                      disabled={!canMove}
+                      onClick={() => {
+                        if (!canMove || activeDice === null) return;
+                        if (isMp) {
+                          void applyMultiplayerMove(mySeatIdx, tIdx, activeDice);
+                        } else {
+                          applyLocalMove(0, tIdx, activeDice, tokensBySeat, capturesBySeat);
+                        }
+                      }}
+                      style={{ top: `${topPct}%`, left: `${leftPct}%` }}
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-[5.5%] h-[5.5%] rounded-full ${geom.bgClass} border-2 text-[9px] font-mono font-bold shadow-md flex items-center justify-center transition-all duration-200 ${
+                        canMove
+                          ? 'pointer-events-auto border-yellow-300 ring-4 ring-yellow-300/60 scale-125 cursor-pointer z-20'
+                          : 'border-white z-10'
+                      }`}
+                    >
+                      {sIdx === mySeatIdx ? tIdx + 1 : `P${sIdx + 1}`}
+                    </button>
+                  );
+                });
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Turn Controls & Status */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span className="flex items-center gap-1.5">
+                {isMp && <Users className="w-3.5 h-3.5 text-emerald-400" />}
+                {isBn ? 'বর্তমান চাল' : 'Active Turn'}
+              </span>
+              <span className={`font-semibold ${activeSeatGeom.textClass}`}>
+                {activeSeatLabel} ({isBn ? activeSeatGeom.labelBn : activeSeatGeom.labelEn})
+              </span>
+            </div>
+
+            <div className="text-sm font-medium text-white min-h-[40px] flex items-center">
+              {displayStatus}
+            </div>
+
+            <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-800">
+              <div className="w-16 h-16 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center font-mono text-2xl font-bold text-white">
+                {rolling ? '…' : activeDice ?? '🎲'}
+              </div>
+
+              <button
+                type="button"
+                onClick={handlePlayerRoll}
+                disabled={!isMyTurn || rolling || activeAwaitingMove || busy}
+                className="flex-1 py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Dices className="w-4 h-4" />
+                {rolling
+                  ? isBn
+                    ? 'রোল হচ্ছে...'
+                    : 'Rolling...'
+                  : activeAwaitingMove && isMyTurn
+                  ? isBn
+                    ? 'গুটি নির্বাচন করুন'
+                    : 'Select Token'
+                  : isBn
+                  ? 'ডাইস রোল করুন'
+                  : 'Roll Die'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 text-xs">
+            {Array.from({ length: activeSeatCount }).map((_, idx) => {
+              const geom = SEAT_GEOMETRY[idx % SEAT_GEOMETRY.length];
+              return (
+                <div key={idx} className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
+                  <div className="text-slate-400 truncate">
+                    {seatDisplayNames[idx]} {isBn ? 'ক্যাপচার' : 'Captures'}
+                  </div>
+                  <div className={`font-mono text-base font-bold mt-0.5 tabular-nums ${geom.textClass}`}>
+                    {activeCapturesBySeat[idx] || 0}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {isMp && mpRoom?.status === 'playing' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void multiplayer?.onForfeitRoom()}
+              className="w-full py-2.5 px-4 rounded-lg border border-rose-500/30 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              {isBn ? 'ম্যাচ ছেড়ে দিন (Forfeit)' : 'Forfeit Match'}
+            </button>
+          )}
+
+          {!isMp && phase === 'GAME_OVER' && winnerSeat !== null && (
+            <div
+              className={`p-5 rounded-xl border space-y-3 ${
+                winnerSeat === 0
+                  ? 'bg-emerald-950/50 border-emerald-700'
+                  : 'bg-rose-950/40 border-rose-800'
+              }`}
+            >
+              <div className="font-display font-bold text-lg text-white">
+                {winnerSeat === 0
+                  ? isBn
+                    ? `অভিনন্দন! আপনি জিতেছেন (+৳${(stake * localWinMult).toFixed(2)})`
+                    : `Victory! You won +৳${(stake * localWinMult).toFixed(2)}`
+                  : isBn
+                  ? `${seatDisplayNames[winnerSeat]} এই ম্যাচ জিতেছে!`
+                  : `${seatDisplayNames[winnerSeat]} won this match!`}
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => startLocalGame(tokenMode, localPlayerCount)}
+                className="w-full py-2.5 px-4 rounded-lg bg-white text-slate-900 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                {isBn ? 'আবার খেলুন' : 'Play Again'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

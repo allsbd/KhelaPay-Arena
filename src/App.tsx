@@ -3,25 +3,33 @@ import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType, testConnection } from './firebase';
 import {
+  ActiveMatchLaunchParams,
   AdminRecord,
   ALL_GAME_IDS,
   AppView,
   DEFAULT_GAME_SETTINGS,
+  DEFAULT_PUBLIC_PANEL_SETTINGS,
   GameControlSettings,
   GameId,
+  GameRoom,
   GatewaySettings,
   Language,
   NotificationItem,
+  PublicPanelSettings,
+  ReferralRecord,
+  ROLE_DEFAULT_PERMISSIONS,
   SupportTicket,
   ThemeMode,
   Tournament,
   TransactionRecord,
   UserPrivateInfo,
-  UserProfile
+  UserProfile,
+  BOOTSTRAPPED_ADMIN_EMAIL
 } from './types';
 import { useT } from './i18n/translations';
 import {
   ensureUserProvisioned,
+  joinMultiplayerRoomById,
   seedInitialPlatformData,
   updateUserPreferences
 } from './services/firestoreService';
@@ -33,6 +41,7 @@ import { TournamentsView } from './components/TournamentsView';
 import { WalletView } from './components/WalletView';
 import { TransactionsView } from './components/TransactionsView';
 import { ProfileSecurityView } from './components/ProfileSecurityView';
+import { ReferralView } from './components/ReferralView';
 import { SupportHelpView } from './components/SupportHelpView';
 import { AdminPanelView } from './components/AdminPanelView';
 import { NotificationsPanel } from './components/NotificationsPanel';
@@ -46,8 +55,11 @@ import {
   getOfflineSnapshot,
   saveOfflineSnapshot
 } from './utils/offlineCache';
+import { soundFx } from './utils/sound';
+import { mergeGameSettings } from './utils/gameCatalog';
 import {
   Bell,
+  CheckCircle2,
   Gamepad2,
   Globe,
   HelpCircle,
@@ -60,6 +72,9 @@ import {
   Sun,
   Trophy,
   UserCog,
+  UserPlus,
+  Volume2,
+  VolumeX,
   Wallet,
   WifiOff,
   X
@@ -90,20 +105,44 @@ function AppContent() {
 
   const [lang, setLang] = useState<Language>('bn');
   const [theme, setTheme] = useState<ThemeMode>('light');
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => soundFx.isEnabled());
   const [view, setView] = useState<AppView>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
   const [quickGameId, setQuickGameId] = useState<GameId | null>(null);
   const [activeTournament, setActiveTournament] = useState<Tournament | null>(null);
+  const [activeMatchParams, setActiveMatchParams] = useState<ActiveMatchLaunchParams | null>(null);
 
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [personalNotifs, setPersonalNotifs] = useState<NotificationItem[]>([]);
   const [broadcastNotifs, setBroadcastNotifs] = useState<NotificationItem[]>([]);
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [referrals, setReferrals] = useState<ReferralRecord[]>([]);
+  const [pendingInvites, setPendingInvites] = useState<GameRoom[]>([]);
+  const [dismissedInviteIds, setDismissedInviteIds] = useState<string[]>([]);
+  const [joiningInviteId, setJoiningInviteId] = useState<string | null>(null);
+  const [pendingRefCode, setPendingRefCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const fromUrl = new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase() || '';
+    if (/^[A-Z0-9]{4,16}$/.test(fromUrl)) {
+      try {
+        localStorage.setItem('kp_pending_ref', fromUrl);
+      } catch {
+        // Ignore storage error
+      }
+      return fromUrl;
+    }
+    try {
+      return localStorage.getItem('kp_pending_ref') || '';
+    } catch {
+      return '';
+    }
+  });
   const [gatewaySettings, setGatewaySettings] = useState<GatewaySettings>(DEFAULT_GATEWAY_SETTINGS);
   const [gameSettings, setGameSettings] = useState<GameControlSettings>(DEFAULT_GAME_SETTINGS);
+  const [publicSettings, setPublicSettings] = useState<PublicPanelSettings>(DEFAULT_PUBLIC_PANEL_SETTINGS);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
@@ -154,6 +193,37 @@ function AppContent() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, [userProfile, adminRecord, lang]);
 
+  // Public real-time listeners so unauthenticated visitors & authenticated users immediately see Admin's Public Panel & Game Controls
+  useEffect(() => {
+    const unsubPublic = onSnapshot(
+      doc(db, 'systemConfig', 'publicSettings'),
+      (snap) => {
+        if (snap.exists()) {
+          setPublicSettings({
+            ...DEFAULT_PUBLIC_PANEL_SETTINGS,
+            ...(snap.data() as Partial<PublicPanelSettings>)
+          });
+        }
+      },
+      () => {}
+    );
+
+    const unsubPublicGames = onSnapshot(
+      doc(db, 'systemConfig', 'gameSettings'),
+      (snap) => {
+        if (snap.exists()) {
+          setGameSettings(mergeGameSettings(snap.data() as Partial<GameControlSettings>));
+        }
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubPublic();
+      unsubPublicGames();
+    };
+  }, []);
+
   useEffect(() => {
     let unsubs: (() => void)[] = [];
 
@@ -169,6 +239,7 @@ function AppContent() {
           setAdminRecord(cached.adminRecord);
           setTransactions(cached.transactions);
           setTournaments(cached.tournaments);
+          setReferrals(cached.referrals || []);
           setLang(cached.userProfile.language || 'bn');
           setTheme(cached.userProfile.theme || 'light');
           setLastSyncedAt(cached.lastSyncedAt);
@@ -177,6 +248,7 @@ function AppContent() {
           setUserProfile(null);
           setPrivateInfo(null);
           setAdminRecord(null);
+          setReferrals([]);
           setOfflineReadOnly(false);
         }
         setAuthReady(true);
@@ -191,6 +263,7 @@ function AppContent() {
         setAdminRecord(cachedForUser.adminRecord);
         setTransactions(cachedForUser.transactions);
         setTournaments(cachedForUser.tournaments);
+        setReferrals(cachedForUser.referrals || []);
         setLang(cachedForUser.userProfile.language || 'bn');
         setTheme(cachedForUser.userProfile.theme || 'light');
         setLastSyncedAt(cachedForUser.lastSyncedAt);
@@ -211,7 +284,7 @@ function AppContent() {
               new URLSearchParams(window.location.search).get('view') === 'admin'));
         pendingAdminRef.current = false;
         if (wantsAdmin) {
-          if (provisioned.adminRecord) {
+          if (provisioned.adminRecord || fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
             setView('admin');
           } else {
             pushToast(
@@ -220,6 +293,19 @@ function AppContent() {
                 : 'This account does not have admin access.',
               'error'
             );
+            signOut(auth);
+          }
+        } else if (typeof window !== 'undefined' && !provisioned.profile.referredBy) {
+          const urlRef = new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase() || '';
+          let storedRef = '';
+          try {
+            storedRef = localStorage.getItem('kp_pending_ref') || '';
+          } catch {
+            // Ignore
+          }
+          const activeRef = /^[A-Z0-9]{4,16}$/.test(urlRef) ? urlRef : storedRef;
+          if (activeRef && activeRef !== provisioned.profile.referralCode) {
+            setView('referral');
           }
         }
 
@@ -304,26 +390,57 @@ function AppContent() {
           doc(db, 'systemConfig', 'gameSettings'),
           (snap) => {
             if (snap.exists()) {
-              const raw = snap.data() as Partial<GameControlSettings>;
-              const mergedGames = { ...DEFAULT_GAME_SETTINGS.games };
-              ALL_GAME_IDS.forEach((gId) => {
-                if (raw.games?.[gId]) {
-                  mergedGames[gId] = { ...DEFAULT_GAME_SETTINGS.games[gId], ...raw.games[gId] };
-                }
-              });
-              setGameSettings({
-                globalMaintenance: Boolean(raw.globalMaintenance),
-                globalNotice: typeof raw.globalNotice === 'string' ? raw.globalNotice : '',
-                games: mergedGames,
-                updatedBy: raw.updatedBy || 'system',
-                updatedAt: raw.updatedAt
-              });
+              setGameSettings(mergeGameSettings(snap.data() as Partial<GameControlSettings>));
             }
           },
           () => {}
         );
 
-        unsubs = [u1, u2, u3, u4, u5, u6, u7, u8, u9];
+        const u10 = onSnapshot(
+          query(collection(db, 'referrals'), where('referrerUid', '==', fbUser.uid), limit(50)),
+          (snap) => setReferrals(byTimeDesc(snap.docs.map((d) => d.data() as ReferralRecord))),
+          (err) => safeHandleSnapshotError(err, OperationType.LIST, 'referrals')
+        );
+
+        const u11 = onSnapshot(
+          doc(db, 'admins', fbUser.uid),
+          (snap) => {
+            if (snap.exists()) {
+              setAdminRecord(snap.data() as AdminRecord);
+            } else if (fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
+              setAdminRecord({
+                uid: fbUser.uid,
+                email: fbUser.email || BOOTSTRAPPED_ADMIN_EMAIL,
+                displayName: fbUser.displayName || 'Super Admin',
+                role: 'super_admin',
+                permissions: ROLE_DEFAULT_PERMISSIONS.super_admin,
+                assignedBy: 'system_bootstrap'
+              });
+            } else {
+              setAdminRecord(null);
+              setView((prev) => (prev === 'admin' ? 'dashboard' : prev));
+            }
+          },
+          () => {}
+        );
+
+        const u12 = onSnapshot(
+          query(collection(db, 'gameRooms'), where('invitedUids', 'array-contains', fbUser.uid), limit(15)),
+          (snap) => {
+            const rooms = snap.docs
+              .map((d) => d.data() as GameRoom)
+              .filter(
+                (r) =>
+                  r.status === 'waiting' &&
+                  !r.playerUids.includes(fbUser.uid) &&
+                  r.seats.length < r.maxPlayers
+              );
+            setPendingInvites(rooms);
+          },
+          () => {}
+        );
+
+        unsubs = [u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12];
       } catch (error) {
         if (!cachedForUser) {
           pushToast(error instanceof Error ? error.message : 'Sign-in error', 'error');
@@ -349,10 +466,11 @@ function AppContent() {
       privateInfo,
       adminRecord,
       transactions,
-      tournaments
+      tournaments,
+      referrals
     });
     setLastSyncedAt(syncedAt);
-  }, [userProfile, privateInfo, adminRecord, transactions, tournaments, offlineReadOnly, isOnline]);
+  }, [userProfile, privateInfo, adminRecord, transactions, tournaments, referrals, offlineReadOnly, isOnline]);
 
   const handleSignOut = async () => {
     clearOfflineSnapshot();
@@ -362,11 +480,15 @@ function AppContent() {
     setNotifOpen(false);
     setQuickGameId(null);
     setActiveTournament(null);
+    setActiveMatchParams(null);
     setView('dashboard');
     setUserProfile(null);
     setPrivateInfo(null);
     setAdminRecord(null);
     setTransactions([]);
+    setReferrals([]);
+    setPendingInvites([]);
+    setDismissedInviteIds([]);
     setPersonalNotifs([]);
     setBroadcastNotifs([]);
     setSupportTickets([]);
@@ -402,15 +524,47 @@ function AppContent() {
       );
       return;
     }
+    const isAdminUrl =
+      typeof window !== 'undefined' &&
+      (window.location.hash === '#admin' ||
+        new URLSearchParams(window.location.search).get('view') === 'admin');
+    if (!publicSettings.publicSignInEnabled && !openAdminAfter && !isAdminUrl) {
+      pushToast(
+        lang === 'bn'
+          ? 'অ্যাডমিন সাময়িকভাবে পাবলিক সাইন-ইন বন্ধ রেখেছেন।'
+          : 'Public sign-in is temporarily paused by the administrator.',
+        'error'
+      );
+      return;
+    }
     pendingAdminRef.current = openAdminAfter;
     setSigningIn(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const credential = await signInWithPopup(auth, googleProvider);
+      const userLabel =
+        credential.user.displayName || credential.user.email || (lang === 'bn' ? 'খেলোয়াড়' : 'Player');
+      pushToast(
+        lang === 'bn'
+          ? `স্বাগতম, ${userLabel}! গুগল সাইন-ইন সফল হয়েছে।`
+          : `Welcome, ${userLabel}! Signed in successfully.`,
+        'success'
+      );
     } catch (err) {
       pendingAdminRef.current = false;
       pushToast(err instanceof Error ? err.message : 'Sign-in cancelled', 'error');
     } finally {
       setSigningIn(false);
+    }
+  };
+
+  useEffect(() => {
+    return soundFx.subscribe(setSoundEnabled);
+  }, []);
+
+  const handleToggleSound = () => {
+    const next = soundFx.toggle();
+    if (next) {
+      soundFx.ding();
     }
   };
 
@@ -450,6 +604,8 @@ function AppContent() {
     );
   }
 
+  const activeBrand = publicSettings.brandName?.trim() || t.brand;
+
   if (!userProfile || !privateInfo) {
     const cachedSnapshot = getOfflineSnapshot();
     return (
@@ -457,9 +613,12 @@ function AppContent() {
         <LandingView
           lang={lang}
           theme={theme}
+          publicSettings={publicSettings}
+          gameSettings={gameSettings}
           onToggleLang={handleToggleLang}
           onToggleTheme={handleToggleTheme}
           onSignIn={() => handleGoogleSignIn(false)}
+          onAdminSignIn={() => handleGoogleSignIn(true)}
           signingIn={signingIn}
           offlineSnapshotAvailable={Boolean(cachedSnapshot)}
           onEnterOfflineView={handleEnterOfflineView}
@@ -476,8 +635,10 @@ function AppContent() {
     { id: 'tournaments', label: t.nav.tournaments, icon: <Trophy className="w-4 h-4" />, visible: true },
     { id: 'wallet', label: t.nav.wallet, icon: <Wallet className="w-4 h-4" />, visible: true },
     { id: 'transactions', label: t.nav.transactions, icon: <ReceiptText className="w-4 h-4" />, visible: true },
+    { id: 'referral', label: t.nav.referral, icon: <UserPlus className="w-4 h-4" />, visible: true },
     { id: 'profile', label: t.nav.profile, icon: <UserCog className="w-4 h-4" />, visible: true },
-    { id: 'support', label: t.nav.support, icon: <HelpCircle className="w-4 h-4" />, visible: true }
+    { id: 'support', label: t.nav.support, icon: <HelpCircle className="w-4 h-4" />, visible: true },
+    { id: 'admin', label: t.nav.admin, icon: <ShieldAlert className="w-4 h-4" />, visible: Boolean(adminRecord) }
   ];
   const navItems = allNavItems.filter((item) => item.visible);
 
@@ -490,7 +651,7 @@ function AppContent() {
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
-            {t.brand}
+            {activeBrand}
           </span>
         </div>
 
@@ -543,6 +704,19 @@ function AppContent() {
             >
               {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
             </button>
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              aria-label={soundEnabled ? t.common.soundOn : t.common.soundOff}
+              title={soundEnabled ? t.common.soundOn : t.common.soundOff}
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+              )}
+            </button>
           </div>
           <button
             onClick={handleSignOut}
@@ -560,7 +734,7 @@ function AppContent() {
           <div className="fixed inset-0 bg-slate-950/60" onClick={() => setMobileMenuOpen(false)} />
           <div className="relative w-72 max-w-[80vw] bg-white dark:bg-slate-900 h-full flex flex-col z-10 border-r border-slate-200 dark:border-slate-800">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <span className="font-display font-bold text-lg">{t.brand}</span>
+              <span className="font-display font-bold text-lg">{activeBrand}</span>
               <button onClick={() => setMobileMenuOpen(false)} className="p-1.5">
                 <X className="w-5 h-5" />
               </button>
@@ -599,6 +773,19 @@ function AppContent() {
                 >
                   {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
                 </button>
+                <button
+                  type="button"
+                  onClick={handleToggleSound}
+                  aria-label={soundEnabled ? t.common.soundOn : t.common.soundOff}
+                  title={soundEnabled ? t.common.soundOn : t.common.soundOff}
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700"
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <VolumeX className="w-4 h-4 text-slate-400" />
+                  )}
+                </button>
               </div>
               <button
                 onClick={handleSignOut}
@@ -624,7 +811,7 @@ function AppContent() {
               <Menu className="w-4 h-4" />
             </button>
             <div className="text-sm font-medium text-slate-500 dark:text-slate-400 truncate">
-              {t.brand} <span className="mx-1.5">/</span>{' '}
+              {activeBrand} <span className="mx-1.5">/</span>{' '}
               <span className="text-slate-900 dark:text-white font-semibold">{activeNavLabel}</span>
             </div>
           </div>
@@ -635,6 +822,20 @@ function AppContent() {
               className="hidden sm:inline-flex px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               + {t.common.depositBtn}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              aria-label={soundEnabled ? t.common.soundOn : t.common.soundOff}
+              title={soundEnabled ? t.common.soundOn : t.common.soundOff}
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 cursor-pointer"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-slate-400" />
+              )}
             </button>
 
             <button
@@ -729,6 +930,72 @@ function AppContent() {
             </div>
           )}
 
+          {pendingInvites
+            .filter((inv) => !dismissedInviteIds.includes(inv.id))
+            .slice(0, 2)
+            .map((inv) => (
+              <div
+                key={inv.id}
+                className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/70 flex flex-wrap items-center justify-between gap-3 shadow-sm"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <Gamepad2 className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {lang === 'bn'
+                        ? `@${inv.hostUsername} আপনাকে খেলার আমন্ত্রণ জানিয়েছেন!`
+                        : `@${inv.hostUsername} invited you to a live match!`}
+                    </div>
+                    <div className="text-xs font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      {inv.gameId.replace('_', ' ').toUpperCase()} · {inv.roomCode} · ৳{inv.stake} ·{' '}
+                      {inv.seats.length}/{inv.maxPlayers}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={joiningInviteId === inv.id}
+                    onClick={async () => {
+                      if (!userProfile) return;
+                      soundFx.click();
+                      setJoiningInviteId(inv.id);
+                      try {
+                        const joined = await joinMultiplayerRoomById(inv.id, userProfile);
+                        setActiveTournament(null);
+                        setQuickGameId(joined.gameId);
+                        setView('games');
+                        pushToast(
+                          lang === 'bn'
+                            ? `রুম ${joined.roomCode}-এ যোগ দিয়েছেন!`
+                            : `Joined room ${joined.roomCode}!`,
+                          'success'
+                        );
+                      } catch (err) {
+                        pushToast(err instanceof Error ? err.message : 'Unable to join room', 'error');
+                      } finally {
+                        setJoiningInviteId(null);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {joiningInviteId === inv.id
+                      ? lang === 'bn' ? 'যোগ দিচ্ছে...' : 'Joining...'
+                      : lang === 'bn' ? 'গ্রহণ করে খেলুন' : 'Accept & Play'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDismissedInviteIds((prev) => [...prev, inv.id])}
+                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    {lang === 'bn' ? 'বাতিল' : 'Decline'}
+                  </button>
+                </div>
+              </div>
+            ))}
+
           {view === 'dashboard' && (
             <DashboardHome
               user={userProfile}
@@ -737,11 +1004,17 @@ function AppContent() {
               gameSettings={gameSettings}
               lang={lang}
               onNavigate={setView}
-              onQuickPlay={(gId) => {
+              onQuickPlay={(gId, launchParams) => {
                 setActiveTournament(null);
                 setQuickGameId(gId);
+                if (launchParams) {
+                  setActiveMatchParams(launchParams);
+                } else {
+                  setActiveMatchParams(null);
+                }
                 setView('games');
               }}
+              onNotifyToast={pushToast}
             />
           )}
 
@@ -752,7 +1025,11 @@ function AppContent() {
               gameSettings={gameSettings}
               initialGame={quickGameId}
               activeTournament={activeTournament}
+              activePreloadedMatch={activeMatchParams}
+              pendingInvites={pendingInvites.filter((inv) => !dismissedInviteIds.includes(inv.id))}
               onClearTournament={() => setActiveTournament(null)}
+              onClearPreloadedMatch={() => setActiveMatchParams(null)}
+              onNavigateToWallet={() => setView('wallet')}
               onNotifyToast={pushToast}
             />
           )}
@@ -785,6 +1062,24 @@ function AppContent() {
             <TransactionsView user={userProfile} transactions={transactions} lang={lang} />
           )}
 
+          {view === 'referral' && (
+            <ReferralView
+              user={userProfile}
+              referrals={referrals}
+              lang={lang}
+              pendingRefCode={pendingRefCode}
+              onClearPendingRefCode={() => {
+                setPendingRefCode('');
+                try {
+                  localStorage.removeItem('kp_pending_ref');
+                } catch {
+                  // Ignore
+                }
+              }}
+              onNotifyToast={pushToast}
+            />
+          )}
+
           {view === 'profile' && (
             <ProfileSecurityView
               user={userProfile}
@@ -812,8 +1107,35 @@ function AppContent() {
               tournaments={tournaments}
               gatewaySettings={gatewaySettings}
               gameSettings={gameSettings}
+              publicSettings={publicSettings}
               lang={lang}
               onNotifyToast={pushToast}
+              onSystemSettingsSynced={(synced) => {
+                if (synced.gatewaySettings) {
+                  setGatewaySettings((prev) =>
+                    JSON.stringify(prev) === JSON.stringify(synced.gatewaySettings)
+                      ? prev
+                      : synced.gatewaySettings!
+                  );
+                }
+                if (synced.gameSettings) {
+                  setGameSettings((prev) =>
+                    JSON.stringify(prev) === JSON.stringify(synced.gameSettings)
+                      ? prev
+                      : synced.gameSettings!
+                  );
+                }
+                if (synced.publicSettings) {
+                  setPublicSettings((prev) =>
+                    JSON.stringify(prev) === JSON.stringify(synced.publicSettings)
+                      ? prev
+                      : synced.publicSettings!
+                  );
+                }
+                if (synced.tournaments) {
+                  setTournaments(synced.tournaments);
+                }
+              }}
             />
           )}
         </main>
@@ -828,11 +1150,15 @@ function AppContent() {
 const ToastStack: React.FC<{ toasts: ToastMessage[] }> = ({ toasts }) => {
   if (toasts.length === 0) return null;
   return (
-    <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"
+    >
       {toasts.map((item) => (
         <div
           key={item.id}
-          className={`pointer-events-auto px-4 py-3 rounded-xl border text-xs font-medium shadow-lg ${
+          className={`pointer-events-auto px-4 py-3 rounded-xl border text-xs font-medium shadow-lg flex items-center gap-2.5 ${
             item.tone === 'success'
               ? 'bg-emerald-600 border-emerald-500 text-white'
               : item.tone === 'error'
@@ -840,7 +1166,8 @@ const ToastStack: React.FC<{ toasts: ToastMessage[] }> = ({ toasts }) => {
               : 'bg-slate-900 border-slate-700 text-white'
           }`}
         >
-          {item.text}
+          {item.tone === 'success' && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+          <span>{item.text}</span>
         </div>
       ))}
     </div>

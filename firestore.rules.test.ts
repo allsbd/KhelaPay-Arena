@@ -21,7 +21,9 @@ function validateUserCreate(payload: Record<string, unknown>, authUid: string): 
     'role', 'status', 'blockReason', 'balance', 'lockedBalance', 'totalDeposited',
     'totalWithdrawn', 'totalGameWins', 'totalTournamentPrizes',
     'totalReferralBonus', 'gamesPlayed', 'twoFactorEnabled',
-    'lastReadBroadcastMs', 'createdAt', 'updatedAt'
+    'lastReadBroadcastMs', 'lastCheckInAt', 'checkInStreak',
+    'referralCode', 'referredBy', 'referredByCode', 'referralCount',
+    'createdAt', 'updatedAt'
   ]);
   for (const key of Object.keys(payload)) {
     if (!allowed.has(key)) return false;
@@ -44,9 +46,11 @@ function validateGameControlPayload(cfg: Record<string, unknown>): boolean {
   const minStake = cfg.minStake;
   const maxStake = cfg.maxStake;
   const scale = cfg.payoutMultiplierScale;
-  if (typeof minStake !== 'number' || minStake < 0 || minStake > 1000) return false;
-  if (typeof maxStake !== 'number' || maxStake < minStake || maxStake > 10000) return false;
-  if (typeof scale !== 'number' || scale < 0.5 || scale > 2.0) return false;
+  const commission = cfg.adminCommissionPercent ?? 0;
+  if (typeof minStake !== 'number' || minStake < 0 || minStake > 10000) return false;
+  if (typeof maxStake !== 'number' || maxStake < minStake || maxStake > 50000) return false;
+  if (typeof scale !== 'number' || scale < 0.1 || scale > 5.0) return false;
+  if (typeof commission !== 'number' || commission < 0 || commission > 50) return false;
   return true;
 }
 
@@ -78,10 +82,53 @@ export function runDirtyDozenChecks(): ValidationResult[] {
       reason: 'Rejects oversized or non-alphanumeric IDs'
     },
     {
-      name: '6. Out-of-Bounds Payout Scale Guard',
-      passed: !validateGameControlPayload({ minStake: 0, maxStake: 250, payoutMultiplierScale: 25 }),
-      reason: 'Rejects payoutMultiplierScale outside [0.5, 2.0]'
+      name: '6. Out-of-Bounds Payout Scale & Commission Guard',
+      passed:
+        !validateGameControlPayload({ minStake: 0, maxStake: 250, payoutMultiplierScale: 25 }) &&
+        !validateGameControlPayload({ minStake: 0, maxStake: 250, payoutMultiplierScale: 1, adminCommissionPercent: 80 }),
+      reason: 'Rejects payoutMultiplierScale outside [0.1, 5.0] and adminCommissionPercent outside [0, 50]'
+    },
+    {
+      name: '7. Daily Check-In 24h & Cap Guard',
+      passed:
+        !validateDailyCheckInClaim({ delta: 500, elapsedMs: 25 * 3600 * 1000 }) &&
+        !validateDailyCheckInClaim({ delta: 5, elapsedMs: 12 * 3600 * 1000 }),
+      reason: 'Rejects check-in claims over ৳20 or before 24 hours have elapsed'
+    },
+    {
+      name: '8. Self-Referral Guard',
+      passed: !validateReferralClaim({ referrerUid: 'u1', inviteeUid: 'u1', referrerBonus: 50, inviteeBonus: 25 }),
+      reason: 'Rejects self-referrals where referrerUid == inviteeUid'
+    },
+    {
+      name: '9. Unauthorized Public Panel Mutation Guard',
+      passed:
+        !validatePublicPanelWrite({ role: 'finance_admin', permissions: ['approve_payments'], brandName: 'Hacked' }) &&
+        !validatePublicPanelWrite({ role: 'moderator', permissions: ['manage_public_panel'], brandName: 'X'.repeat(80) }),
+      reason: 'Requires manage_public_panel permission and enforces brandName length <= 40'
     }
   ];
   return results;
+}
+
+function validateDailyCheckInClaim(params: { delta: number; elapsedMs: number }): boolean {
+  return params.delta >= 1 && params.delta <= 20 && params.elapsedMs >= 24 * 3600 * 1000;
+}
+
+function validateReferralClaim(params: {
+  referrerUid: string;
+  inviteeUid: string;
+  referrerBonus: number;
+  inviteeBonus: number;
+}): boolean {
+  return (
+    params.referrerUid !== params.inviteeUid &&
+    params.referrerBonus === 50 &&
+    params.inviteeBonus === 25
+  );
+}
+
+function validatePublicPanelWrite(params: { role: string; permissions: string[]; brandName: string }): boolean {
+  const hasPerm = params.role === 'super_admin' || params.permissions.includes('manage_public_panel');
+  return hasPerm && params.brandName.length >= 1 && params.brandName.length <= 40;
 }

@@ -5,6 +5,7 @@ import { Language, Tournament, TournamentParticipant, UserProfile } from '../typ
 import { useT } from '../i18n/translations';
 import { joinTournament } from '../services/firestoreService';
 import { AvatarDisplay } from './AvatarDisplay';
+import { soundFx } from '../utils/sound';
 import { Trophy, Users, Calendar, X, Play } from 'lucide-react';
 
 interface TournamentsViewProps {
@@ -81,6 +82,7 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
     setBusyId(cup.id);
     try {
       await joinTournament(user, cup);
+      soundFx.ding();
       onNotifyToast(
         lang === 'bn' ? 'সফলভাবে টুর্নামেন্টে যোগ দিয়েছেন!' : 'Successfully joined tournament!',
         'success'

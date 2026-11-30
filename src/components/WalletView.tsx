@@ -3,7 +3,21 @@ import { GatewaySettings, Language, PaymentGateway, UserPrivateInfo, UserProfile
 import { useT } from '../i18n/translations';
 import { submitDepositRequest, submitWithdrawalRequest } from '../services/firestoreService';
 import { verifyTotpToken } from '../utils/totp';
-import { Check, Copy, Lock, ShieldCheck, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { soundFx } from '../utils/sound';
+import { WalletReelMode, WalletTutorialReels } from './WalletTutorialReels';
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  Copy,
+  Film,
+  Lock,
+  Play,
+  ShieldCheck
+} from 'lucide-react';
 
 interface WalletViewProps {
   user: UserProfile;
@@ -31,6 +45,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const [totpCode, setTotpCode] = useState<string>('');
   const [copiedMerchant, setCopiedMerchant] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [activeReelMode, setActiveReelMode] = useState<WalletReelMode | null>(null);
 
   const selectGateway = (gw: PaymentGateway) => {
     setGateway(gw);
@@ -57,6 +73,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
   const handleDeposit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (gatewaySettings.maintenanceMode) {
+      onNotifyToast(
+        lang === 'bn'
+          ? 'পেমেন্ট গেটওয়ে সাময়িকভাবে মেইনটেন্যান্সে আছে। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।'
+          : 'Payment gateway is temporarily under maintenance. Please try again later.',
+        'error'
+      );
+      return;
+    }
     if (user.status === 'blocked') {
       onNotifyToast(t.common.blockedNotice, 'error');
       return;
@@ -100,6 +125,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
   const handleWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (gatewaySettings.maintenanceMode) {
+      onNotifyToast(
+        lang === 'bn'
+          ? 'পেমেন্ট গেটওয়ে সাময়িকভাবে মেইনটেন্যান্সে আছে। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।'
+          : 'Payment gateway is temporarily under maintenance. Please try again later.',
+        'error'
+      );
+      return;
+    }
     if (user.status === 'blocked') {
       onNotifyToast(t.common.blockedNotice, 'error');
       return;
@@ -237,6 +271,18 @@ export const WalletView: React.FC<WalletViewProps> = ({
         </div>
       </div>
 
+      {/* Gateway Maintenance Banner */}
+      {gatewaySettings.maintenanceMode && (
+        <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+          <span>
+            {lang === 'bn'
+              ? 'অ্যাডমিন সাময়িকভাবে ডিপোজিট ও উইথড্রয়াল গেটওয়ে মেইনটেন্যান্স মোডে রেখেছেন।'
+              : 'Deposits and withdrawals are temporarily paused by the administrator for gateway maintenance.'}
+          </span>
+        </div>
+      )}
+
       {/* Gateway + Form */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 space-y-4">
@@ -298,6 +344,104 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Expandable Tutorial & 9:16 Screen Reel Launcher */}
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <button
+                type="button"
+                onClick={() => {
+                  soundFx.click();
+                  setShowTutorial((prev) => !prev);
+                }}
+                aria-expanded={showTutorial}
+                aria-controls="wallet-tutorial-panel"
+                className="w-full min-h-[42px] px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2 whitespace-nowrap">
+                  <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>
+                    {showTutorial
+                      ? t.wallet.tutorialHide
+                      : mode === 'deposit'
+                      ? t.wallet.tutorialToggleDeposit
+                      : t.wallet.tutorialToggleWithdraw}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                    showTutorial ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {showTutorial && (
+                <div
+                  id="wallet-tutorial-panel"
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 space-y-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFx.click();
+                      setActiveReelMode(mode);
+                    }}
+                    className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 p-2.5 flex items-center gap-3 text-left transition-colors cursor-pointer group"
+                  >
+                    <div className="w-11 aspect-[9/16] rounded-md overflow-hidden bg-slate-800 border border-slate-700 relative shrink-0 flex flex-col items-center justify-center">
+                      {mode === 'deposit' ? (
+                        <ArrowDownLeft className="w-4 h-4 text-emerald-400 mb-1" />
+                      ) : (
+                        <ArrowUpRight className="w-4 h-4 text-amber-400 mb-1" />
+                      )}
+                      <div className="absolute inset-0 bg-slate-950/40 flex items-center justify-center">
+                        <Play className="w-4 h-4 text-white fill-white group-hover:scale-110 transition-transform" />
+                      </div>
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-xs font-semibold text-white flex items-center gap-1.5">
+                        <Film className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span className="truncate">
+                          {mode === 'deposit'
+                            ? t.wallet.watchDepositReel
+                            : t.wallet.watchWithdrawReel}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                        9:16 · 0:17 · {t.games.reelSubtitle}
+                      </div>
+                    </div>
+                  </button>
+
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {t.games.tutorialHeading}
+                  </div>
+                  <ol className="space-y-2">
+                    {(mode === 'deposit'
+                      ? t.wallet.depositTutorial.steps
+                      : t.wallet.withdrawTutorial.steps
+                    ).map((step, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-start gap-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300"
+                      >
+                        <span className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                          0{idx + 1}.
+                        </span>
+                        <span>{step}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    <strong className="text-slate-800 dark:text-slate-200 font-semibold">
+                      {t.games.tutorialTipLabel}:
+                    </strong>{' '}
+                    {mode === 'deposit'
+                      ? t.wallet.depositTutorial.tip
+                      : t.wallet.withdrawTutorial.tip}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -385,11 +529,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || gatewaySettings.maintenanceMode}
               className="w-full py-3 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
             >
               {submitting
                 ? t.common.loading
+                : gatewaySettings.maintenanceMode
+                ? lang === 'bn'
+                  ? 'গেটওয়ে মেইনটেন্যান্সে আছে'
+                  : 'Gateway Under Maintenance'
                 : mode === 'deposit'
                 ? t.wallet.submitDeposit
                 : t.wallet.submitWithdraw}
@@ -397,6 +545,17 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </form>
         </div>
       </div>
+
+      {activeReelMode && (
+        <WalletTutorialReels
+          initialMode={activeReelMode}
+          activeGateway={gateway}
+          gatewaySettings={gatewaySettings}
+          lang={lang}
+          onClose={() => setActiveReelMode(null)}
+          onSwitchWalletMode={(nextMode) => setMode(nextMode)}
+        />
+      )}
     </div>
   );
 };
