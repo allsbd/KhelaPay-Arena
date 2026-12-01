@@ -47,6 +47,11 @@ function validateGameControlPayload(cfg: Record<string, unknown>): boolean {
   const maxStake = cfg.maxStake;
   const scale = cfg.payoutMultiplierScale;
   const commission = cfg.adminCommissionPercent ?? 0;
+  const category = cfg.category;
+  const allowedCategories = new Set(['partnership', 'card', 'board', 'puzzle', 'reflex']);
+  if (category !== undefined && (typeof category !== 'string' || !allowedCategories.has(category))) {
+    return false;
+  }
   if (typeof minStake !== 'number' || minStake < 0 || minStake > 10000) return false;
   if (typeof maxStake !== 'number' || maxStake < minStake || maxStake > 50000) return false;
   if (typeof scale !== 'number' || scale < 0.1 || scale > 5.0) return false;
@@ -121,20 +126,33 @@ export function runDirtyDozenChecks(): ValidationResult[] {
         !validateCommissionDoc({ amount: -10, sourceType: 'game_session' }) &&
         !validateCommissionDoc({ amount: 50, sourceType: 'unauthorized_type' }),
       reason: 'Enforces non-negative amount and valid sourceType enum'
+    },
+    {
+      name: '12. Platform-Wide Commission Rate Bounds Guard',
+      passed:
+        !validatePlatformCommissionRate({ role: 'user', rate: 5 }) &&
+        !validatePlatformCommissionRate({ role: 'super_admin', rate: -1 }) &&
+        !validatePlatformCommissionRate({ role: 'super_admin', rate: 75 }) &&
+        validatePlatformCommissionRate({ role: 'super_admin', rate: 2.5 }),
+      reason: 'Restricts platformCommissionRate writes to super_admin within [0, 50]'
     }
   ];
   return results;
 }
 
+function validatePlatformCommissionRate(params: { role: string; rate: number }): boolean {
+  return params.role === 'super_admin' && typeof params.rate === 'number' && params.rate >= 0 && params.rate <= 50;
+}
+
 function validateAdminCommissionAccumulate(params: { affectedKeys: string[]; delta: number }): boolean {
   const allowed = new Set(['accumulatedCommission', 'commissionCount', 'lastCommissionAt', 'updatedAt']);
   const hasOnlyAllowed = params.affectedKeys.every((k) => allowed.has(k));
-  return hasOnlyAllowed && params.delta >= 0 && params.delta <= 50000;
+  return hasOnlyAllowed && params.delta >= 0 && params.delta <= 250000;
 }
 
 function validateCommissionDoc(params: { amount: number; sourceType: string }): boolean {
   const allowedSources = new Set(['game_session', 'multiplayer_room', 'transaction', 'withdrawal_fee']);
-  return params.amount >= 0 && params.amount <= 50000 && allowedSources.has(params.sourceType);
+  return params.amount >= 0 && params.amount <= 250000 && allowedSources.has(params.sourceType);
 }
 
 function validateDailyCheckInClaim(params: { delta: number; elapsedMs: number }): boolean {

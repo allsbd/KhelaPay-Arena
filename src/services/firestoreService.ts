@@ -343,7 +343,14 @@ export async function seedInitialPlatformData(adminUid: string) {
         rocketMerchant: '01911-556677',
         minDeposit: 50,
         minWithdraw: 100,
+        platformCommissionRate: 0,
         maintenanceMode: false,
+        updatedBy: adminUid,
+        updatedAt: serverTimestamp()
+      });
+    } else if (typeof gwSnap.data().platformCommissionRate !== 'number') {
+      await updateDoc(gwRef, {
+        platformCommissionRate: 0,
         updatedBy: adminUid,
         updatedAt: serverTimestamp()
       });
@@ -775,11 +782,33 @@ export async function submitDepositRequest(
   gateway: PaymentGateway,
   amount: number,
   senderNumber: string,
-  trxId: string
+  trxId: string,
+  fallbackCommissionRate = 0
 ) {
   const txId = makeId('dep');
   const path = `transactions/${txId}`;
   try {
+    let rawRate = fallbackCommissionRate;
+    try {
+      const gwSnap = await getDoc(doc(db, 'systemConfig', 'gatewaySettings'));
+      if (gwSnap.exists() && typeof gwSnap.data().platformCommissionRate === 'number') {
+        rawRate = gwSnap.data().platformCommissionRate;
+      }
+    } catch {
+      // Use fallback rate if config read fails
+    }
+    const commissionRate = Math.max(
+      0,
+      Math.min(50, Number((Number.isFinite(Number(rawRate)) ? Number(rawRate) : 0).toFixed(2)))
+    );
+    const commissionAmount = Number(((amount * commissionRate) / 100).toFixed(2));
+    const netAmount = Number(Math.max(0, amount - commissionAmount).toFixed(2));
+    const baseNote = `${gateway.toUpperCase()} deposit request submitted`;
+    const note =
+      commissionAmount > 0
+        ? `${baseNote} (${commissionRate}% fee: ৳${commissionAmount.toFixed(2)}, net: ৳${netAmount.toFixed(2)})`.slice(0, 240)
+        : baseNote;
+
     await setDoc(doc(db, 'transactions', txId), {
       txId,
       userId: user.uid,
@@ -792,11 +821,19 @@ export async function submitDepositRequest(
       status: 'pending',
       balanceBefore: user.balance,
       balanceAfter: user.balance,
-      note: `${gateway.toUpperCase()} deposit request submitted`,
+      commissionRate,
+      commissionAmount,
+      netAmount,
+      note,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
-    await logActivity(user.uid, user.username, 'deposit_request', `Submitted ${gateway} deposit of ৳${amount} (TrxID: ${trxId})`);
+    await logActivity(
+      user.uid,
+      user.username,
+      'deposit_request',
+      `Submitted ${gateway} deposit of ৳${amount} (TrxID: ${trxId}${commissionRate > 0 ? `, Fee: ${commissionRate}% / ৳${commissionAmount}` : ''})`
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -806,22 +843,44 @@ export async function submitWithdrawalRequest(
   user: UserProfile,
   gateway: PaymentGateway,
   amount: number,
-  accountNumber: string
+  accountNumber: string,
+  fallbackCommissionRate = 0
 ) {
   const txId = makeId('wdr');
   const userRef = doc(db, 'users', user.uid);
+  const gwRef = doc(db, 'systemConfig', 'gatewaySettings');
   const txRef = doc(db, 'transactions', txId);
+  let appliedRate = 0;
+  let appliedCommission = 0;
 
   try {
     await runTransaction(db, async (trx) => {
-      const uSnap = await trx.get(userRef);
+      const [uSnap, gwSnap] = await Promise.all([trx.get(userRef), trx.get(gwRef)]);
       if (!uSnap.exists()) throw new Error('User profile not found');
       const uData = uSnap.data() as UserProfile;
       if (uData.status !== 'active') throw new Error('Account is blocked');
       if (uData.balance < amount) throw new Error('Insufficient balance');
 
+      const rawRate =
+        gwSnap.exists() && typeof gwSnap.data().platformCommissionRate === 'number'
+          ? gwSnap.data().platformCommissionRate
+          : fallbackCommissionRate;
+      const commissionRate = Math.max(
+        0,
+        Math.min(50, Number((Number.isFinite(Number(rawRate)) ? Number(rawRate) : 0).toFixed(2)))
+      );
+      const commissionAmount = Number(((amount * commissionRate) / 100).toFixed(2));
+      const netAmount = Number(Math.max(0, amount - commissionAmount).toFixed(2));
+      appliedRate = commissionRate;
+      appliedCommission = commissionAmount;
+
       const newBalance = Number((uData.balance - amount).toFixed(2));
       const newLocked = Number((uData.lockedBalance + amount).toFixed(2));
+      const baseNote = `Fast withdrawal to ${gateway.toUpperCase()} (${accountNumber})`;
+      const note =
+        commissionAmount > 0
+          ? `${baseNote} · ${commissionRate}% fee: ৳${commissionAmount.toFixed(2)}, net payout: ৳${netAmount.toFixed(2)}`.slice(0, 240)
+          : baseNote.slice(0, 240);
 
       trx.update(userRef, {
         balance: newBalance,
@@ -841,13 +900,21 @@ export async function submitWithdrawalRequest(
         status: 'pending',
         balanceBefore: uData.balance,
         balanceAfter: newBalance,
-        note: `Fast withdrawal to ${gateway.toUpperCase()} (${accountNumber})`,
+        commissionRate,
+        commissionAmount,
+        netAmount,
+        note,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
     });
 
-    await logActivity(user.uid, user.username, 'withdrawal_request', `Requested ৳${amount} withdrawal via ${gateway}`);
+    await logActivity(
+      user.uid,
+      user.username,
+      'withdrawal_request',
+      `Requested ৳${amount} withdrawal via ${gateway}${appliedRate > 0 ? ` (Fee: ${appliedRate}% / ৳${appliedCommission})` : ''}`
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `transactions/${txId}`);
   }
@@ -1074,6 +1141,10 @@ export async function syncAndReconcileAdminCommission(adminUid: string): Promise
     query(collection(db, 'gameRooms'), where('adminCommission', '>', 0), limit(1000))
   );
 
+  const txSnap = await getDocs(
+    query(collection(db, 'transactions'), where('commissionAmount', '>', 0), limit(1000))
+  );
+
   let runningTotal = 0;
   existingCommsSnap.docs.forEach((d) => {
     runningTotal += Number((d.data() as AdminCommissionRecord).amount || 0);
@@ -1087,7 +1158,7 @@ export async function syncAndReconcileAdminCommission(adminUid: string): Promise
     // Multiplayer room sessions share the room's adminCommission and are reconciled from gameRooms below
     if (s.roomId) continue;
     const commAmt = Number((s.adminCommission || 0).toFixed(2));
-    if (commAmt > 0 && !existingSourceIds.has(s.id) && newEntriesCount < 350) {
+    if (commAmt > 0 && !existingSourceIds.has(s.id) && newEntriesCount < 300) {
       existingSourceIds.add(s.id);
       runningTotal = Number((runningTotal + commAmt).toFixed(2));
       const newId = makeId('comm');
@@ -1116,7 +1187,7 @@ export async function syncAndReconcileAdminCommission(adminUid: string): Promise
   for (const docSnap of roomsSnap.docs) {
     const r = docSnap.data() as GameRoom;
     const commAmt = Number((r.adminCommission || 0).toFixed(2));
-    if (commAmt > 0 && !existingSourceIds.has(r.id) && newEntriesCount < 450) {
+    if (commAmt > 0 && !existingSourceIds.has(r.id) && newEntriesCount < 400) {
       existingSourceIds.add(r.id);
       runningTotal = Number((runningTotal + commAmt).toFixed(2));
       const newId = makeId('comm');
@@ -1136,6 +1207,35 @@ export async function syncAndReconcileAdminCommission(adminUid: string): Promise
         ratePercent: r.commissionRate || 5,
         stake: r.stake || 0,
         note: `Reconciled multiplayer match pot commission (+৳${commAmt})`,
+        createdAt: serverTimestamp()
+      });
+      newEntriesCount += 1;
+    }
+  }
+
+  for (const docSnap of txSnap.docs) {
+    const tRec = docSnap.data() as TransactionRecord;
+    if (tRec.status !== 'approved') continue;
+    const commAmt = Number((tRec.commissionAmount || 0).toFixed(2));
+    if (commAmt > 0 && !existingSourceIds.has(tRec.txId) && newEntriesCount < 450) {
+      existingSourceIds.add(tRec.txId);
+      runningTotal = Number((runningTotal + commAmt).toFixed(2));
+      const newId = makeId('comm');
+      const commRef = doc(db, 'admins', adminUid, 'commissions', newId);
+      const isWithdraw = tRec.type === 'withdrawal';
+      batch.set(commRef, {
+        id: newId,
+        adminUid,
+        amount: commAmt,
+        accumulatedTotal: runningTotal,
+        sourceType: isWithdraw ? 'withdrawal_fee' : 'transaction',
+        sourceId: tRec.txId,
+        userId: tRec.userId,
+        username: (tRec.username || 'player').slice(0, 30),
+        gameTitle: isWithdraw ? 'Withdrawal Fee' : 'Deposit Fee',
+        ratePercent: tRec.commissionRate || 0,
+        stake: tRec.amount || 0,
+        note: `Reconciled ${tRec.type} platform commission (+৳${commAmt})`.slice(0, 240),
         createdAt: serverTimestamp()
       });
       newEntriesCount += 1;
@@ -1629,24 +1729,63 @@ export async function adminReviewTransaction(
 ) {
   const txRef = doc(db, 'transactions', tx.txId);
   const userRef = doc(db, 'users', tx.userId);
+  const gwRef = doc(db, 'systemConfig', 'gatewaySettings');
+
+  let appliedRate = 0;
+  let appliedCommission = 0;
+  let appliedNet = tx.amount;
+  let resolvedType: TransactionRecord['type'] = tx.type;
+  let resolvedUsername = tx.username;
+  let resolvedAmount = tx.amount;
 
   try {
     await runTransaction(db, async (trx) => {
-      const [txSnap, uSnap] = await Promise.all([trx.get(txRef), trx.get(userRef)]);
+      const [txSnap, uSnap, gwSnap] = await Promise.all([
+        trx.get(txRef),
+        trx.get(userRef),
+        trx.get(gwRef)
+      ]);
       if (!txSnap.exists() || !uSnap.exists()) throw new Error('Record not found');
       const curTx = txSnap.data() as TransactionRecord;
       const curUser = uSnap.data() as UserProfile;
       if (curTx.status !== 'pending') throw new Error('Already processed');
 
-      let balBefore = curUser.balance;
+      resolvedType = curTx.type;
+      resolvedUsername = curTx.username || tx.username;
+      resolvedAmount = curTx.amount;
+
+      const rawRate =
+        typeof curTx.commissionRate === 'number'
+          ? curTx.commissionRate
+          : gwSnap.exists() && typeof gwSnap.data().platformCommissionRate === 'number'
+          ? gwSnap.data().platformCommissionRate
+          : 0;
+      const rate = Math.max(
+        0,
+        Math.min(50, Number((Number.isFinite(Number(rawRate)) ? Number(rawRate) : 0).toFixed(2)))
+      );
+      const commissionAmount =
+        decision === 'approved' ? Number(((curTx.amount * rate) / 100).toFixed(2)) : 0;
+      const netAmount =
+        decision === 'approved'
+          ? Number(Math.max(0, curTx.amount - commissionAmount).toFixed(2))
+          : curTx.type === 'withdrawal'
+          ? curTx.amount
+          : 0;
+
+      appliedRate = rate;
+      appliedCommission = commissionAmount;
+      appliedNet = netAmount;
+
+      const balBefore = curUser.balance;
       let balAfter = curUser.balance;
 
       if (curTx.type === 'deposit') {
         if (decision === 'approved') {
-          balAfter = Number((curUser.balance + curTx.amount).toFixed(2));
+          balAfter = Number((curUser.balance + netAmount).toFixed(2));
           trx.update(userRef, {
             balance: balAfter,
-            totalDeposited: Number((curUser.totalDeposited + curTx.amount).toFixed(2)),
+            totalDeposited: Number((curUser.totalDeposited + netAmount).toFixed(2)),
             updatedAt: serverTimestamp()
           });
         }
@@ -1654,7 +1793,7 @@ export async function adminReviewTransaction(
         if (decision === 'approved') {
           trx.update(userRef, {
             lockedBalance: Math.max(0, Number((curUser.lockedBalance - curTx.amount).toFixed(2))),
-            totalWithdrawn: Number((curUser.totalWithdrawn + curTx.amount).toFixed(2)),
+            totalWithdrawn: Number((curUser.totalWithdrawn + netAmount).toFixed(2)),
             updatedAt: serverTimestamp()
           });
         } else {
@@ -1667,24 +1806,58 @@ export async function adminReviewTransaction(
         }
       }
 
+      const baseNote = adminNote || `${decision} by finance review`;
+      const finalNote =
+        decision === 'approved' && commissionAmount > 0
+          ? `${baseNote} · ${rate}% fee: ৳${commissionAmount.toFixed(2)}, net: ৳${netAmount.toFixed(2)}`.slice(0, 240)
+          : baseNote.slice(0, 240);
+
       trx.update(txRef, {
         status: decision,
         balanceBefore: balBefore,
         balanceAfter: balAfter,
-        note: (adminNote || `${decision} by finance review`).slice(0, 240),
+        commissionRate: rate,
+        commissionAmount,
+        netAmount,
+        note: finalNote,
         reviewedBy: adminUid,
         updatedAt: serverTimestamp()
       });
     });
 
+    if (decision === 'approved' && appliedCommission > 0) {
+      const feeLabel = resolvedType === 'withdrawal' ? 'Withdrawal Fee' : 'Deposit Fee';
+      await recordAdminCommission({
+        amount: appliedCommission,
+        sourceType: resolvedType === 'withdrawal' ? 'withdrawal_fee' : 'transaction',
+        sourceId: tx.txId,
+        userId: tx.userId,
+        username: resolvedUsername,
+        gameTitle: feeLabel,
+        ratePercent: appliedRate,
+        stake: resolvedAmount,
+        note: `${feeLabel} (${appliedRate}% of ৳${resolvedAmount} = ৳${appliedCommission.toFixed(2)})`
+      });
+      await depositAdminCommissionToRecipient(appliedCommission, tx.txId, feeLabel);
+    }
+
     const notifId = makeId('ntf');
+    const feeSummaryEn =
+      decision === 'approved' && appliedCommission > 0
+        ? ` (${appliedRate}% platform fee: ৳${appliedCommission.toFixed(2)}, net: ৳${appliedNet.toFixed(2)})`
+        : '';
+    const feeSummaryBn =
+      decision === 'approved' && appliedCommission > 0
+        ? ` (${appliedRate}% ফি: ৳${appliedCommission.toFixed(2)}, নিট: ৳${appliedNet.toFixed(2)})`
+        : '';
+
     await setDoc(doc(db, 'notifications', notifId), {
       id: notifId,
       targetUserId: tx.userId,
       title: decision === 'approved' ? `${tx.type === 'deposit' ? 'Deposit' : 'Withdrawal'} Approved` : `${tx.type === 'deposit' ? 'Deposit' : 'Withdrawal'} Rejected`,
       titleBn: decision === 'approved' ? `${tx.type === 'deposit' ? 'ডিপোজিট' : 'উইথড্রয়াল'} অনুমোদিত হয়েছে` : `${tx.type === 'deposit' ? 'ডিপোজিট' : 'উইথড্রয়াল'} বাতিল হয়েছে`,
-      body: `Your ৳${tx.amount} ${tx.gateway.toUpperCase()} request (${tx.referenceId}) was ${decision}.`,
-      bodyBn: `আপনার ৳${tx.amount} (${tx.gateway.toUpperCase()}, Ref: ${tx.referenceId}) অনুরোধটি ${decision === 'approved' ? 'অনুমোদিত হয়েছে' : 'প্রত্যাখ্যাত হয়েছে'}।`,
+      body: `Your ৳${tx.amount} ${tx.gateway.toUpperCase()} request (${tx.referenceId}) was ${decision}${feeSummaryEn}.`,
+      bodyBn: `আপনার ৳${tx.amount} (${tx.gateway.toUpperCase()}, Ref: ${tx.referenceId}) অনুরোধটি ${decision === 'approved' ? 'অনুমোদিত হয়েছে' : 'প্রত্যাখ্যাত হয়েছে'}${feeSummaryBn}।`,
       category: 'payment',
       isRead: false,
       createdBy: adminUid,
@@ -1695,7 +1868,7 @@ export async function adminReviewTransaction(
       tx.userId,
       tx.username,
       `admin_${decision}_${tx.type}`,
-      `Admin ${adminUid.slice(0, 8)} ${decision} ৳${tx.amount} (${tx.referenceId})`,
+      `Admin ${adminUid.slice(0, 8)} ${decision} ৳${tx.amount} (${tx.referenceId})${feeSummaryEn}`,
       decision === 'rejected' ? 'warning' : 'info'
     );
   } catch (error) {
@@ -1899,6 +2072,11 @@ export async function adminSaveGatewaySettings(
   try {
     const cleanMinDeposit = Math.max(10, Math.round(Number(settings.minDeposit) || 50));
     const cleanMinWithdraw = Math.max(50, Math.round(Number(settings.minWithdraw) || 100));
+    const rawCommission = Number(settings.platformCommissionRate ?? 0);
+    const cleanCommissionRate = Math.max(
+      0,
+      Math.min(50, Number((Number.isFinite(rawCommission) ? rawCommission : 0).toFixed(2)))
+    );
     const cleanMaint = Boolean(settings.maintenanceMode);
 
     await setDoc(doc(db, 'systemConfig', 'gatewaySettings'), {
@@ -1907,6 +2085,7 @@ export async function adminSaveGatewaySettings(
       rocketMerchant: (settings.rocketMerchant || '').trim().slice(0, 20),
       minDeposit: cleanMinDeposit,
       minWithdraw: cleanMinWithdraw,
+      platformCommissionRate: cleanCommissionRate,
       maintenanceMode: cleanMaint,
       updatedBy: adminUid,
       updatedAt: serverTimestamp()
@@ -1917,7 +2096,7 @@ export async function adminSaveGatewaySettings(
         adminUid,
         options.adminUsername,
         'admin_gateway_updated',
-        `Updated payment gateway settings (minDeposit=৳${cleanMinDeposit}, minWithdraw=৳${cleanMinWithdraw}, maintenance=${cleanMaint}).`,
+        `Updated payment gateway settings (minDeposit=৳${cleanMinDeposit}, minWithdraw=৳${cleanMinWithdraw}, commissionRate=${cleanCommissionRate}%, maintenance=${cleanMaint}).`,
         cleanMaint ? 'warning' : 'info'
       );
     }
@@ -1937,7 +2116,8 @@ export async function adminSaveGameSettings(
     ALL_GAME_IDS.forEach((gId) => {
       sanitizedGames[gId] = sanitizeGameControlConfig(
         settings.games?.[gId],
-        GAME_CATALOG[gId].defaultSortOrder
+        GAME_CATALOG[gId].defaultSortOrder,
+        GAME_CATALOG[gId].defaultCategory
       );
     });
     const safeGlobalCommission = Math.max(
@@ -2070,6 +2250,278 @@ export async function fetchUserEmailForAdmin(uid: string): Promise<string> {
     return snap.exists() ? (snap.data().email as string) || '' : '';
   } catch {
     return '';
+  }
+}
+
+export async function fetchUserPrivateInfoForAdmin(uid: string): Promise<UserPrivateInfo | null> {
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'private', 'info'));
+    return snap.exists() ? (snap.data() as UserPrivateInfo) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function adminUpdateUserProfile(
+  uid: string,
+  updates: {
+    displayName?: string;
+    username?: string;
+    bio?: string;
+    balance?: number;
+    lockedBalance?: number;
+    status?: 'active' | 'blocked';
+    blockReason?: string;
+    activeRoomId?: string;
+  },
+  adminActor: { uid: string; username: string }
+) {
+  const userRef = doc(db, 'users', uid);
+  try {
+    let resolvedUsername = '';
+    let resolvedDisplayName = '';
+    let resolvedAvatar = AVATAR_PRESETS[0];
+    let resolvedGames = 0;
+
+    await runTransaction(db, async (trx) => {
+      const snap = await trx.get(userRef);
+      if (!snap.exists()) throw new Error('User not found');
+      const existing = snap.data() as UserProfile;
+
+      const nextDisplayName =
+        updates.displayName !== undefined
+          ? (updates.displayName.trim() || existing.displayName).slice(0, 60)
+          : existing.displayName;
+      const nextUsername =
+        updates.username !== undefined
+          ? sanitizeUsername(updates.username.trim().toLowerCase())
+          : existing.username;
+      const nextBalance =
+        updates.balance !== undefined
+          ? Math.max(0, Math.min(10000000, Number(Number(updates.balance).toFixed(2)) || 0))
+          : existing.balance;
+      const nextLocked =
+        updates.lockedBalance !== undefined
+          ? Math.max(0, Math.min(10000000, Number(Number(updates.lockedBalance).toFixed(2)) || 0))
+          : existing.lockedBalance;
+      const nextStatus = updates.status === 'blocked' ? 'blocked' : updates.status === 'active' ? 'active' : existing.status;
+
+      resolvedUsername = nextUsername;
+      resolvedDisplayName = nextDisplayName;
+      resolvedAvatar = existing.avatarUrl || AVATAR_PRESETS[0];
+      resolvedGames = existing.gamesPlayed || 0;
+
+      const patch: Record<string, unknown> = {
+        displayName: nextDisplayName,
+        username: nextUsername,
+        balance: nextBalance,
+        lockedBalance: nextLocked,
+        status: nextStatus,
+        updatedAt: serverTimestamp()
+      };
+      if (updates.bio !== undefined) {
+        patch.bio = updates.bio.trim().slice(0, 240);
+      }
+      if (updates.blockReason !== undefined) {
+        patch.blockReason = nextStatus === 'blocked' ? updates.blockReason.trim().slice(0, 200) : '';
+      }
+      if (updates.activeRoomId !== undefined) {
+        patch.activeRoomId = updates.activeRoomId.trim();
+      }
+
+      trx.update(userRef, patch);
+    });
+
+    if (updates.displayName !== undefined || updates.username !== undefined) {
+      setDoc(doc(db, 'playerDirectory', uid), {
+        uid,
+        username: resolvedUsername,
+        usernameLower: resolvedUsername.toLowerCase(),
+        displayName: resolvedDisplayName,
+        displayNameLower: resolvedDisplayName.toLowerCase(),
+        avatarUrl: resolvedAvatar.slice(0, 500),
+        gamesPlayed: resolvedGames,
+        updatedAt: serverTimestamp()
+      }).catch(() => {});
+    }
+
+    await logActivity(
+      uid,
+      resolvedUsername,
+      'admin_edit_user',
+      `Admin @${adminActor.username} updated user profile/wallet settings.`,
+      'warning'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+}
+
+export async function adminUpdateTransaction(
+  txId: string,
+  updates: { status?: TransactionRecord['status']; note?: string },
+  adminActor: { uid: string; username: string }
+) {
+  const txRef = doc(db, 'transactions', txId);
+  try {
+    await updateDoc(txRef, {
+      ...(updates.status ? { status: updates.status } : {}),
+      ...(updates.note !== undefined ? { note: updates.note.trim().slice(0, 240) } : {}),
+      reviewedBy: adminActor.uid,
+      updatedAt: serverTimestamp()
+    });
+    await logActivity(
+      adminActor.uid,
+      adminActor.username,
+      'admin_edit_tx',
+      `Admin edited transaction ${txId} (${updates.status || 'note updated'}).`,
+      'warning'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `transactions/${txId}`);
+  }
+}
+
+export async function adminUpdateTournament(
+  id: string,
+  updates: Partial<
+    Pick<
+      Tournament,
+      'title' | 'titleBn' | 'gameId' | 'entryFee' | 'prizePool' | 'maxParticipants' | 'status' | 'rules' | 'rulesBn' | 'startTime' | 'endTime'
+    >
+  >,
+  adminActor: { uid: string; username: string }
+) {
+  const tRef = doc(db, 'tournaments', id);
+  try {
+    const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (updates.title !== undefined) patch.title = updates.title.trim().slice(0, 100);
+    if (updates.titleBn !== undefined) patch.titleBn = updates.titleBn.trim().slice(0, 100);
+    if (updates.gameId !== undefined) patch.gameId = updates.gameId;
+    if (updates.entryFee !== undefined) patch.entryFee = Math.max(0, Math.min(50000, Number(updates.entryFee) || 0));
+    if (updates.prizePool !== undefined) patch.prizePool = Math.max(1, Math.min(5000000, Number(updates.prizePool) || 500));
+    if (updates.maxParticipants !== undefined) patch.maxParticipants = Math.max(2, Math.min(500, Math.round(Number(updates.maxParticipants) || 50)));
+    if (updates.status !== undefined) patch.status = updates.status;
+    if (updates.rules !== undefined) patch.rules = updates.rules.trim().slice(0, 500);
+    if (updates.rulesBn !== undefined) patch.rulesBn = updates.rulesBn.trim().slice(0, 500);
+    if (updates.startTime !== undefined) patch.startTime = updates.startTime.slice(0, 40);
+    if (updates.endTime !== undefined) patch.endTime = updates.endTime.slice(0, 40);
+
+    await updateDoc(tRef, patch);
+    await logActivity(
+      adminActor.uid,
+      adminActor.username,
+      'admin_update_tournament',
+      `Updated tournament ${id}.`,
+      'info'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `tournaments/${id}`);
+  }
+}
+
+export async function adminDeleteTournament(
+  id: string,
+  title: string,
+  adminActor: { uid: string; username: string }
+) {
+  try {
+    await deleteDoc(doc(db, 'tournaments', id));
+    await logActivity(
+      adminActor.uid,
+      adminActor.username,
+      'admin_delete_tournament',
+      `Deleted tournament ${title} (${id}).`,
+      'warning'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `tournaments/${id}`);
+  }
+}
+
+export function subscribeAllGameRooms(onUpdate: (rooms: GameRoom[]) => void): () => void {
+  const q = query(collection(db, 'gameRooms'), orderBy('createdAt', 'desc'), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(snap.docs.map((d) => d.data() as GameRoom));
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, 'gameRooms');
+    }
+  );
+}
+
+export async function adminCancelMultiplayerRoom(
+  roomId: string,
+  adminActor: { uid: string; username: string }
+): Promise<void> {
+  const roomRef = doc(db, 'gameRooms', roomId);
+  try {
+    await runTransaction(db, async (trx) => {
+      const rSnap = await trx.get(roomRef);
+      if (!rSnap.exists()) return;
+      const room = rSnap.data() as GameRoom;
+      if (room.status === 'completed' || room.status === 'cancelled') return;
+
+      const userSnaps = await Promise.all(
+        room.playerUids.map((uid) => trx.get(doc(db, 'users', uid)))
+      );
+
+      userSnaps.forEach((uSnap) => {
+        if (!uSnap.exists()) return;
+        const uData = uSnap.data() as UserProfile;
+        const refund = Math.min(uData.lockedBalance, room.stake);
+        const updates: Record<string, unknown> = {
+          activeRoomId: '',
+          updatedAt: serverTimestamp()
+        };
+        if (room.stake > 0 && refund > 0) {
+          updates.balance = Number((uData.balance + refund).toFixed(2));
+          updates.lockedBalance = Math.max(0, Number((uData.lockedBalance - refund).toFixed(2)));
+        }
+        trx.update(uSnap.ref, updates);
+      });
+
+      trx.update(roomRef, {
+        status: 'cancelled',
+        playerUids: [],
+        seats: [],
+        totalPot: 0,
+        updatedAt: serverTimestamp()
+      });
+      trx.update(doc(db, 'gameRoomCodes', room.roomCode), {
+        status: 'cancelled'
+      });
+    });
+
+    await logActivity(
+      adminActor.uid,
+      adminActor.username,
+      'admin_cancel_room',
+      `Admin force-cancelled multiplayer room ${roomId} and refunded locked stakes.`,
+      'warning'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameRooms/${roomId}`);
+  }
+}
+
+export async function adminDeleteSupportTicket(
+  ticketId: string,
+  adminActor: { uid: string; username: string }
+): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'supportTickets', ticketId));
+    await logActivity(
+      adminActor.uid,
+      adminActor.username,
+      'admin_delete_ticket',
+      `Deleted support ticket ${ticketId}.`,
+      'warning'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `supportTickets/${ticketId}`);
   }
 }
 

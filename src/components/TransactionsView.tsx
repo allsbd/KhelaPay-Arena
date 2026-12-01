@@ -47,7 +47,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ user, transa
   const handleExport = () => {
     downloadCsv(
       `khelapay_ledger_${user.username}.csv`,
-      ['TxID', 'Time', 'Type', 'Gateway', 'Reference', 'Amount', 'Before', 'After', 'Status', 'Note'],
+      ['TxID', 'Time', 'Type', 'Gateway', 'Reference', 'Amount', 'Commission Rate (%)', 'Commission Fee', 'Net Amount', 'Before', 'After', 'Status', 'Note'],
       filtered.map((tx) => [
         tx.txId,
         formatTime(tx.createdAt),
@@ -55,6 +55,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ user, transa
         tx.gateway,
         tx.referenceId,
         tx.amount,
+        tx.commissionRate ?? 0,
+        tx.commissionAmount ?? 0,
+        tx.netAmount ?? tx.amount,
         tx.balanceBefore,
         tx.balanceAfter,
         tx.status,
@@ -240,7 +243,16 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ user, transa
                           isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-slate-100'
                         }`}
                       >
-                        {isCredit ? '+' : '-'}৳{tx.amount.toFixed(2)}
+                        <div>
+                          {isCredit ? '+' : '-'}৳{tx.amount.toFixed(2)}
+                        </div>
+                        {typeof tx.commissionAmount === 'number' && tx.commissionAmount > 0 && (
+                          <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                            {lang === 'bn' ? 'নিট' : 'Net'} ৳
+                            {(tx.netAmount ?? Math.max(0, tx.amount - tx.commissionAmount)).toFixed(2)} (
+                            {tx.commissionRate ?? 0}%)
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
                         ৳{tx.balanceBefore.toFixed(0)} → ৳{tx.balanceAfter.toFixed(0)}
@@ -293,6 +305,28 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ user, transa
                 <span className="text-slate-500">Amount</span>
                 <span className="font-mono font-bold tabular-nums">৳{selectedTx.amount.toFixed(2)}</span>
               </div>
+              {typeof selectedTx.commissionAmount === 'number' && selectedTx.commissionAmount > 0 && (
+                <>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">
+                      {lang === 'bn'
+                        ? `প্ল্যাটফর্ম কমিশন (${selectedTx.commissionRate ?? 0}%)`
+                        : `Platform Commission (${selectedTx.commissionRate ?? 0}%)`}
+                    </span>
+                    <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                      -৳{selectedTx.commissionAmount.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">
+                      {lang === 'bn' ? 'নিট পরিমাণ' : 'Net Amount'}
+                    </span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      ৳{(selectedTx.netAmount ?? Math.max(0, selectedTx.amount - selectedTx.commissionAmount)).toFixed(2)}
+                    </span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between">
                 <span className="text-slate-500">Balance Snapshot</span>
                 <span className="font-mono tabular-nums">

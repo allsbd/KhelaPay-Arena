@@ -5,6 +5,7 @@ export const translations = {
     brand: 'KhelaPay Arena',
     nav: {
       dashboard: 'ড্যাশবোর্ড',
+      dailyAccount: 'দৈনিক অ্যাকাউন্ট',
       games: 'গেমস জোন',
       tournaments: 'টুর্নামেন্ট',
       wallet: 'ওয়ালেট ও পেমেন্ট',
@@ -33,7 +34,7 @@ export const translations = {
       statPayoutSpeed: 'দ্রুত উইথড্রয়াল যাচাই',
       statGateways: 'বিকাশ, নগদ, রকেট ও ব্যাংক',
       statSecurity: 'TOTP ২এফএ ও স্বচ্ছ লগ',
-      statGames: '১১টি প্রো স্কিল গেম ও টুর্নামেন্ট',
+      statGames: '১৬টি প্রো স্কিল ও কার্ড গেম',
       gamesTitle: 'প্রফেশনাল গেমস ও টুর্নামেন্ট',
       gamesSubtitle: 'প্রতিটি রাউন্ডের ফলাফল এবং পেআউট তাৎক্ষণিকভাবে আপনার ওয়ালেট ও স্বচ্ছ লেজারে সংরক্ষিত হয়।',
       paymentsTitle: 'নিরাপদ পেমেন্ট ও রিয়েল-টাইম সুরক্ষা',
@@ -267,6 +268,71 @@ export const translations = {
           tip: '১০০ ঘরের কাছাকাছি পৌঁছালে বাকি দূরত্বের সমান বা তার কম সংখ্যা উঠলেই এগোনো যায়।'
         }
       },
+      rummy: {
+        name: 'রামি রয়্যাল (১৩ কার্ড)',
+        desc: 'পিওর সিকোয়েন্স ও সেট সাজিয়ে সবার আগে ডিক্লেয়ার করুন। কম পয়েন্টের ডেডউড রেখে ২.৪x পর্যন্ত জিতুন।',
+        tutorial: {
+          steps: [
+            'আপনার চালে খোলা ডিসকার্ড স্তূপ বা বদ্ধ ডেক থেকে ১টি কার্ড টানুন।',
+            'কার্ডগুলো ৩+ কার্ডের পিওর/ইমপিওর সিকোয়েন্স বা একই নম্বরের সেটে (Meld) সাজান।',
+            'হাতের অপ্রয়োজনীয় ১টি বড় পয়েন্টের কার্ড ডিসকার্ড করুন যাতে ডেডউড কমে।',
+            'সকল কার্ড বৈধ সেট/সিকোয়েন্সে (অন্তত ১টি পিওর সিকোয়েন্সসহ) মিলে গেলে "Declare" চাপুন।'
+          ],
+          tip: 'প্রথমে একই স্যুটের ধারাবাহিক ৩টি কার্ড দিয়ে পিওর সিকোয়েন্স তৈরি করলে ডেডউড ঝুঁকি শূন্যে নামে।'
+        }
+      },
+      teenPatti: {
+        name: 'তিন পাত্তি রয়্যাল',
+        desc: 'ক্লাসিক ৩-কার্ড ফ্ল্যাশ, ট্রেইল ও সিকোয়েন্স শোডাউন। Blind বা Seen চালে পট জিতে ২.৫x পর্যন্ত পান।',
+        tutorial: {
+          steps: [
+            'রাউন্ড শুরুতে প্রতিটি খেলোয়াড়ের হাতে ৩টি মুখ-ঢাকা কার্ড দেওয়া হয় এবং বুট পট জমা হয়।',
+            'কার্ড না দেখে "Blind" চাল দিতে পারেন অথবা "See Cards" চেপে কার্ড দেখে "Chaal" খেলতে পারেন।',
+            'শক্তিশালী হ্যান্ড (Trail > Pure Sequence > Sequence > Color > Pair > High) তৈরি হলে পট বাড়ান।',
+            'প্রতিপক্ষ প্যাক করলে বা "Show" ডেকে সেরা ৩-কার্ড হাতে জিতে পুরো পট সংগ্রহ করুন।'
+          ],
+          tip: 'দুর্বল হাতে প্যাক করে বড় ক্ষতি এড়ান, আর পিওর সিকোয়েন্স বা ট্রেইল পেলে আত্মবিশ্বাসী চাল দিন।'
+        }
+      },
+      hazari: {
+        name: 'হাজারী (৯ তাস শোডাউন)',
+        desc: '৯টি কার্ডকে ৩টি ৩-কার্ডের শক্তিশালী সেটে সাজান এবং প্রতিটি রাউন্ডে প্রতিপক্ষকে হারিয়ে ২.৪x পর্যন্ত জিতুন।',
+        tutorial: {
+          steps: [
+            'শুরুতে ৯টি কার্ড পাবেন—সেগুলোকে ক্রমানুসারে Strongest (Top), Medium ও Lowest ৩টি সেটে সাজান।',
+            'টিন পাত্তি র‍্যাংক (Troy > Color Run > Run > Color > Pair > Indi) অনুযায়ী প্রতিটি সেটের মান নির্ধারিত হয়।',
+            '"Submit Sets" চেপে পরপর ৩ রাউন্ডে প্রতিপক্ষের সংশ্লিষ্ট সেটের সাথে তুলনা করুন।',
+            'তিন রাউন্ড মিলিয়ে সর্বাধিক কার্ড পয়েন্ট (A/K/Q/J/10 = ১০, ৯–২ = ৫) অর্জনকারী জয়ী হন।'
+          ],
+          tip: '৩টি সেটে ভারসাম্য রাখুন—কেবল ১টি সেট খুব শক্তিশালী করার বদলে অন্তত ২টি সেট জেতার কৌশল নিন।'
+        }
+      },
+      twentyNine: {
+        name: '২৯ তাস (২v২ পার্টনারশিপ)',
+        desc: 'পার্টনারের সাথে মিলে বিড জিতুন, গোপন ট্রাম্প নির্ধারণ করুন এবং J(৩)-9(২)-A(১)-10(১) পয়েন্ট সংগ্রহ করে ২.১x জিতুন।',
+        tutorial: {
+          steps: [
+            '৪ জন মিলে ২v২ পার্টনারশিপ (আপনি ও বিপরীত সিটের পার্টনার বনাম অপর ২ জন)।',
+            '১৬ থেকে ২৮ পর্যন্ত বিড করুন—সর্বোচ্চ বিডার গোপন ট্রাম্প (Trump) স্যুট নির্বাচন করবেন।',
+            'চলাকালীন স্যুটের কার্ড ফলো করুন; ওই স্যুট না থাকলে হিডেন ট্রাম্প প্রকাশ করে হাত কাটতে পারবেন।',
+            'মোট ২৯ পয়েন্টের মধ্যে বিড পূরণ করলেই পার্টনারশিপ টিম ম্যাচ ও ২.১x পেআউট জিতবে।'
+          ],
+          tip: 'হাতে একাধিক গোলাম (J = ৩ পয়েন্ট) ও নয় (৯ = ২ পয়েন্ট) থাকলে ওই স্যুটে সাহসী বিড নিন।'
+        }
+      },
+      callBridge: {
+        name: 'কল ব্রিজ পার্টনারশিপ',
+        desc: '২v২ পার্টনারশিপ অথবা ৪ প্লেয়ার সোলো মোডে কল (Bid) পূরণ করুন—♠ (Spades) স্থায়ী ট্রাম্প! জিতলে ২.২x পর্যন্ত।',
+        tutorial: {
+          steps: [
+            'রাউন্ডের শুরুতে ২v২ পার্টনারশিপ বা ৪-প্লেয়ার সোলো মোড বেছে নিয়ে আপনার কলের (Bid) সংখ্যা দিন।',
+            'পার্টনারশিপ মোডে আপনার ও পার্টনারের কলের যোগফল এবং জেতা হাতের যোগফল একসাথে গণনা হয়।',
+            'চলমান স্যুটের বড় কার্ড দিয়ে জিততে হবে; স্যুট না থাকলে ♠ (Spades) ট্রাম্প দিয়ে হাত কাটুন।',
+            'নির্ধারিত কল সফলভাবে পূরণ করে সর্বোচ্চ স্কোর অর্জন করলেই ২.২x পেআউট পাবেন।'
+          ],
+          tip: 'পার্টনার যদি হাত জিততে চলে, ছোট কার্ড দিয়ে পার্টনারের হাত নিরাপদ রাখুন এবং নিজের ট্রাম্প বাঁচান।'
+        }
+      },
       maintenanceNotice: 'এই গেমটি বর্তমানে অ্যাডমিন কর্তৃক মেইনটেন্যান্সে রয়েছে।',
       practiceOnlyNotice: 'অ্যাডমিন সেটিংস অনুযায়ী এই গেমে এখন শুধুমাত্র ফ্রি প্র্যাকটিস মোড চালু আছে।',
       globalMaintenanceNotice: 'প্ল্যাটফর্মের গেমিং মোড সাময়িকভাবে অ্যাডমিন কর্তৃক সীমিত করা হয়েছে।'
@@ -434,6 +500,7 @@ export const translations = {
     brand: 'KhelaPay Arena',
     nav: {
       dashboard: 'Dashboard',
+      dailyAccount: 'Daily Account',
       games: 'Games Zone',
       tournaments: 'Tournaments',
       wallet: 'Wallet & Pay',
@@ -462,7 +529,7 @@ export const translations = {
       statPayoutSpeed: 'Fast Withdrawal Verification',
       statGateways: 'bKash, Nagad, Rocket & Card',
       statSecurity: 'TOTP 2FA & Transparent Ledger',
-      statGames: '11 Skill Games & Live Cups',
+      statGames: '16 Skill & Partnership Games',
       gamesTitle: 'Competitive Games & Tournaments',
       gamesSubtitle: 'Every match result and payout is recorded immediately in your wallet and transparent ledger.',
       paymentsTitle: 'Verified Gateways & Multi-Layer Security',
@@ -694,6 +761,71 @@ export const translations = {
             'Reach square 100 ahead of the bot opponent to claim the 2.0x payout.'
           ],
           tip: 'Near square 100, you need the exact roll or less to land cleanly—plan around the snake on 99.'
+        }
+      },
+      rummy: {
+        name: '13-Card Rummy Royal',
+        desc: 'Form pure sequences and matching sets to declare first and beat rivals for up to 2.4x payout.',
+        tutorial: {
+          steps: [
+            'Draw one card each turn from either the closed stock or open discard pile.',
+            'Arrange your cards into Pure Sequences, Impure Sequences, and 3/4-of-a-kind Sets.',
+            'Discard high deadwood cards you cannot meld to keep your penalty score minimal.',
+            'With at least one Pure Sequence and valid melds, hit Declare before rivals do.'
+          ],
+          tip: 'Lock in a same-suit 3-card Pure Sequence first—it protects your score even if someone declares.'
+        }
+      },
+      teenPatti: {
+        name: 'Teen Patti Royal',
+        desc: 'Classic 3-card showdown with Blind & Seen Chaal betting rounds. Beat the table pot for up to 2.5x payout.',
+        tutorial: {
+          steps: [
+            'Everyone antes 1 unit into the pot and receives 3 face-down cards.',
+            'Play Blind at half stake or tap See Cards to view your hand and play Chaal.',
+            'Raise pressure with strong hands (Trail > Pure Sequence > Sequence > Color > Pair).',
+            'Win the table pot when rivals Pack or by holding the strongest hand at Showdown.'
+          ],
+          tip: 'Fold weak off-suit hands early to save chips and press hard when holding Color or higher.'
+        }
+      },
+      hazari: {
+        name: 'Hazari 9-Card Showdown',
+        desc: 'Split 9 dealt cards into 3 ordered 3-card hands and outscore rivals across 3 rounds for up to 2.4x payout.',
+        tutorial: {
+          steps: [
+            'Sort your 9 cards into three 3-card trios ranked from strongest to weakest.',
+            'Hand strength follows Teen Patti tiers (Troy > Color Run > Run > Color > Pair > High).',
+            'Submit your sets and compare trio-by-trio across 3 showdown rounds.',
+            'Win round comparisons to collect Hazari card points (A/K/Q/J/10 = 10, 9–2 = 5).'
+          ],
+          tip: 'Balance at least two solid trios instead of stacking one unbeatable hand and losing two.'
+        }
+      },
+      twentyNine: {
+        name: '29 Card Partnership (2v2)',
+        desc: 'Team up across the table, win the hidden-trump bid, and capture 29 deck points (J=3, 9=2, A=1, 10=1) for 2.1x.',
+        tutorial: {
+          steps: [
+            'Play 2v2 Partnership: You & Partner (across table) vs East & West rivals.',
+            'Bid 16–28 in the auction; the highest bidder secretly sets the hidden Trump suit.',
+            'Follow led suit whenever possible; reveal the hidden Trump only when void in suit.',
+            'Meet or exceed your team contract (out of 29 total points) to win the 2.1x payout.'
+          ],
+          tip: 'Count Jacks (3 pts) and Nines (2 pts) carefully—together they make up 20 of the 29 points.'
+        }
+      },
+      callBridge: {
+        name: 'Call Bridge Partnership',
+        desc: 'Play 2v2 Partnership or 4P Solo trick-taking with permanent Spades (♠) trump. Fulfill your bid for up to 2.2x.',
+        tutorial: {
+          steps: [
+            'Choose 2v2 Partnership (combined team bid) or 4P Solo and call your expected tricks.',
+            'Follow the led suit and beat the highest card on the trick when able.',
+            'Void in the led suit? Cut the trick with a permanent Spade (♠) trump.',
+            'Fulfill your team or solo bid without going set to win the 2.2x payout.'
+          ],
+          tip: 'In 2v2 mode, dump low off-suit cards whenever your partner is already winning the trick.'
         }
       },
       maintenanceNotice: 'This game is currently under maintenance by an administrator.',

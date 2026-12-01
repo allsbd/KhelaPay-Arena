@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { GatewaySettings, Language, PaymentGateway, UserPrivateInfo, UserProfile } from '../types';
 import { useT } from '../i18n/translations';
 import { submitDepositRequest, submitWithdrawalRequest } from '../services/firestoreService';
@@ -24,6 +24,7 @@ interface WalletViewProps {
   privateInfo: UserPrivateInfo;
   gatewaySettings: GatewaySettings;
   lang: Language;
+  initialModeRequest?: { mode: 'deposit' | 'withdraw'; nonce: number } | null;
   onNotifyToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -34,10 +35,17 @@ export const WalletView: React.FC<WalletViewProps> = ({
   privateInfo,
   gatewaySettings,
   lang,
+  initialModeRequest,
   onNotifyToast
 }) => {
   const t = useT(lang);
-  const [mode, setMode] = useState<'deposit' | 'withdraw'>('deposit');
+  const [mode, setMode] = useState<'deposit' | 'withdraw'>(initialModeRequest?.mode || 'deposit');
+
+  useEffect(() => {
+    if (initialModeRequest) {
+      setMode(initialModeRequest.mode);
+    }
+  }, [initialModeRequest]);
   const [gateway, setGateway] = useState<PaymentGateway>('bkash');
   const [amount, setAmount] = useState<string>('500');
   const [accountNumber, setAccountNumber] = useState<string>(privateInfo.bkashNumber || '');
@@ -70,6 +78,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
       window.setTimeout(() => setCopiedMerchant(false), 1800);
     });
   };
+
+  const activeCommissionRate = Math.max(
+    0,
+    Math.min(50, Number(Number(gatewaySettings.platformCommissionRate ?? 0).toFixed(2)) || 0)
+  );
+  const parsedAmount = Number(amount);
+  const validPreviewAmount = Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0;
+  const previewFee = Number(((validPreviewAmount * activeCommissionRate) / 100).toFixed(2));
+  const previewNet = Number(Math.max(0, validPreviewAmount - previewFee).toFixed(2));
 
   const handleDeposit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,7 +125,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
     setSubmitting(true);
     try {
-      await submitDepositRequest(user, gateway, amt, accountNumber.trim(), trxId.trim());
+      await submitDepositRequest(
+        user,
+        gateway,
+        amt,
+        accountNumber.trim(),
+        trxId.trim(),
+        activeCommissionRate
+      );
       setTrxId('');
       onNotifyToast(
         lang === 'bn'
@@ -177,7 +201,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
     setSubmitting(true);
     try {
-      await submitWithdrawalRequest(user, gateway, amt, accountNumber.trim());
+      await submitWithdrawalRequest(user, gateway, amt, accountNumber.trim(), activeCommissionRate);
       setTotpCode('');
       onNotifyToast(
         lang === 'bn'
@@ -479,6 +503,34 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   </button>
                 ))}
               </div>
+              {activeCommissionRate > 0 && validPreviewAmount > 0 && (
+                <div className="mt-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
+                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                    <span>
+                      {lang === 'bn'
+                        ? `প্ল্যাটফর্ম কমিশন (${activeCommissionRate}%)`
+                        : `Platform Commission (${activeCommissionRate}%)`}
+                    </span>
+                    <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                      -৳{previewFee.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between font-semibold text-slate-900 dark:text-slate-100">
+                    <span>
+                      {mode === 'deposit'
+                        ? lang === 'bn'
+                          ? 'ওয়ালেটে নিট জমা হবে'
+                          : 'Net Credited to Wallet'
+                        : lang === 'bn'
+                        ? 'নিট পেআউট পাবেন'
+                        : 'Net Payout'}
+                    </span>
+                    <span className="font-mono text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      ৳{previewNet.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">

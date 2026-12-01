@@ -26,8 +26,23 @@ export type TransactionType =
   | 'refund';
 export type TransactionStatus = 'pending' | 'approved' | 'rejected' | 'completed';
 
+export type GameCategory = 'card' | 'partnership' | 'board' | 'puzzle' | 'reflex';
+
+export const ALL_GAME_CATEGORIES: GameCategory[] = [
+  'partnership',
+  'card',
+  'board',
+  'puzzle',
+  'reflex'
+];
+
 export type GameId =
   | 'cards21'
+  | 'rummy'
+  | 'teen_patti'
+  | 'hazari'
+  | 'twenty_nine'
+  | 'call_bridge'
   | 'treasure_grid'
   | 'mosaic_2048'
   | 'speed_blitz'
@@ -40,17 +55,22 @@ export type GameId =
   | 'snakes_ladders';
 
 export const ALL_GAME_IDS: GameId[] = [
-  'cards21',
-  'treasure_grid',
-  'mosaic_2048',
-  'speed_blitz',
-  'memory_flip',
-  'dice_duel',
-  'color_reflex',
   'ludo_arena',
   'sholo_guti',
   'carrom_clash',
-  'snakes_ladders'
+  'snakes_ladders',
+  'twenty_nine',
+  'call_bridge',
+  'rummy',
+  'teen_patti',
+  'hazari',
+  'cards21',
+  'treasure_grid',
+  'mosaic_2048',
+  'memory_flip',
+  'dice_duel',
+  'color_reflex',
+  'speed_blitz'
 ];
 
 export type MultiplayerGameId =
@@ -58,6 +78,11 @@ export type MultiplayerGameId =
   | 'snakes_ladders'
   | 'carrom_clash'
   | 'cards21'
+  | 'rummy'
+  | 'teen_patti'
+  | 'hazari'
+  | 'twenty_nine'
+  | 'call_bridge'
   | 'dice_duel'
   | 'sholo_guti';
 
@@ -69,6 +94,11 @@ export const MULTIPLAYER_GAME_CAPS: Record<
   snakes_ladders: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
   carrom_clash: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
   cards21: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
+  rummy: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
+  teen_patti: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
+  hazari: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
+  twenty_nine: { minPlayers: 4, maxPlayers: 4, supportsFriends: true },
+  call_bridge: { minPlayers: 4, maxPlayers: 4, supportsFriends: true },
   dice_duel: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
   sholo_guti: { minPlayers: 2, maxPlayers: 2, supportsFriends: true },
   treasure_grid: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
@@ -170,6 +200,7 @@ export interface GameControlConfig {
   maintenance: boolean;
   practiceOnly: boolean;
   featured: boolean;
+  category?: GameCategory;
   minStake: number;
   maxStake: number;
   payoutMultiplierScale: number;
@@ -359,6 +390,9 @@ export interface TransactionRecord {
   status: TransactionStatus;
   balanceBefore: number;
   balanceAfter: number;
+  commissionRate?: number;
+  commissionAmount?: number;
+  netAmount?: number;
   note: string;
   reviewedBy?: string;
   createdAt?: unknown;
@@ -465,6 +499,7 @@ export interface GatewaySettings {
   rocketMerchant: string;
   minDeposit: number;
   minWithdraw: number;
+  platformCommissionRate: number;
   maintenanceMode: boolean;
   updatedBy: string;
   updatedAt?: unknown;
@@ -472,6 +507,7 @@ export interface GatewaySettings {
 
 export type AppView =
   | 'dashboard'
+  | 'daily_account'
   | 'games'
   | 'tournaments'
   | 'wallet'
@@ -512,6 +548,7 @@ export const DEFAULT_GAME_CONFIG: GameControlConfig = {
   maintenance: false,
   practiceOnly: false,
   featured: false,
+  category: 'board',
   minStake: 0,
   maxStake: 250,
   payoutMultiplierScale: 1,
@@ -536,17 +573,22 @@ export const DEFAULT_GAME_SETTINGS: GameControlSettings = {
   commissionMode: 'on_profit',
   adminCommissionRecipientUid: '',
   games: {
-    ludo_arena: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 1 },
-    sholo_guti: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 2 },
-    carrom_clash: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 3 },
-    snakes_ladders: { ...DEFAULT_GAME_CONFIG, sortOrder: 4 },
-    cards21: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 5 },
-    treasure_grid: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 6 },
-    mosaic_2048: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 7 },
-    memory_flip: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 8 },
-    dice_duel: { ...DEFAULT_GAME_CONFIG, sortOrder: 9 },
-    color_reflex: { ...DEFAULT_GAME_CONFIG, sortOrder: 10 },
-    speed_blitz: { ...DEFAULT_GAME_CONFIG, sortOrder: 11 }
+    ludo_arena: { ...DEFAULT_GAME_CONFIG, category: 'board', featured: true, sortOrder: 1 },
+    sholo_guti: { ...DEFAULT_GAME_CONFIG, category: 'board', featured: true, sortOrder: 2 },
+    carrom_clash: { ...DEFAULT_GAME_CONFIG, category: 'board', featured: true, sortOrder: 3 },
+    snakes_ladders: { ...DEFAULT_GAME_CONFIG, category: 'board', sortOrder: 4 },
+    twenty_nine: { ...DEFAULT_GAME_CONFIG, category: 'partnership', featured: true, sortOrder: 5 },
+    call_bridge: { ...DEFAULT_GAME_CONFIG, category: 'partnership', featured: true, sortOrder: 6 },
+    rummy: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 7 },
+    teen_patti: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 8 },
+    hazari: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 9 },
+    cards21: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 10 },
+    treasure_grid: { ...DEFAULT_GAME_CONFIG, category: 'puzzle', featured: true, sortOrder: 11 },
+    mosaic_2048: { ...DEFAULT_GAME_CONFIG, category: 'puzzle', featured: true, sortOrder: 12 },
+    memory_flip: { ...DEFAULT_GAME_CONFIG, category: 'puzzle', featured: true, sortOrder: 13 },
+    dice_duel: { ...DEFAULT_GAME_CONFIG, category: 'board', sortOrder: 14 },
+    color_reflex: { ...DEFAULT_GAME_CONFIG, category: 'reflex', sortOrder: 15 },
+    speed_blitz: { ...DEFAULT_GAME_CONFIG, category: 'reflex', sortOrder: 16 }
   },
   updatedBy: 'system'
 };

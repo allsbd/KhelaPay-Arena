@@ -995,6 +995,180 @@ const ReelScreenStage: React.FC<{
           </div>
         );
       }
+
+      case 'rummy': {
+        const isDeclared = step >= 2;
+        return (
+          <div className="flex-1 p-3.5 flex flex-col justify-between relative bg-emerald-950/70">
+            <div className="flex items-center justify-between text-[11px] font-mono text-emerald-200">
+              <span>{isBn ? '১৩ কার্ড রামি' : '13-Card Rummy'}</span>
+              <span className="text-amber-300 font-bold">{isBn ? 'জোকার: 7' : 'Joker: 7'}</span>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="p-2 rounded-lg bg-black/30 border border-emerald-400/30">
+                <div className="text-[10px] font-mono text-emerald-300 mb-1.5">
+                  {isBn ? 'পিওর সিকোয়েন্স ✓' : 'Pure Sequence ✓'}
+                </div>
+                <div className="flex gap-1.5 justify-center">
+                  {['4♠', '5♠', '6♠'].map((lbl) => (
+                    <div
+                      key={lbl}
+                      className="w-10 h-14 rounded-lg bg-white text-slate-900 border border-slate-300 font-mono text-xs font-extrabold flex items-center justify-center shadow"
+                    >
+                      {lbl}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-2 rounded-lg bg-black/30 border border-amber-400/30">
+                <div className="text-[10px] font-mono text-amber-300 mb-1.5">
+                  {isDeclared ? (isBn ? 'সেট পূর্ণ · ডিক্লেয়ার!' : 'Set Locked · Declare!') : isBn ? 'সেট গঠন' : 'Form Set'}
+                </div>
+                <div className="flex gap-1.5 justify-center">
+                  {['K♥', 'K♦', step >= 1 ? 'K♣' : '7♠'].map((lbl, idx) => (
+                    <div
+                      key={idx}
+                      className="w-10 h-14 rounded-lg bg-white text-rose-600 border border-slate-300 font-mono text-xs font-extrabold flex items-center justify-center shadow"
+                    >
+                      {lbl}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="py-2 rounded-lg bg-amber-400 text-slate-950 text-center text-xs font-bold">
+              {isDeclared ? (isBn ? 'রামি ডিক্লেয়ার · ২.৪x জয়!' : 'Rummy Declared · 2.4x Win!') : isBn ? 'ডেক থেকে তাস টানুন' : 'Draw & Meld'}
+            </div>
+            <TouchPointer xPct={50} yPct={88} pressing={pressing} />
+          </div>
+        );
+      }
+
+      case 'teen_patti': {
+        const revealed = step >= 1;
+        return (
+          <div className="flex-1 p-3.5 flex flex-col justify-between relative bg-rose-950/70">
+            <div className="flex items-center justify-between text-[11px] font-mono text-amber-200">
+              <span>{isBn ? 'তিন পাত্তি' : 'Teen Patti'}</span>
+              <span className="text-amber-300 font-bold">POT {step >= 2 ? '8x' : '3x'}</span>
+            </div>
+
+            <div className="flex justify-center gap-2 my-4">
+              {['A♠', 'A♥', 'A♦'].map((c, idx) => (
+                <div
+                  key={idx}
+                  className={`w-12 h-16 rounded-lg border-2 flex items-center justify-center font-mono text-sm font-extrabold shadow-lg transition-all ${
+                    revealed ? 'bg-white text-slate-900 border-amber-300' : 'bg-indigo-900 text-amber-200 border-amber-400/50'
+                  }`}
+                >
+                  {revealed ? c : '★'}
+                </div>
+              ))}
+            </div>
+
+            <div className="py-2 rounded-lg bg-amber-400 text-slate-950 text-center text-xs font-bold">
+              {step >= 2 ? (isBn ? 'ট্রেইল! শোডাউন ২.৫x জয়' : 'Trail! Showdown 2.5x Win') : isBn ? 'See বা Blind চাল দিন' : 'Play Blind or Seen Chaal'}
+            </div>
+            <TouchPointer xPct={50} yPct={88} pressing={pressing} />
+          </div>
+        );
+      }
+
+      case 'hazari': {
+        return (
+          <div className="flex-1 p-3.5 flex flex-col justify-between relative bg-sky-950/75">
+            <div className="flex items-center justify-between text-[11px] font-mono text-sky-200">
+              <span>{isBn ? 'হাজারী (৯ তাস)' : 'Hazari 9-Card'}</span>
+              <span className="text-amber-300 font-bold">{step >= 2 ? '3/3 Sets ✓' : 'Auto Sort'}</span>
+            </div>
+
+            <div className="space-y-1.5">
+              {[
+                { label: isBn ? '১ম সেট · Trail' : 'Set 1 · Trail', cards: ['Q♠', 'Q♥', 'Q♣'] },
+                { label: isBn ? '২য় সেট · Pure' : 'Set 2 · Pure', cards: ['9♦', '10♦', 'J♦'] },
+                { label: isBn ? '৩য় সেট · Color' : 'Set 3 · Color', cards: ['A♣', '8♣', '4♣'] }
+              ].map((s, idx) => (
+                <div key={idx} className="px-2.5 py-1.5 rounded-lg bg-black/35 border border-white/15 flex items-center justify-between">
+                  <span className="text-[10px] text-amber-200 font-semibold">{s.label}</span>
+                  <div className="flex gap-1">
+                    {s.cards.map((c) => (
+                      <span key={c} className="px-1.5 py-0.5 rounded bg-white text-slate-900 font-mono text-[10px] font-bold">
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="py-2 rounded-lg bg-amber-400 text-slate-950 text-center text-xs font-bold">
+              {step >= 2 ? (isBn ? 'শোডাউন জয় ২.৪x!' : 'Showdown Victory 2.4x!') : isBn ? 'তিনটি শক্তিশালী সেট সাজান' : 'Lock 3 Winning Trios'}
+            </div>
+            <TouchPointer xPct={50} yPct={88} pressing={pressing} />
+          </div>
+        );
+      }
+
+      case 'twenty_nine': {
+        return (
+          <div className="flex-1 p-3.5 flex flex-col justify-between relative bg-emerald-950/80">
+            <div className="flex items-center justify-between text-[11px] font-mono text-emerald-200">
+              <span>{isBn ? '২৯ পার্টনারশিপ (২v২)' : '29 Partnership (2v2)'}</span>
+              <span className="text-amber-300 font-bold">{step >= 2 ? 'Team 20/19' : 'Bid 19'}</span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-black/35 border border-white/15 text-center space-y-2">
+              <div className="text-[10px] text-emerald-300 font-semibold">
+                {isBn ? 'পার্টনার (উত্তর) + আপনি (দক্ষিণ)' : 'Partner (North) + You (South)'}
+              </div>
+              <div className="flex justify-center gap-2">
+                {['J♠ (3)', '9♠ (2)', 'A♥ (1)'].map((c) => (
+                  <div key={c} className="px-2 py-2.5 rounded-lg bg-white text-slate-900 font-mono text-[11px] font-extrabold shadow">
+                    {c}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="py-2 rounded-lg bg-amber-400 text-slate-950 text-center text-xs font-bold">
+              {step >= 2 ? (isBn ? 'পার্টনারশিপ জয় · ২.১x!' : 'Team Bid Met · 2.1x Win!') : isBn ? 'গোপন ট্রাম্প প্রকাশ করুন' : 'Reveal Hidden Trump'}
+            </div>
+            <TouchPointer xPct={50} yPct={88} pressing={pressing} />
+          </div>
+        );
+      }
+
+      case 'call_bridge': {
+        return (
+          <div className="flex-1 p-3.5 flex flex-col justify-between relative bg-sky-950/80">
+            <div className="flex items-center justify-between text-[11px] font-mono text-sky-200">
+              <span>{isBn ? 'কল ব্রিজ (♠ ট্রাম্প)' : 'Call Bridge (♠ Trump)'}</span>
+              <span className="text-amber-300 font-bold">{step >= 2 ? '8/7 Tricks' : 'Call: 4'}</span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-black/35 border border-white/15 flex items-center justify-center gap-2 my-2">
+              {['A♠', 'K♠', '10♥', 'Q♥'].map((c, idx) => (
+                <div
+                  key={c}
+                  className={`w-10 h-14 rounded-lg border font-mono text-xs font-extrabold flex items-center justify-center ${
+                    idx === 0 ? 'bg-amber-300 text-slate-950 border-white scale-105 shadow-lg' : 'bg-white text-slate-900 border-slate-300'
+                  }`}
+                >
+                  {c}
+                </div>
+              ))}
+            </div>
+
+            <div className="py-2 rounded-lg bg-amber-400 text-slate-950 text-center text-xs font-bold">
+              {step >= 2 ? (isBn ? 'কল পূর্ণ · ২.২x জয়!' : 'Contract Met · 2.2x Win!') : isBn ? '২v২ পার্টনারশিপ বা ৪P সোলো' : '2v2 Partnership or 4P Solo'}
+            </div>
+            <TouchPointer xPct={50} yPct={88} pressing={pressing} />
+          </div>
+        );
+      }
     }
   };
 

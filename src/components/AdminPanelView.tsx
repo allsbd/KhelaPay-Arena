@@ -17,14 +17,17 @@ import {
   AdminCommissionRecord,
   AdminPermission,
   AdminRecord,
+  ALL_GAME_CATEGORIES,
   ALL_GAME_IDS,
   CommissionMode,
   DEFAULT_GAME_CONFIG,
   DEFAULT_GAME_SETTINGS,
   DEFAULT_PUBLIC_PANEL_SETTINGS,
+  GameCategory,
   GameControlConfig,
   GameControlSettings,
   GameId,
+  GameRoom,
   GameSessionRecord,
   GatewaySettings,
   Language,
@@ -34,13 +37,17 @@ import {
   SupportTicket,
   Tournament,
   TransactionRecord,
+  UserPrivateInfo,
   UserProfile,
   UserRole
 } from '../types';
 import { useT } from '../i18n/translations';
 import {
   adminAssignRole,
+  adminCancelMultiplayerRoom,
   adminCreateTournament,
+  adminDeleteSupportTicket,
+  adminDeleteTournament,
   adminDistributeTournamentPrizes,
   adminReviewTransaction,
   adminSaveGameSettings,
@@ -49,9 +56,14 @@ import {
   adminSendNotification,
   adminToggleUserBlock,
   adminUpdateTicketStatus,
+  adminUpdateTournament,
+  adminUpdateTransaction,
+  adminUpdateUserProfile,
   fetchUserEmailForAdmin,
+  fetchUserPrivateInfoForAdmin,
   listenToAdminCommissions,
   sendSupportMessage,
+  subscribeAllGameRooms,
   syncAndReconcileAdminCommission
 } from '../services/firestoreService';
 import { downloadCsv } from '../utils/exportCsv';
@@ -76,7 +88,12 @@ import {
   XAxis,
   YAxis
 } from 'recharts';
-import { GAME_CATALOG, mergeGameSettings, sanitizeGameControlConfig } from '../utils/gameCatalog';
+import {
+  GAME_CATALOG,
+  GAME_CATEGORY_LABELS,
+  mergeGameSettings,
+  sanitizeGameControlConfig
+} from '../utils/gameCatalog';
 import {
   BarChart3,
   BellRing,
@@ -85,12 +102,14 @@ import {
   Clock,
   Coins,
   Download,
+  Eye,
   FileSpreadsheet,
   Gamepad2,
   Globe,
   Image as ImageIcon,
   Lock,
   MessageSquare,
+  Pencil,
   Percent,
   Plus,
   Receipt,
@@ -101,6 +120,7 @@ import {
   Settings,
   Shield,
   SlidersHorizontal,
+  Swords,
   Trash2,
   TrendingUp,
   Trophy,
@@ -269,6 +289,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [allTickets, setAllTickets] = useState<SupportTicket[]>([]);
   const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
   const [gameSessions, setGameSessions] = useState<GameSessionRecord[]>([]);
+  const [allRooms, setAllRooms] = useState<GameRoom[]>([]);
+  const [cancellingRoomId, setCancellingRoomId] = useState<string | null>(null);
   const [commissionLogs, setCommissionLogs] = useState<AdminCommissionRecord[]>([]);
   const [isCommissionLedgerOpen, setIsCommissionLedgerOpen] = useState(false);
   const [isReconcilingCommissions, setIsReconcilingCommissions] = useState(false);
@@ -294,14 +316,47 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [clockTickMs, setClockTickMs] = useState(() => Date.now());
   const refreshInFlightRef = useRef(false);
 
-  // Payment filter & review note
+  // Payment filter & edit modal
   const [txStatusFilter, setTxStatusFilter] = useState<'pending' | 'all'>('pending');
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [txEditTarget, setTxEditTarget] = useState<TransactionRecord | null>(null);
+  const [txEditStatus, setTxEditStatus] = useState<TransactionRecord['status']>('completed');
+  const [txEditNote, setTxEditNote] = useState('');
+  const [savingTxEdit, setSavingTxEdit] = useState(false);
 
-  // Block modal state
+  // Block & Full User Inspect/Edit modal state
   const [blockTarget, setBlockTarget] = useState<UserProfile | null>(null);
   const [blockReason, setBlockReason] = useState('');
   const [selectedActivityUser, setSelectedActivityUser] = useState<string>('all');
+  const [userInspectTarget, setUserInspectTarget] = useState<UserProfile | null>(null);
+  const [userPrivateInfo, setUserPrivateInfo] = useState<UserPrivateInfo | null>(null);
+  const [loadingUserPrivate, setLoadingUserPrivate] = useState(false);
+  const [savingUserEdit, setSavingUserEdit] = useState(false);
+  const [userEditDraft, setUserEditDraft] = useState({
+    displayName: '',
+    username: '',
+    bio: '',
+    balance: '0',
+    lockedBalance: '0',
+    status: 'active' as 'active' | 'blocked',
+    blockReason: '',
+    activeRoomId: ''
+  });
+
+  // Tournament Edit modal state
+  const [cupEditTarget, setCupEditTarget] = useState<Tournament | null>(null);
+  const [savingCupEdit, setSavingCupEdit] = useState(false);
+  const [cupEditDraft, setCupEditDraft] = useState({
+    title: '',
+    titleBn: '',
+    gameId: 'mosaic_2048' as GameId,
+    entryFee: '25',
+    prizePool: '2500',
+    maxParticipants: '100',
+    status: 'live' as Tournament['status'],
+    rules: '',
+    rulesBn: ''
+  });
 
   // Broadcast form
   const [notifTarget, setNotifTarget] = useState<string>('ALL');
@@ -339,6 +394,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     rocketMerchant: gatewaySettings.rocketMerchant,
     minDeposit: String(gatewaySettings.minDeposit),
     minWithdraw: String(gatewaySettings.minWithdraw),
+    platformCommissionRate: String(gatewaySettings.platformCommissionRate ?? 0),
     maintenanceMode: gatewaySettings.maintenanceMode
   });
   const [gwSaveStatus, setGwSaveStatus] = useState<LiveSaveStatus>('idle');
@@ -355,6 +411,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       rocketMerchant: gatewaySettings.rocketMerchant,
       minDeposit: String(gatewaySettings.minDeposit),
       minWithdraw: String(gatewaySettings.minWithdraw),
+      platformCommissionRate: String(gatewaySettings.platformCommissionRate ?? 0),
       maintenanceMode: gatewaySettings.maintenanceMode
     });
   }, [gatewaySettings]);
@@ -515,6 +572,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         console.warn('Commissions sub-collection listener notice:', err);
       }
     );
+    const unsubRooms = subscribeAllGameRooms((rooms) => {
+      setAllRooms(rooms);
+      markSynced();
+    });
 
     return () => {
       unsubUsers();
@@ -525,6 +586,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       unsubAdmins();
       unsubSessions();
       unsubCommissions();
+      unsubRooms();
     };
   }, [adminRecord.role, commissionOwnerUid]);
 
@@ -643,7 +705,19 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           fulfilledCount += 1;
         }
         if (gatewayRes.status === 'fulfilled' && gatewayRes.value.exists()) {
-          const nextGw = gatewayRes.value.data() as GatewaySettings;
+          const rawGw = gatewayRes.value.data() as Partial<GatewaySettings>;
+          const nextGw: GatewaySettings = {
+            bkashMerchant: rawGw.bkashMerchant || '01711-009988',
+            nagadMerchant: rawGw.nagadMerchant || '01811-223344',
+            rocketMerchant: rawGw.rocketMerchant || '01911-556677',
+            minDeposit: typeof rawGw.minDeposit === 'number' ? rawGw.minDeposit : 50,
+            minWithdraw: typeof rawGw.minWithdraw === 'number' ? rawGw.minWithdraw : 100,
+            platformCommissionRate:
+              typeof rawGw.platformCommissionRate === 'number' ? rawGw.platformCommissionRate : 0,
+            maintenanceMode: Boolean(rawGw.maintenanceMode),
+            updatedBy: rawGw.updatedBy || 'system',
+            updatedAt: rawGw.updatedAt
+          };
           syncedSystem.gatewaySettings = nextGw;
           if (!isAuto) {
             setGwForm({
@@ -652,6 +726,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               rocketMerchant: nextGw.rocketMerchant,
               minDeposit: String(nextGw.minDeposit),
               minWithdraw: String(nextGw.minWithdraw),
+              platformCommissionRate: String(nextGw.platformCommissionRate),
               maintenanceMode: nextGw.maintenanceMode
             });
           }
@@ -1054,6 +1129,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
   const gameNames: Record<GameId, string> = {
     cards21: t.games.cards21.name,
+    rummy: t.games.rummy.name,
+    teen_patti: t.games.teenPatti.name,
+    hazari: t.games.hazari.name,
+    twenty_nine: t.games.twentyNine.name,
+    call_bridge: t.games.callBridge.name,
     treasure_grid: t.games.treasureGrid.name,
     mosaic_2048: t.games.mosaic2048.name,
     speed_blitz: t.games.speedBlitz.name,
@@ -1071,7 +1151,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     ALL_GAME_IDS.forEach((gId) => {
       sanitizedGames[gId] = sanitizeGameControlConfig(
         draft.games?.[gId],
-        GAME_CATALOG[gId].defaultSortOrder
+        GAME_CATALOG[gId].defaultSortOrder,
+        GAME_CATALOG[gId].defaultCategory
       );
     });
     const safeGlobalCommission = Math.max(
@@ -1253,15 +1334,23 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   }, [persistPublicForm]);
 
   const sanitizeGatewayDraft = useCallback(
-    (draft: typeof gwForm): GatewaySettings => ({
-      bkashMerchant: (draft.bkashMerchant || '').trim().slice(0, 20),
-      nagadMerchant: (draft.nagadMerchant || '').trim().slice(0, 20),
-      rocketMerchant: (draft.rocketMerchant || '').trim().slice(0, 20),
-      minDeposit: Math.max(10, Math.round(Number(draft.minDeposit) || 50)),
-      minWithdraw: Math.max(50, Math.round(Number(draft.minWithdraw) || 100)),
-      maintenanceMode: Boolean(draft.maintenanceMode),
-      updatedBy: currentUser.uid
-    }),
+    (draft: typeof gwForm): GatewaySettings => {
+      const rawRate = Number(draft.platformCommissionRate);
+      const platformCommissionRate = Math.max(
+        0,
+        Math.min(50, Number((Number.isFinite(rawRate) ? rawRate : 0).toFixed(2)))
+      );
+      return {
+        bkashMerchant: (draft.bkashMerchant || '').trim().slice(0, 20),
+        nagadMerchant: (draft.nagadMerchant || '').trim().slice(0, 20),
+        rocketMerchant: (draft.rocketMerchant || '').trim().slice(0, 20),
+        minDeposit: Math.max(10, Math.round(Number(draft.minDeposit) || 50)),
+        minWithdraw: Math.max(50, Math.round(Number(draft.minWithdraw) || 100)),
+        platformCommissionRate,
+        maintenanceMode: Boolean(draft.maintenanceMode),
+        updatedBy: currentUser.uid
+      };
+    },
     [currentUser.uid]
   );
 
@@ -1434,6 +1523,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         ...prev.games,
         [gId]: {
           ...DEFAULT_GAME_CONFIG,
+          category: GAME_CATALOG[gId].defaultCategory,
           featured: DEFAULT_GAME_SETTINGS.games[gId].featured,
           sortOrder: GAME_CATALOG[gId].defaultSortOrder
         }
@@ -1449,14 +1539,123 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     });
   };
 
-  const handleApplyGlobalCommissionToAll = () => {
+  const openUserInspectModal = async (u: UserProfile) => {
+    setUserInspectTarget(u);
+    setUserEditDraft({
+      displayName: u.displayName,
+      username: u.username,
+      bio: u.bio || '',
+      balance: String(u.balance),
+      lockedBalance: String(u.lockedBalance),
+      status: u.status,
+      blockReason: u.blockReason || '',
+      activeRoomId: u.activeRoomId || ''
+    });
+    setUserPrivateInfo(null);
+    setLoadingUserPrivate(true);
+    try {
+      const priv = await fetchUserPrivateInfoForAdmin(u.uid);
+      setUserPrivateInfo(priv);
+    } finally {
+      setLoadingUserPrivate(false);
+    }
+  };
+
+  const handleSaveUserEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userInspectTarget) return;
+    setSavingUserEdit(true);
+    try {
+      await adminUpdateUserProfile(
+        userInspectTarget.uid,
+        {
+          displayName: userEditDraft.displayName,
+          username: userEditDraft.username,
+          bio: userEditDraft.bio,
+          balance: Number(userEditDraft.balance),
+          lockedBalance: Number(userEditDraft.lockedBalance),
+          status: userEditDraft.status,
+          blockReason: userEditDraft.blockReason,
+          activeRoomId: userEditDraft.activeRoomId
+        },
+        { uid: currentUser.uid, username: currentUser.username }
+      );
+      setUserInspectTarget(null);
+      onNotifyToast(
+        lang === 'bn' ? 'ইউজার প্রোফাইল ও ব্যালেন্স আপডেট হয়েছে!' : 'User profile & wallet updated!',
+        'success'
+      );
+    } catch (err) {
+      onNotifyToast(err instanceof Error ? err.message : 'Failed to update user', 'error');
+    } finally {
+      setSavingUserEdit(false);
+    }
+  };
+
+  const handleSaveTxEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!txEditTarget) return;
+    setSavingTxEdit(true);
+    try {
+      await adminUpdateTransaction(
+        txEditTarget.txId,
+        { status: txEditStatus, note: txEditNote },
+        { uid: currentUser.uid, username: currentUser.username }
+      );
+      setTxEditTarget(null);
+      onNotifyToast(
+        lang === 'bn' ? 'ট্রানজ্যাকশন আপডেট হয়েছে!' : 'Transaction updated!',
+        'success'
+      );
+    } catch (err) {
+      onNotifyToast(err instanceof Error ? err.message : 'Failed to update transaction', 'error');
+    } finally {
+      setSavingTxEdit(false);
+    }
+  };
+
+  const handleSaveCupEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cupEditTarget) return;
+    setSavingCupEdit(true);
+    try {
+      await adminUpdateTournament(
+        cupEditTarget.id,
+        {
+          title: cupEditDraft.title,
+          titleBn: cupEditDraft.titleBn,
+          gameId: cupEditDraft.gameId,
+          entryFee: Number(cupEditDraft.entryFee) || 0,
+          prizePool: Number(cupEditDraft.prizePool) || 500,
+          maxParticipants: Number(cupEditDraft.maxParticipants) || 50,
+          status: cupEditDraft.status,
+          rules: cupEditDraft.rules,
+          rulesBn: cupEditDraft.rulesBn
+        },
+        { uid: currentUser.uid, username: currentUser.username }
+      );
+      setCupEditTarget(null);
+      onNotifyToast(
+        lang === 'bn' ? 'টুর্নামেন্ট আপডেট হয়েছে!' : 'Tournament updated!',
+        'success'
+      );
+    } catch (err) {
+      onNotifyToast(err instanceof Error ? err.message : 'Failed to update tournament', 'error');
+    } finally {
+      setSavingCupEdit(false);
+    }
+  };
+
+  const handleApplyGlobalCommissionToAll = (overrideRate?: unknown) => {
     const prev = gameLatestRef.current;
-    const rate = Math.max(0, Math.min(50, Number(Number(prev.globalCommissionPercent || 0).toFixed(2))));
+    const rawRate = typeof overrideRate === 'number' ? overrideRate : prev.globalCommissionPercent;
+    const rate = Math.max(0, Math.min(50, Number(Number(rawRate || 0).toFixed(2))));
     const nextGames = { ...prev.games };
     ALL_GAME_IDS.forEach((gId) => {
       nextGames[gId] = { ...nextGames[gId], adminCommissionPercent: rate };
     });
     const next = { ...prev, globalCommissionPercent: rate, games: nextGames };
+    gameLatestRef.current = next;
     setGameForm(next);
     persistGameForm(next, {
       immediate: true,
@@ -1657,9 +1856,26 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   </div>
                   <p className="text-xs text-slate-300 mt-1 max-w-xl">
                     {lang === 'bn'
-                      ? 'প্লেয়ারদের গেমিং রাউন্ড ও মাল্টিপ্লেয়ার ম্যাচ পটের উইনিং/স্টেক কমিশন সরাসরি অ্যাডমিন ডকুমেন্টে সঞ্চিত এবং সাব-কালেকশনে রেকর্ডকৃত।'
-                      : 'Accumulated commission automatically collected from solo game outcomes and multiplayer match pots into the admin document & sub-collection.'}
+                      ? 'প্লেয়ারদের গেমিং রাউন্ড, মাল্টিপ্লেয়ার রুম ও লেনদেনের প্ল্যাটফর্ম কমিশন সরাসরি অ্যাডমিন ডকুমেন্টে সঞ্চিত এবং সাব-কালেকশনে রেকর্ডকৃত।'
+                      : 'Accumulated commission automatically collected from solo game outcomes, multiplayer match pots, and platform transactions into the admin document & sub-collection.'}
                   </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-emerald-950/80 border border-emerald-700/50 text-emerald-300">
+                      {lang === 'bn' ? 'প্ল্যাটফর্ম লেনদেন কমিশন হার:' : 'Platform Tx Commission Rate:'}{' '}
+                      <strong className="text-white">
+                        {Number(gatewaySettings.platformCommissionRate ?? 0)}%
+                      </strong>
+                    </span>
+                    {hasPerm('manage_roles') && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('settings')}
+                        className="text-[11px] font-semibold text-emerald-300 hover:text-white underline cursor-pointer"
+                      >
+                        {lang === 'bn' ? 'হার পরিবর্তন করুন →' : 'Configure Rate →'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1956,35 +2172,79 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       <td className="py-3 px-4 font-medium">@{tx.username}</td>
                       <td className="py-3 px-4 capitalize text-xs">{tx.type.replace('_', ' ')}</td>
                       <td className="py-3 px-4 text-xs font-mono">
-                        {tx.gateway.toUpperCase()} {tx.accountNumber ? `· ${tx.accountNumber}` : ''}
+                        <div>{tx.gateway.toUpperCase()} {tx.accountNumber ? `· ${tx.accountNumber}` : ''}</div>
+                        {tx.note && (
+                          <div className="text-[10px] font-sans text-slate-400 truncate max-w-[200px]" title={tx.note}>
+                            {tx.note}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs">{tx.referenceId}</td>
                       <td className="py-3 px-4 text-right font-mono font-bold tabular-nums">
-                        ৳{tx.amount.toFixed(2)}
+                        <div>৳{tx.amount.toFixed(2)}</div>
+                        {(() => {
+                          const effectiveRate =
+                            typeof tx.commissionRate === 'number'
+                              ? tx.commissionRate
+                              : tx.status === 'pending' && (tx.type === 'deposit' || tx.type === 'withdrawal')
+                              ? Number(gatewaySettings.platformCommissionRate ?? 0)
+                              : 0;
+                          const effectiveFee =
+                            typeof tx.commissionAmount === 'number'
+                              ? tx.commissionAmount
+                              : Number(((tx.amount * effectiveRate) / 100).toFixed(2));
+                          const effectiveNet =
+                            typeof tx.netAmount === 'number'
+                              ? tx.netAmount
+                              : Number(Math.max(0, tx.amount - effectiveFee).toFixed(2));
+                          if (effectiveFee <= 0 || (tx.type !== 'deposit' && tx.type !== 'withdrawal')) {
+                            return null;
+                          }
+                          return (
+                            <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                              {lang === 'bn' ? 'ফি' : 'Fee'} ৳{effectiveFee.toFixed(2)} ({effectiveRate}%) ·{' '}
+                              {lang === 'bn' ? 'নিট' : 'Net'} ৳{effectiveNet.toFixed(2)}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {tx.status === 'pending' ? (
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              disabled={reviewingId === tx.txId}
-                              onClick={() => handleReviewTx(tx, 'approved')}
-                              className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              Approve
-                            </button>
-                            <button
-                              disabled={reviewingId === tx.txId}
-                              onClick={() => handleReviewTx(tx, 'rejected')}
-                              className="px-3 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                              Reject
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-xs font-semibold capitalize text-slate-500">{tx.status}</span>
-                        )}
+                        <div className="inline-flex items-center gap-2">
+                          {tx.status === 'pending' ? (
+                            <>
+                              <button
+                                disabled={reviewingId === tx.txId}
+                                onClick={() => handleReviewTx(tx, 'approved')}
+                                className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                Approve
+                              </button>
+                              <button
+                                disabled={reviewingId === tx.txId}
+                                onClick={() => handleReviewTx(tx, 'rejected')}
+                                className="px-3 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                                Reject
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-xs font-semibold capitalize text-slate-500">{tx.status}</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTxEditTarget(tx);
+                              setTxEditStatus(tx.status);
+                              setTxEditNote(tx.note || '');
+                            }}
+                            title={lang === 'bn' ? 'সম্পাদনা করুন' : 'Edit status / note'}
+                            className="p-1.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -2032,7 +2292,12 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       </td>
                       <td className="py-3 px-4 text-xs font-mono">{u.role}</td>
                       <td className="py-3 px-4 text-right font-mono font-bold tabular-nums">
-                        ৳{u.balance.toFixed(2)}
+                        <div>৳{u.balance.toFixed(2)}</div>
+                        {u.lockedBalance > 0 && (
+                          <div className="text-[10px] font-normal text-amber-600 dark:text-amber-400">
+                            Locked ৳{u.lockedBalance.toFixed(2)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums">{u.gamesPlayed}</td>
                       <td className="py-3 px-4 text-xs font-semibold">
@@ -2041,7 +2306,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openUserInspectModal(u)}
+                            className="px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            {lang === 'bn' ? 'দেখুন / এডিট' : 'Inspect & Edit'}
+                          </button>
                           <button
                             onClick={() => setSelectedActivityUser(u.uid)}
                             className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 text-xs cursor-pointer"
@@ -2140,8 +2413,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {lang === 'bn'
-                    ? 'সকল ১১টি গেমের নাম, বিবরণ, আইকন, স্টেক সীমা, পেআউট স্কেল এবং এডমিন কমিশন (%) রিয়েল-টাইমে কাস্টমাইজ করুন।'
-                    : 'Customize titles, descriptions, icons, stake limits, payout scale, sort order, and admin commission (%) across all 11 games in real time.'}
+                    ? `সকল ${ALL_GAME_IDS.length}টি গেমের ক্যাটাগরি, নাম, বিবরণ, আইকন, স্টেক সীমা, পেআউট স্কেল এবং এডমিন কমিশন (%) রিয়েল-টাইমে কাস্টমাইজ করুন।`
+                    : `Customize categories, titles, descriptions, icons, stake limits, payout scale, sort order, and admin commission (%) across all ${ALL_GAME_IDS.length} games in real time.`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2507,7 +2780,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                             <span className="font-mono">{gId}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{lang === 'bn' ? catalogItem.categoryBn : catalogItem.categoryEn}</span>
+                            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                              {lang === 'bn'
+                                ? GAME_CATEGORY_LABELS[cfg.category || catalogItem.defaultCategory].bn
+                                : GAME_CATEGORY_LABELS[cfg.category || catalogItem.defaultCategory].en}
+                            </span>
                             <button
                               type="button"
                               onClick={() => handleResetSingleGame(gId)}
@@ -2540,6 +2817,28 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           {lang === 'bn' ? 'নেট:' : 'Net:'} ৳{houseMargin.toFixed(2)}
                         </div>
                       </div>
+                    </div>
+
+                    {/* Category Selector */}
+                    <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
+                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        {lang === 'bn' ? 'গেম ক্যাটাগরি' : 'Game Category'}
+                      </span>
+                      <select
+                        value={cfg.category || catalogItem.defaultCategory}
+                        onChange={(e) =>
+                          updateGameControlField(gId, 'category', e.target.value as GameCategory, true)
+                        }
+                        className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold cursor-pointer"
+                      >
+                        {ALL_GAME_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {lang === 'bn'
+                              ? GAME_CATEGORY_LABELS[cat].bn
+                              : GAME_CATEGORY_LABELS[cat].en}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     {/* Quick Status Switches */}
@@ -2906,6 +3205,128 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   </div>
                 );
               })}
+          </div>
+
+          {/* Live Multiplayer Rooms Inspector & Force Cancel */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  <Swords className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-display font-semibold text-sm">
+                    {lang === 'bn' ? 'লাইভ মাল্টিপ্লেয়ার রুম মনিটর ও নিয়ন্ত্রণ' : 'Live Multiplayer Rooms Monitor & Control'}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {lang === 'bn'
+                      ? 'সকল ফ্রেন্ড ও মাল্টিপ্লেয়ার রুম দেখুন এবং আটকে যাওয়া রুম বাতিল করে খেলোয়াড়দের স্টেক রিফান্ড করুন।'
+                      : 'Inspect all live/recent friend rooms and force-cancel stuck rooms to refund locked player stakes.'}
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-mono text-slate-500">
+                {allRooms.filter((r) => r.status === 'waiting' || r.status === 'playing').length}{' '}
+                {lang === 'bn' ? 'সক্রিয় রুম' : 'active'} / {allRooms.length}{' '}
+                {lang === 'bn' ? 'মোট' : 'total'}
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-slate-500 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40">
+                    <th className="py-2.5 px-3">Code / Game</th>
+                    <th className="py-2.5 px-3">Host</th>
+                    <th className="py-2.5 px-3">Players</th>
+                    <th className="py-2.5 px-3 text-right">Stake / Pot</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {allRooms.slice(0, 20).map((rm) => (
+                    <tr key={rm.id}>
+                      <td className="py-2.5 px-3 font-mono">
+                        <div className="font-bold text-slate-900 dark:text-white">{rm.roomCode}</div>
+                        <div className="text-[11px] text-slate-500">{gameNames[rm.gameId] || rm.gameId}</div>
+                      </td>
+                      <td className="py-2.5 px-3">@{rm.hostUsername}</td>
+                      <td className="py-2.5 px-3 font-mono">
+                        {rm.seats.length}/{rm.maxPlayers} ({rm.playerUids.length} human)
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                        <div>৳{rm.stake}</div>
+                        <div className="text-[10px] text-emerald-600 dark:text-emerald-400">Pot ৳{rm.totalPot}</div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span
+                          className={`px-2 py-0.5 rounded font-semibold uppercase text-[10px] ${
+                            rm.status === 'playing'
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : rm.status === 'waiting'
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              : rm.status === 'cancelled'
+                              ? 'bg-rose-500/15 text-rose-600'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                          }`}
+                        >
+                          {rm.status}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {(rm.status === 'waiting' || rm.status === 'playing') ? (
+                          <button
+                            type="button"
+                            disabled={cancellingRoomId === rm.id}
+                            onClick={async () => {
+                              setCancellingRoomId(rm.id);
+                              try {
+                                await adminCancelMultiplayerRoom(rm.id, {
+                                  uid: currentUser.uid,
+                                  username: currentUser.username
+                                });
+                                onNotifyToast(
+                                  lang === 'bn'
+                                    ? `রুম ${rm.roomCode} বাতিল করে স্টেক রিফান্ড করা হয়েছে!`
+                                    : `Room ${rm.roomCode} cancelled & stakes refunded!`,
+                                  'success'
+                                );
+                              } catch (err) {
+                                onNotifyToast(
+                                  err instanceof Error ? err.message : 'Failed to cancel room',
+                                  'error'
+                                );
+                              } finally {
+                                setCancellingRoomId(null);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            {cancellingRoomId === rm.id
+                              ? '...'
+                              : lang === 'bn'
+                              ? 'বাতিল ও রিফান্ড'
+                              : 'Cancel & Refund'}
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 font-mono">
+                            {rm.winnerUsername ? `@${rm.winnerUsername}` : '—'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {allRooms.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-6 text-center text-slate-500">
+                        {lang === 'bn' ? 'কোনো মাল্টিপ্লেয়ার রুম পাওয়া যায়নি।' : 'No multiplayer rooms recorded yet.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </form>
       )}
@@ -3521,17 +3942,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               onChange={(e) => setCupGame(e.target.value as GameId)}
               className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
             >
-              <option value="ludo_arena">Royal Ludo Arena</option>
-              <option value="sholo_guti">Sholo Guti (16 Beads)</option>
-              <option value="carrom_clash">Carrom Clash</option>
-              <option value="snakes_ladders">Snakes &amp; Ladders</option>
-              <option value="mosaic_2048">Tile 2048 Clash</option>
-              <option value="cards21">Royal 21 Card Duel</option>
-              <option value="treasure_grid">Emerald Vault Grid</option>
-              <option value="speed_blitz">Speed Math Blitz</option>
-              <option value="memory_flip">Pattern Memory Matrix</option>
-              <option value="dice_duel">Tactical Dice Duel</option>
-              <option value="color_reflex">Chroma Reflex Sprint</option>
+              {ALL_GAME_IDS.map((gId) => (
+                <option key={gId} value={gId}>
+                  {gameNames[gId] || GAME_CATALOG[gId].defaultNameEn}
+                </option>
+              ))}
             </select>
             <div className="grid grid-cols-3 gap-2">
               <input
@@ -3596,38 +4011,87 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         </div>
                       </div>
                     </div>
-                  {cup.status !== 'completed' && (
-                    <button
-                      type="button"
-                      disabled={finalizingCupId === cup.id}
-                      onClick={async () => {
-                        setFinalizingCupId(cup.id);
-                        try {
-                          await adminDistributeTournamentPrizes(cup, currentUser.uid);
-                          onNotifyToast(
-                            lang === 'bn'
-                              ? 'টুর্নামেন্ট পুরস্কার তাৎক্ষণিক বিতরণ করা হয়েছে!'
-                              : 'Tournament finalized & Top 3 prizes awarded!',
-                            'success'
-                          );
-                        } catch (err) {
-                          onNotifyToast(
-                            err instanceof Error ? err.message : 'Failed to finalize tournament',
-                            'error'
-                          );
-                        } finally {
-                          setFinalizingCupId(null);
-                        }
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      {finalizingCupId === cup.id
-                        ? t.common.loading
-                        : lang === 'bn'
-                        ? 'চূড়ান্ত ও পুরস্কার দিন'
-                        : 'Finalize & Award Top 3'}
-                    </button>
-                  )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCupEditTarget(cup);
+                          setCupEditDraft({
+                            title: cup.title,
+                            titleBn: cup.titleBn,
+                            gameId: cup.gameId,
+                            entryFee: String(cup.entryFee),
+                            prizePool: String(cup.prizePool),
+                            maxParticipants: String(cup.maxParticipants),
+                            status: cup.status,
+                            rules: cup.rules,
+                            rulesBn: cup.rulesBn
+                          });
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        {lang === 'bn' ? 'এডিট' : 'Edit'}
+                      </button>
+                      {cup.status !== 'completed' && (
+                        <button
+                          type="button"
+                          disabled={finalizingCupId === cup.id}
+                          onClick={async () => {
+                            setFinalizingCupId(cup.id);
+                            try {
+                              await adminDistributeTournamentPrizes(cup, currentUser.uid);
+                              onNotifyToast(
+                                lang === 'bn'
+                                  ? 'টুর্নামেন্ট পুরস্কার তাৎক্ষণিক বিতরণ করা হয়েছে!'
+                                  : 'Tournament finalized & Top 3 prizes awarded!',
+                                'success'
+                              );
+                            } catch (err) {
+                              onNotifyToast(
+                                err instanceof Error ? err.message : 'Failed to finalize tournament',
+                                'error'
+                              );
+                            } finally {
+                              setFinalizingCupId(null);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {finalizingCupId === cup.id
+                            ? t.common.loading
+                            : lang === 'bn'
+                            ? 'চূড়ান্ত ও পুরস্কার দিন'
+                            : 'Finalize & Award Top 3'}
+                        </button>
+                      )}
+                      {adminRecord.role === 'super_admin' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await adminDeleteTournament(cup.id, cup.title, {
+                                uid: currentUser.uid,
+                                username: currentUser.username
+                              });
+                              onNotifyToast(
+                                lang === 'bn' ? 'টুর্নামেন্ট মুছে ফেলা হয়েছে।' : 'Tournament deleted.',
+                                'info'
+                              );
+                            } catch (err) {
+                              onNotifyToast(
+                                err instanceof Error ? err.message : 'Delete failed',
+                                'error'
+                              );
+                            }
+                          }}
+                          title={lang === 'bn' ? 'মুছে ফেলুন' : 'Delete tournament'}
+                          className="p-1.5 rounded-lg border border-rose-500/30 text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -3769,6 +4233,33 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                         >
                           Mark Resolved
+                        </button>
+                      )}
+                      {adminRecord.role === 'super_admin' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await adminDeleteSupportTicket(liveTicket.id, {
+                                uid: currentUser.uid,
+                                username: currentUser.username
+                              });
+                              setSelectedTicket(null);
+                              onNotifyToast(
+                                lang === 'bn' ? 'টিকেট মুছে ফেলা হয়েছে।' : 'Ticket deleted.',
+                                'info'
+                              );
+                            } catch (err) {
+                              onNotifyToast(
+                                err instanceof Error ? err.message : 'Failed to delete ticket',
+                                'error'
+                              );
+                            }
+                          }}
+                          className="p-1.5 rounded border border-rose-500/30 text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                          title={lang === 'bn' ? 'টিকেট মুছুন' : 'Delete ticket'}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
@@ -4046,6 +4537,120 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 />
               </div>
             </div>
+
+            {/* Platform-Wide Commission Rate */}
+            <div className="p-4 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label
+                    htmlFor="platform-commission-rate-input"
+                    className="block text-xs font-semibold text-slate-900 dark:text-white"
+                  >
+                    {lang === 'bn'
+                      ? 'প্ল্যাটফর্ম-ব্যাপী কমিশন হার (%)'
+                      : 'Platform-Wide Commission Rate (%)'}
+                  </label>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                    {lang === 'bn'
+                      ? 'systemConfig/gatewaySettings ডকুমেন্টে সংরক্ষিত হয় এবং ভবিষ্যতের সকল ডিপোজিট ও উইথড্রয়াল লেনদেনে স্বয়ংক্রিয়ভাবে প্রযোজ্য হয় (০% – ৫০%)।'
+                      : 'Saved to systemConfig/gatewaySettings and applied automatically to all future deposits & withdrawals (0% – 50%).'}
+                  </p>
+                </div>
+                <span className="px-2 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 font-mono text-xs font-bold tabular-nums">
+                  {(() => {
+                    const n = Number(gwForm.platformCommissionRate);
+                    const safe = Math.max(0, Math.min(50, Number.isFinite(n) ? n : 0));
+                    return `${safe.toFixed(safe % 1 === 0 ? 0 : 2)}%`;
+                  })()}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-36">
+                  <input
+                    id="platform-commission-rate-input"
+                    type="number"
+                    min={0}
+                    max={50}
+                    step="0.1"
+                    value={gwForm.platformCommissionRate}
+                    onChange={(e) => {
+                      const next = {
+                        ...gwLatestRef.current,
+                        platformCommissionRate: e.target.value
+                      };
+                      gwLatestRef.current = next;
+                      setGwForm(next);
+                      persistGatewayForm(next, { immediate: false, skipAuditLog: true });
+                    }}
+                    onBlur={flushGatewayPending}
+                    className="w-full pl-3 pr-7 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400 pointer-events-none">
+                    %
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[0, 1.5, 2.5, 5, 10].map((preset) => {
+                    const isActive = Number(gwForm.platformCommissionRate) === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          const next = {
+                            ...gwLatestRef.current,
+                            platformCommissionRate: String(preset)
+                          };
+                          gwLatestRef.current = next;
+                          setGwForm(next);
+                          persistGatewayForm(next, { immediate: true });
+                        }}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold cursor-pointer transition ${
+                          isActive
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {preset}%
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(() => {
+                const rawRate = Number(gwForm.platformCommissionRate);
+                const rate = Math.max(
+                  0,
+                  Math.min(50, Number((Number.isFinite(rawRate) ? rawRate : 0).toFixed(2)))
+                );
+                const sampleGross = 1000;
+                const sampleFee = Number(((sampleGross * rate) / 100).toFixed(2));
+                const sampleNet = Number((sampleGross - sampleFee).toFixed(2));
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/70 dark:border-emerald-900/50 text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                    <span>
+                      {lang === 'bn'
+                        ? `উদাহরণ (৳১,০০০ লেনদেন): ফি ৳${sampleFee.toFixed(2)} · নিট ৳${sampleNet.toFixed(2)}`
+                        : `Preview (৳1,000 tx): Fee ৳${sampleFee.toFixed(2)} · Net ৳${sampleNet.toFixed(2)}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleApplyGlobalCommissionToAll(rate);
+                      }}
+                      className="font-sans font-semibold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+                    >
+                      {lang === 'bn'
+                        ? `সব ${ALL_GAME_IDS.length}টি গেমেও এই হার প্রয়োগ করুন →`
+                        : `Also sync rate to all ${ALL_GAME_IDS.length} games →`}
+                    </button>
+                  </div>
+                );
+              })()}
+            </div>
           </div>
           <button
             type="submit"
@@ -4054,6 +4659,369 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             {lang === 'bn' ? 'এখনই সংরক্ষণ করুন' : 'Save Gateway Settings'}
           </button>
         </form>
+      )}
+
+      {/* User Full Inspect & Edit Modal */}
+      {userInspectTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSaveUserEdit}
+            className="max-w-xl w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 my-auto shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="font-display font-bold text-base">
+                  {lang === 'bn' ? 'খেলোয়াড় পরিদর্শন ও সম্পাদনা' : 'Inspect & Edit Player'} — @{userInspectTarget.username}
+                </h3>
+                <div className="text-[11px] font-mono text-slate-500 mt-0.5">UID: {userInspectTarget.uid}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUserInspectTarget(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Private PII & Account Telemetry Panel */}
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+              <div className="font-semibold text-slate-700 dark:text-slate-200">
+                {lang === 'bn' ? 'ব্যক্তিগত ও পেমেন্ট তথ্য (PII)' : 'Private & Payment Information (PII)'}
+              </div>
+              {loadingUserPrivate ? (
+                <div className="text-slate-500">{t.common.loading}</div>
+              ) : userPrivateInfo ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px]">
+                  <div>Email: <span className="text-slate-900 dark:text-white">{userPrivateInfo.email}</span></div>
+                  <div>2FA: <span className="text-slate-900 dark:text-white">{userPrivateInfo.twoFactorEnabled ? 'Enabled' : 'Disabled'}</span></div>
+                  <div>bKash: <span className="text-slate-900 dark:text-white">{userPrivateInfo.bkashNumber || '—'}</span></div>
+                  <div>Nagad: <span className="text-slate-900 dark:text-white">{userPrivateInfo.nagadNumber || '—'}</span></div>
+                  <div>Rocket: <span className="text-slate-900 dark:text-white">{userPrivateInfo.rocketNumber || '—'}</span></div>
+                  <div>Referral: <span className="text-slate-900 dark:text-white">{userInspectTarget.referralCode || '—'} ({userInspectTarget.referralCount || 0})</span></div>
+                </div>
+              ) : (
+                <div className="text-slate-500">Private info document unavailable.</div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Display Name</label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={userEditDraft.displayName}
+                  onChange={(e) => setUserEditDraft((d) => ({ ...d, displayName: e.target.value }))}
+                  required
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Username</label>
+                <input
+                  type="text"
+                  maxLength={30}
+                  value={userEditDraft.username}
+                  onChange={(e) => setUserEditDraft((d) => ({ ...d, username: e.target.value }))}
+                  required
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Wallet Balance (৳)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  max={10000000}
+                  value={userEditDraft.balance}
+                  onChange={(e) => setUserEditDraft((d) => ({ ...d, balance: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Locked Balance (৳)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  max={10000000}
+                  value={userEditDraft.lockedBalance}
+                  onChange={(e) => setUserEditDraft((d) => ({ ...d, lockedBalance: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Account Status</label>
+                <select
+                  value={userEditDraft.status}
+                  onChange={(e) =>
+                    setUserEditDraft((d) => ({ ...d, status: e.target.value as 'active' | 'blocked' }))
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                >
+                  <option value="active">Active</option>
+                  <option value="blocked">Blocked</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Active Room ID</label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={userEditDraft.activeRoomId}
+                    onChange={(e) => setUserEditDraft((d) => ({ ...d, activeRoomId: e.target.value }))}
+                    placeholder="Empty"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                  />
+                  {userEditDraft.activeRoomId && (
+                    <button
+                      type="button"
+                      onClick={() => setUserEditDraft((d) => ({ ...d, activeRoomId: '' }))}
+                      className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {userEditDraft.status === 'blocked' && (
+              <div className="text-xs">
+                <label className="block font-medium text-slate-500 mb-1">Block Reason</label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={userEditDraft.blockReason}
+                  onChange={(e) => setUserEditDraft((d) => ({ ...d, blockReason: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+            )}
+
+            <div className="text-xs">
+              <label className="block font-medium text-slate-500 mb-1">Bio</label>
+              <input
+                type="text"
+                maxLength={240}
+                value={userEditDraft.bio}
+                onChange={(e) => setUserEditDraft((d) => ({ ...d, bio: e.target.value }))}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setUserInspectTarget(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
+              >
+                {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={savingUserEdit}
+                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {savingUserEdit ? t.common.loading : lang === 'bn' ? 'পরিবর্তন সংরক্ষণ' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Transaction Edit Modal */}
+      {txEditTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveTxEdit}
+            className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+          >
+            <h3 className="font-display font-bold text-base">
+              {lang === 'bn' ? 'লেনদেন সম্পাদনা' : 'Edit Transaction'}: {txEditTarget.referenceId}
+            </h3>
+            <div className="text-xs font-mono text-slate-500">
+              @{txEditTarget.username} · {txEditTarget.type} · ৳{txEditTarget.amount.toFixed(2)}
+            </div>
+            <div className="text-xs">
+              <label className="block font-medium text-slate-500 mb-1">Status</label>
+              <select
+                value={txEditStatus}
+                onChange={(e) => setTxEditStatus(e.target.value as TransactionRecord['status'])}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              >
+                <option value="pending">pending</option>
+                <option value="approved">approved</option>
+                <option value="rejected">rejected</option>
+                <option value="completed">completed</option>
+              </select>
+            </div>
+            <div className="text-xs">
+              <label className="block font-medium text-slate-500 mb-1">Admin Note</label>
+              <textarea
+                rows={3}
+                maxLength={240}
+                value={txEditNote}
+                onChange={(e) => setTxEditNote(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTxEditTarget(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingTxEdit}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {savingTxEdit ? t.common.loading : 'Save'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Tournament Edit Modal */}
+      {cupEditTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSaveCupEdit}
+            className="max-w-lg w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-3 my-auto"
+          >
+            <h3 className="font-display font-bold text-base">
+              {lang === 'bn' ? 'টুর্নামেন্ট সম্পাদনা' : 'Edit Tournament'}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Title (EN)</label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={cupEditDraft.title}
+                  onChange={(e) => setCupEditDraft((d) => ({ ...d, title: e.target.value }))}
+                  required
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Title (বাংলা)</label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={cupEditDraft.titleBn}
+                  onChange={(e) => setCupEditDraft((d) => ({ ...d, titleBn: e.target.value }))}
+                  required
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Game</label>
+                <select
+                  value={cupEditDraft.gameId}
+                  onChange={(e) => setCupEditDraft((d) => ({ ...d, gameId: e.target.value as GameId }))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                >
+                  {ALL_GAME_IDS.map((gId) => (
+                    <option key={gId} value={gId}>
+                      {gameNames[gId] || GAME_CATALOG[gId].defaultNameEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Status</label>
+                <select
+                  value={cupEditDraft.status}
+                  onChange={(e) =>
+                    setCupEditDraft((d) => ({ ...d, status: e.target.value as Tournament['status'] }))
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                >
+                  <option value="upcoming">upcoming</option>
+                  <option value="live">live</option>
+                  <option value="completed">completed</option>
+                  <option value="cancelled">cancelled</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Entry ৳</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={cupEditDraft.entryFee}
+                  onChange={(e) => setCupEditDraft((d) => ({ ...d, entryFee: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Prize Pool ৳</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={cupEditDraft.prizePool}
+                  onChange={(e) => setCupEditDraft((d) => ({ ...d, prizePool: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-500 mb-1">Max Players</label>
+                <input
+                  type="number"
+                  min={2}
+                  max={500}
+                  value={cupEditDraft.maxParticipants}
+                  onChange={(e) => setCupEditDraft((d) => ({ ...d, maxParticipants: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
+            </div>
+            <div className="text-xs">
+              <label className="block font-medium text-slate-500 mb-1">Rules (EN)</label>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={cupEditDraft.rules}
+                onChange={(e) => setCupEditDraft((d) => ({ ...d, rules: e.target.value }))}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+            <div className="text-xs">
+              <label className="block font-medium text-slate-500 mb-1">Rules (বাংলা)</label>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={cupEditDraft.rulesBn}
+                onChange={(e) => setCupEditDraft((d) => ({ ...d, rulesBn: e.target.value }))}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCupEditTarget(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingCupEdit}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {savingCupEdit ? t.common.loading : 'Save Tournament'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Block User Modal */}
@@ -4317,8 +5285,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="flex-1 overflow-y-auto max-h-[50vh] p-0">
               {(() => {
                 const filtered = commissionLogs.filter((log) => {
-                  if (commFilterSource !== 'all' && log.sourceType !== commFilterSource) {
-                    return false;
+                  if (commFilterSource !== 'all') {
+                    if (commFilterSource === 'transaction') {
+                      if (log.sourceType !== 'transaction' && log.sourceType !== 'withdrawal_fee') {
+                        return false;
+                      }
+                    } else if (log.sourceType !== commFilterSource) {
+                      return false;
+                    }
                   }
                   if (commSearchTerm.trim()) {
                     const q = commSearchTerm.trim().toLowerCase();
@@ -4407,11 +5381,21 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                   ? 'Solo Round'
                                   : log.sourceType === 'multiplayer_room'
                                   ? 'Match Room'
+                                  : log.sourceType === 'withdrawal_fee'
+                                  ? 'Withdrawal Fee'
+                                  : log.sourceType === 'transaction'
+                                  ? 'Deposit Fee'
                                   : log.sourceType}
                               </span>
                             </td>
                             <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200 font-sans font-medium whitespace-nowrap">
-                              {log.gameTitle || log.gameId || 'Arena Match'}
+                              {log.gameTitle ||
+                                log.gameId ||
+                                (log.sourceType === 'withdrawal_fee'
+                                  ? 'Withdrawal Fee'
+                                  : log.sourceType === 'transaction'
+                                  ? 'Deposit Fee'
+                                  : 'Arena Match')}
                             </td>
                             <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 font-sans whitespace-nowrap">
                               @{log.username}

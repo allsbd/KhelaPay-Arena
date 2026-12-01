@@ -796,14 +796,17 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
     : statusMsg;
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 overflow-hidden">
-      <div className="px-5 py-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+    <div className="rounded-2xl border-2 border-[#6a3c1d] bg-gradient-to-br from-[#2b170b] via-[#1c0f08] to-[#120904] text-slate-100 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+      <div className="px-5 py-3.5 bg-black/45 border-b border-amber-500/20 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 text-sm">
-          <span className="font-display font-semibold">
+          <div className="w-7 h-7 rounded-lg bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-amber-300">
+            <Crown className="w-4 h-4" />
+          </div>
+          <span className="font-display font-bold tracking-tight text-amber-50">
             {isBn ? 'রয়্যাল লুডু' : 'Royal Ludo'} ({activeSeatCount}P)
           </span>
-          <span className="text-slate-600">·</span>
-          <span className="font-mono text-xs text-emerald-400 tabular-nums">
+          <span className="text-amber-500/50">·</span>
+          <span className="font-mono text-xs text-emerald-300 font-semibold tabular-nums">
             {isMp
               ? isBn
                 ? `পট: ৳${mpRoom!.totalPot.toFixed(2)}`
@@ -812,12 +815,12 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums text-slate-400">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums text-amber-100/80">
           {Array.from({ length: activeSeatCount }).map((_, idx) => {
             const geom = SEAT_GEOMETRY[idx % SEAT_GEOMETRY.length];
             const homeCount = (activeTokensBySeat[idx] || []).filter((v) => v >= 56).length;
             return (
-              <span key={idx}>
+              <span key={idx} className="px-2 py-0.5 rounded bg-black/35 border border-white/10">
                 {seatDisplayNames[idx]}:{' '}
                 <strong className={geom.textClass}>
                   {homeCount}/{activeTokenMode}
@@ -829,13 +832,14 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
       </div>
 
       <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-        {/* 15x15 Ludo Board */}
+        {/* 15x15 Carved Wood-Framed Ludo Board */}
         <div className="lg:col-span-7 flex justify-center">
-          <div className="relative w-full max-w-[440px] aspect-square bg-amber-50 rounded-xl border-4 border-amber-900/80 shadow-xl overflow-hidden select-none">
+          <div className="relative w-full max-w-[440px] aspect-square bg-[#fbf5e8] rounded-2xl border-[6px] border-[#6d3e1e] ring-2 ring-amber-400/30 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_0_12px_rgba(90,50,20,0.2)] overflow-hidden select-none">
             <div
               className="grid w-full h-full"
               style={{
                 gridTemplateColumns: 'repeat(15, minmax(0, 1fr))',
+                gridRow: 'auto',
                 gridTemplateRows: 'repeat(15, minmax(0, 1fr))'
               }}
             >
@@ -850,11 +854,11 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
                       <div
                         key={cellIdx}
                         style={{ gridColumn: '1 / 7', gridRow: '1 / 7' }}
-                        className="bg-rose-600 border border-slate-800/30 p-3 flex items-center justify-center"
+                        className="bg-gradient-to-br from-rose-500 to-rose-700 border border-rose-900/40 p-3 flex items-center justify-center shadow-inner"
                       >
-                        <div className="w-full h-full rounded-xl bg-white/95 border border-rose-200 grid grid-cols-2 gap-2 p-2.5">
+                        <div className="w-full h-full rounded-2xl bg-[#fffaf3] border-2 border-rose-200 shadow-inner grid grid-cols-2 gap-2.5 p-2.5">
                           {[0, 1, 2, 3].map((s) => (
-                            <div key={s} className="rounded-full bg-rose-100 border border-rose-300" />
+                            <div key={s} className="rounded-full bg-rose-100 border-2 border-rose-400/70 shadow-inner" />
                           ))}
                         </div>
                       </div>
@@ -869,11 +873,11 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
                       <div
                         key={cellIdx}
                         style={{ gridColumn: '10 / 16', gridRow: '1 / 7' }}
-                        className="bg-amber-500 border border-slate-800/30 p-3 flex items-center justify-center"
+                        className="bg-gradient-to-br from-amber-400 to-amber-600 border border-amber-900/40 p-3 flex items-center justify-center shadow-inner"
                       >
-                        <div className="w-full h-full rounded-xl bg-white/95 border border-amber-200 grid grid-cols-2 gap-2 p-2.5">
+                        <div className="w-full h-full rounded-2xl bg-[#fffaf3] border-2 border-amber-200 shadow-inner grid grid-cols-2 gap-2.5 p-2.5">
                           {[0, 1, 2, 3].map((s) => (
-                            <div key={s} className="rounded-full bg-amber-100 border border-amber-300" />
+                            <div key={s} className="rounded-full bg-amber-100 border-2 border-amber-400/70 shadow-inner" />
                           ))}
                         </div>
                       </div>
@@ -888,11 +892,11 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
                       <div
                         key={cellIdx}
                         style={{ gridColumn: '1 / 7', gridRow: '10 / 16' }}
-                        className="bg-emerald-600 border border-slate-800/30 p-3 flex items-center justify-center"
+                        className="bg-gradient-to-br from-emerald-500 to-emerald-700 border border-emerald-900/40 p-3 flex items-center justify-center shadow-inner"
                       >
-                        <div className="w-full h-full rounded-xl bg-white/95 border border-emerald-200 grid grid-cols-2 gap-2 p-2.5">
+                        <div className="w-full h-full rounded-2xl bg-[#fffaf3] border-2 border-emerald-200 shadow-inner grid grid-cols-2 gap-2.5 p-2.5">
                           {[0, 1, 2, 3].map((s) => (
-                            <div key={s} className="rounded-full bg-emerald-100 border border-emerald-300" />
+                            <div key={s} className="rounded-full bg-emerald-100 border-2 border-emerald-400/70 shadow-inner" />
                           ))}
                         </div>
                       </div>
@@ -907,11 +911,11 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
                       <div
                         key={cellIdx}
                         style={{ gridColumn: '10 / 16', gridRow: '10 / 16' }}
-                        className="bg-sky-600 border border-slate-800/30 p-3 flex items-center justify-center"
+                        className="bg-gradient-to-br from-sky-500 to-sky-700 border border-sky-900/40 p-3 flex items-center justify-center shadow-inner"
                       >
-                        <div className="w-full h-full rounded-xl bg-white/95 border border-sky-200 grid grid-cols-2 gap-2 p-2.5">
+                        <div className="w-full h-full rounded-2xl bg-[#fffaf3] border-2 border-sky-200 shadow-inner grid grid-cols-2 gap-2.5 p-2.5">
                           {[0, 1, 2, 3].map((s) => (
-                            <div key={s} className="rounded-full bg-sky-100 border border-sky-300" />
+                            <div key={s} className="rounded-full bg-sky-100 border-2 border-sky-400/70 shadow-inner" />
                           ))}
                         </div>
                       </div>
@@ -920,17 +924,23 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
                   return null;
                 }
 
-                // Center Crown
+                // Center Crown with Classic 4-Color Triangular Pinwheel
                 if (r >= 6 && r <= 8 && c >= 6 && c <= 8) {
                   if (r === 6 && c === 6) {
                     return (
                       <div
                         key={cellIdx}
-                        style={{ gridColumn: '7 / 10', gridRow: '7 / 10' }}
-                        className="bg-slate-900 border border-slate-700 flex flex-col items-center justify-center text-amber-400"
+                        style={{
+                          gridColumn: '7 / 10',
+                          gridRow: '7 / 10',
+                          background:
+                            'conic-gradient(from -45deg, #f59e0b 0deg 90deg, #0ea5e9 90deg 180deg, #10b981 180deg 270deg, #e11d48 270deg 360deg)'
+                        }}
+                        className="border-2 border-amber-900/50 flex flex-col items-center justify-center relative shadow-inner"
                       >
-                        <Crown className="w-6 h-6" />
-                        <span className="text-[9px] font-mono text-slate-300 mt-0.5">HOME</span>
+                        <div className="w-9 h-9 rounded-full bg-slate-950/85 border-2 border-amber-300 shadow-lg flex flex-col items-center justify-center text-amber-300">
+                          <Crown className="w-4 h-4" />
+                        </div>
                       </div>
                     );
                   }
@@ -949,26 +959,26 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
                   (activeSeatCount >= 3 && r === 6 && c === 1) ||
                   (activeSeatCount >= 4 && r === 8 && c === 13);
 
-                let cellBg = 'bg-white';
-                if (isEmerald) cellBg = 'bg-emerald-500/90 text-white';
-                else if (isAmber) cellBg = 'bg-amber-400/95 text-slate-900';
-                else if (isRose) cellBg = 'bg-rose-500/90 text-white';
-                else if (isSky) cellBg = 'bg-sky-500/90 text-white';
-                else if (isSafe) cellBg = 'bg-slate-200 text-slate-700';
+                let cellBg = 'bg-[#fcf7ec]';
+                if (isEmerald) cellBg = 'bg-emerald-500 text-white';
+                else if (isAmber) cellBg = 'bg-amber-400 text-slate-900';
+                else if (isRose) cellBg = 'bg-rose-500 text-white';
+                else if (isSky) cellBg = 'bg-sky-500 text-white';
+                else if (isSafe) cellBg = 'bg-amber-100 text-amber-800';
 
                 return (
                   <div
                     key={cellIdx}
-                    className={`border-[0.5px] border-slate-300 flex items-center justify-center ${cellBg}`}
+                    className={`border-[0.5px] border-amber-900/20 flex items-center justify-center ${cellBg}`}
                   >
-                    {isSafe && !isStartCell && <Star className="w-3 h-3 opacity-60" />}
-                    {isStartCell && <Shield className="w-3 h-3 opacity-80" />}
+                    {isSafe && !isStartCell && <Star className="w-3 h-3 opacity-75 fill-current" />}
+                    {isStartCell && <Shield className="w-3 h-3 opacity-90" />}
                   </div>
                 );
               })}
             </div>
 
-            {/* Render Tokens Overlay for All Active Seats */}
+            {/* Render Sculpted 3D Pawn Tokens Overlay for All Active Seats */}
             <div className="absolute inset-0 pointer-events-none">
               {activeTokensBySeat.map((toks, sIdx) => {
                 const geom = SEAT_GEOMETRY[sIdx % SEAT_GEOMETRY.length];
@@ -996,10 +1006,10 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
                         }
                       }}
                       style={{ top: `${topPct}%`, left: `${leftPct}%` }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-[5.5%] h-[5.5%] rounded-full ${geom.bgClass} border-2 text-[9px] font-mono font-bold shadow-md flex items-center justify-center transition-all duration-200 ${
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-[5.8%] h-[5.8%] rounded-full ${geom.bgClass} border-2 text-[9px] font-mono font-extrabold shadow-[inset_0_2px_3px_rgba(255,255,255,0.6),0_3px_6px_rgba(0,0,0,0.45)] flex items-center justify-center transition-all duration-200 ${
                         canMove
-                          ? 'pointer-events-auto border-yellow-300 ring-4 ring-yellow-300/60 scale-125 cursor-pointer z-20'
-                          : 'border-white z-10'
+                          ? 'pointer-events-auto border-yellow-200 ring-4 ring-yellow-300/75 scale-125 cursor-pointer z-20 animate-bounce'
+                          : 'border-white/90 z-10'
                       }`}
                     >
                       {sIdx === mySeatIdx ? tIdx + 1 : `P${sIdx + 1}`}
@@ -1011,15 +1021,15 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
           </div>
         </div>
 
-        {/* Turn Controls & Status */}
+        {/* Turn Controls & Tactile Dice Tray */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="p-4 rounded-2xl bg-black/40 border border-amber-500/20 space-y-3 shadow-inner">
+            <div className="flex items-center justify-between text-xs text-amber-200/80">
               <span className="flex items-center gap-1.5">
                 {isMp && <Users className="w-3.5 h-3.5 text-emerald-400" />}
                 {isBn ? 'বর্তমান চাল' : 'Active Turn'}
               </span>
-              <span className={`font-semibold ${activeSeatGeom.textClass}`}>
+              <span className={`font-bold ${activeSeatGeom.textClass}`}>
                 {activeSeatLabel} ({isBn ? activeSeatGeom.labelBn : activeSeatGeom.labelEn})
               </span>
             </div>
@@ -1028,16 +1038,20 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
               {displayStatus}
             </div>
 
-            <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-800">
-              <div className="w-16 h-16 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center font-mono text-2xl font-bold text-white">
-                {rolling ? '…' : activeDice ?? '🎲'}
+            <div className="flex items-center justify-between gap-4 pt-2 border-t border-white/10">
+              <div
+                className={`w-16 h-16 rounded-2xl bg-gradient-to-br from-[#fffdf7] to-[#dfd5c0] border-2 border-amber-200 shadow-[inset_0_-4px_8px_rgba(120,100,70,0.35),0_8px_16px_rgba(0,0,0,0.45)] flex items-center justify-center font-mono text-2xl font-black text-slate-900 transition-transform ${
+                  rolling ? 'animate-spin' : ''
+                }`}
+              >
+                {rolling ? '✦' : activeDice ?? '🎲'}
               </div>
 
               <button
                 type="button"
                 onClick={handlePlayerRoll}
                 disabled={!isMyTurn || rolling || activeAwaitingMove || busy}
-                className="flex-1 py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-slate-950 text-sm font-extrabold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Dices className="w-4 h-4" />
                 {rolling

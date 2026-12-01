@@ -107,68 +107,70 @@ export const TreasureGridGame: React.FC<TreasureGridGameProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 overflow-hidden">
-      <div className="px-5 py-3.5 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3 text-sm">
-          <span className="font-display font-semibold">
-            {lang === 'bn' ? 'এমারেল্ড ভল্ট গ্রিড' : 'Emerald Vault Grid'}
-          </span>
-          <span className="text-slate-600">·</span>
-          <span className="font-mono text-emerald-400 tabular-nums">
-            {currentMultiplier.toFixed(2)}x
-          </span>
-        </div>
+    <div className="rounded-[22px] p-2 bg-gradient-to-b from-amber-700/60 via-slate-800 to-slate-950 border-2 border-amber-500/40 shadow-2xl">
+      <div className="rounded-[16px] bg-[radial-gradient(circle_at_top,#0f172a_0%,#090d16_85%)] border border-white/10 text-slate-100 overflow-hidden">
+        <div className="px-5 py-3.5 bg-black/40 border-b border-amber-400/20 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 text-sm">
+            <span className="font-display font-semibold text-amber-200">
+              {lang === 'bn' ? 'এমারেল্ড ভল্ট গ্রিড' : 'Emerald Vault Grid'}
+            </span>
+            <span className="text-slate-600">·</span>
+            <span className="font-mono text-emerald-400 font-bold tabular-nums">
+              {currentMultiplier.toFixed(2)}x
+            </span>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400">
-            {lang === 'bn' ? 'হ্যাজার্ড:' : 'Hazards:'}
-          </span>
-          {[3, 4, 6].map((cnt) => (
-            <button
-              key={cnt}
-              disabled={phase === 'PLAYING'}
-              onClick={() => setMineCount(cnt)}
-              className={`px-2.5 py-1 text-xs font-mono rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                mineCount === cnt
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              } disabled:opacity-50`}
-            >
-              {cnt}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="p-6 flex flex-col lg:flex-row gap-8 items-start">
-        <div className="grid grid-cols-5 gap-2.5 w-full max-w-sm mx-auto lg:mx-0">
-          {Array.from({ length: GRID_SIZE }).map((_, idx) => {
-            const isRevealed = revealed.has(idx);
-            const isMine = mines.has(idx);
-            const showEndMine = phase === 'ENDED' && isMine;
-            const isExploded = hitMine === idx;
-
-            return (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-400">
+              {lang === 'bn' ? 'হ্যাজার্ড:' : 'Hazards:'}
+            </span>
+            {[3, 4, 6].map((cnt) => (
               <button
-                key={idx}
-                disabled={phase !== 'PLAYING' || isRevealed}
-                onClick={() => revealTile(idx)}
-                className={`aspect-square rounded-lg border flex items-center justify-center transition-all duration-150 ${
-                  isExploded
-                    ? 'bg-rose-600 border-rose-400 text-white'
-                    : showEndMine
-                    ? 'bg-rose-950/80 border-rose-700 text-rose-300'
-                    : isRevealed
-                    ? 'bg-emerald-600/25 border-emerald-500 text-emerald-300'
-                    : 'bg-slate-800 border-slate-700 hover:border-emerald-500/70 hover:bg-slate-750 cursor-pointer'
-                }`}
+                key={cnt}
+                disabled={phase === 'PLAYING'}
+                onClick={() => setMineCount(cnt)}
+                className={`px-2.5 py-1 text-xs font-mono rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mineCount === cnt
+                    ? 'bg-amber-400 text-slate-950 font-bold'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                } disabled:opacity-50`}
               >
-                {isRevealed && <Gem className="w-6 h-6 text-emerald-400" />}
-                {showEndMine && <ShieldAlert className="w-6 h-6" />}
+                {cnt}
               </button>
-            );
-          })}
+            ))}
+          </div>
         </div>
+
+        <div className="p-6 flex flex-col lg:flex-row gap-8 items-start">
+          <div className="p-3 rounded-2xl bg-gradient-to-b from-slate-800 to-slate-950 border-2 border-slate-700 shadow-inner grid grid-cols-5 gap-2.5 w-full max-w-sm mx-auto lg:mx-0">
+            {Array.from({ length: GRID_SIZE }).map((_, idx) => {
+              const isRevealed = revealed.has(idx);
+              const isMine = mines.has(idx);
+              const showEndMine = phase === 'ENDED' && isMine;
+              const isExploded = hitMine === idx;
+
+              return (
+                <button
+                  key={idx}
+                  disabled={phase !== 'PLAYING' || isRevealed}
+                  onClick={() => revealTile(idx)}
+                  className={`aspect-square rounded-xl border-b-4 border flex items-center justify-center transition-all duration-150 ${
+                    isExploded
+                      ? 'bg-gradient-to-br from-rose-500 to-red-700 border-rose-300 border-b-rose-900 text-white shadow-[0_0_20px_rgba(244,63,94,0.6)]'
+                      : showEndMine
+                        ? 'bg-rose-950/90 border-rose-800 border-b-rose-950 text-rose-400'
+                        : isRevealed
+                          ? 'bg-gradient-to-br from-emerald-500/35 to-teal-900/60 border-emerald-400 border-b-emerald-800 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.35)]'
+                          : 'bg-gradient-to-b from-slate-700 to-slate-800 border-slate-600 border-b-slate-950 hover:from-slate-600 hover:to-slate-700 hover:border-amber-400/60 active:translate-y-0.5 cursor-pointer'
+                  }`}
+                >
+                  {isRevealed && <Gem className="w-6 h-6 text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.8)]" />}
+                  {showEndMine && <ShieldAlert className="w-6 h-6" />}
+                  {!isRevealed && !showEndMine && <span className="w-2 h-2 rounded-full bg-slate-500/50" />}
+                </button>
+              );
+            })}
+          </div>
 
         <div className="flex-1 w-full space-y-5">
           <div className="grid grid-cols-2 gap-4 p-4 rounded-lg bg-slate-950/60 border border-slate-800">
@@ -232,6 +234,7 @@ export const TreasureGridGame: React.FC<TreasureGridGameProps> = ({
                   : `Cash Out (৳${(stake * currentMultiplier).toFixed(2)})`}
               </button>
             )}
+          </div>
           </div>
         </div>
       </div>

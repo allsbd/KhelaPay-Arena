@@ -1,9 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ActiveMatchLaunchParams,
   AppView,
-  CHECKIN_COOLDOWN_MS,
-  DAILY_CHECKIN_REWARDS,
   GameControlSettings,
   GameId,
   Language,
@@ -12,13 +10,12 @@ import {
   UserProfile
 } from '../types';
 import { useT } from '../i18n/translations';
-import { claimDailyCheckIn, lockGameEntryStake } from '../services/firestoreService';
-import { extractTimestampMillis } from '../utils/offlineCache';
-import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { lockGameEntryStake } from '../services/firestoreService';
 import { soundFx } from '../utils/sound';
 import { GAME_CATALOG } from '../utils/gameCatalog';
 import { MatchStakeModal } from './MatchStakeModal';
-import { ArrowRight, CalendarCheck2, Check, Clock, Coins, Flame, Gamepad2, Gift, Trophy, Wallet } from 'lucide-react';
+import { KpiModalTab } from './KpiDetailsModal';
+import { ArrowRight, ChevronRight, Clock, Coins, Flame, Gamepad2, Sparkles, Trophy, Wallet } from 'lucide-react';
 
 interface DashboardHomeProps {
   user: UserProfile;
@@ -27,16 +24,9 @@ interface DashboardHomeProps {
   gameSettings: GameControlSettings;
   lang: Language;
   onNavigate: (view: AppView) => void;
+  onOpenKpiModal: (tab: KpiModalTab) => void;
   onQuickPlay: (gameId: GameId, launchParams?: ActiveMatchLaunchParams) => void;
   onNotifyToast?: (msg: string, tone?: 'success' | 'error' | 'info') => void;
-}
-
-function formatCountdown(ms: number): string {
-  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
 export const DashboardHome: React.FC<DashboardHomeProps> = ({
@@ -46,14 +36,12 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
   gameSettings,
   lang,
   onNavigate,
+  onOpenKpiModal,
   onQuickPlay,
   onNotifyToast
 }) => {
   const t = useT(lang);
-  const isOnline = useOnlineStatus();
-  const [claimingCheckIn, setClaimingCheckIn] = useState(false);
   const [selectedStakeGame, setSelectedStakeGame] = useState<GameId | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const handleStartMatchWithStake = async (params: {
@@ -104,62 +92,6 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
     }
   };
 
-  const lastCheckInMs = extractTimestampMillis(user.lastCheckInAt);
-  const remainingMs = lastCheckInMs > 0 ? Math.max(0, lastCheckInMs + CHECKIN_COOLDOWN_MS - nowMs) : 0;
-  const canClaimCheckIn = remainingMs === 0;
-
-  useEffect(() => {
-    setNowMs(Date.now());
-    if (lastCheckInMs <= 0) return;
-    const targetMs = lastCheckInMs + CHECKIN_COOLDOWN_MS;
-    if (Date.now() >= targetMs) return;
-
-    const timer = window.setInterval(() => {
-      const current = Date.now();
-      setNowMs(current);
-      if (current >= targetMs) {
-        window.clearInterval(timer);
-      }
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [lastCheckInMs]);
-
-  const currentStreak = user.checkInStreak || 0;
-  const withinStreakWindow = lastCheckInMs > 0 && nowMs - lastCheckInMs <= 48 * 60 * 60 * 1000;
-  const nextClaimStreak = canClaimCheckIn ? (withinStreakWindow ? currentStreak + 1 : 1) : Math.max(1, currentStreak);
-  const activeDayIndex = (nextClaimStreak - 1) % DAILY_CHECKIN_REWARDS.length;
-  const todaysReward = DAILY_CHECKIN_REWARDS[activeDayIndex];
-
-  const handleClaimCheckIn = async () => {
-    if (!isOnline) {
-      onNotifyToast?.(t.dashboard.dailyCheckIn.offlineNote, 'error');
-      return;
-    }
-    if (user.status !== 'active') {
-      onNotifyToast?.(t.common.blockedNotice, 'error');
-      return;
-    }
-    if (!canClaimCheckIn || claimingCheckIn) return;
-
-    setClaimingCheckIn(true);
-    try {
-      const result = await claimDailyCheckIn(user);
-      soundFx.ding();
-      onNotifyToast?.(
-        lang === 'bn'
-          ? `দৈনিক চেক-ইন বোনাস ৳${result.amount} ওয়ালেটে যোগ হয়েছে! (স্ট্রিক: ${result.streak} দিন)`
-          : `Claimed ৳${result.amount} daily check-in bonus! (${result.streak}-day streak)`,
-        'success'
-      );
-    } catch (err) {
-      onNotifyToast?.(
-        err instanceof Error ? err.message : lang === 'bn' ? 'বোনাস সংগ্রহ ব্যর্থ হয়েছে।' : 'Failed to claim bonus.',
-        'error'
-      );
-    } finally {
-      setClaimingCheckIn(false);
-    }
-  };
   const totalWon = user.totalGameWins + user.totalTournamentPrizes;
   const totalSources = totalWon + user.totalReferralBonus;
 
@@ -229,6 +161,36 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
       title: t.games.speedBlitz.name,
       sub: '30s Blitz',
       img: GAME_CATALOG.speed_blitz.image
+    },
+    {
+      id: 'rummy',
+      title: t.games.rummy.name,
+      sub: '2.4x Max',
+      img: GAME_CATALOG.rummy.image
+    },
+    {
+      id: 'teen_patti',
+      title: t.games.teenPatti.name,
+      sub: '2.5x Max',
+      img: GAME_CATALOG.teen_patti.image
+    },
+    {
+      id: 'hazari',
+      title: t.games.hazari.name,
+      sub: '2.4x Max',
+      img: GAME_CATALOG.hazari.image
+    },
+    {
+      id: 'twenty_nine',
+      title: t.games.twentyNine.name,
+      sub: '2v2 Team',
+      img: GAME_CATALOG.twenty_nine.image
+    },
+    {
+      id: 'call_bridge',
+      title: t.games.callBridge.name,
+      sub: '2v2 / 4P',
+      img: GAME_CATALOG.call_bridge.image
     }
   ];
 
@@ -320,137 +282,97 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="text-xs text-slate-500 dark:text-slate-400">{t.dashboard.availableBalance}</div>
-          <div className="text-2xl font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
-            ৳{user.balance.toFixed(2)}
+      {/* Interactive Stats Banner */}
+      <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white border border-slate-800 p-4 sm:p-5 shadow-md space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="text-xs font-semibold uppercase tracking-wider text-emerald-300/90 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{lang === 'bn' ? 'অ্যাকাউন্ট ও গেম পরিসংখ্যান' : 'Account & Performance Summary'}</span>
           </div>
+          <span className="text-[11px] text-slate-400">
+            {lang === 'bn' ? 'বিস্তারিত দেখতে যেকোনোটিতে চাপ দিন' : 'Tap any item to view full details'}
+          </span>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="text-xs text-slate-500 dark:text-slate-400">{t.dashboard.lockedBalance}</div>
-          <div className="text-2xl font-mono font-bold tabular-nums text-amber-600 dark:text-amber-400 mt-1">
-            ৳{user.lockedBalance.toFixed(2)}
-          </div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="text-xs text-slate-500 dark:text-slate-400">{t.dashboard.totalWon}</div>
-          <div className="text-2xl font-mono font-bold tabular-nums mt-1">৳{totalWon.toFixed(2)}</div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="text-xs text-slate-500 dark:text-slate-400">{t.dashboard.gamesPlayed}</div>
-          <div className="text-2xl font-mono font-bold tabular-nums mt-1">{user.gamesPlayed}</div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
-            <span>{t.dashboard.winStreak}</span>
-            {(user.currentWinStreak || 0) >= 3 && (
-              <span className="text-[10px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded">
-                🔥 3+
-              </span>
-            )}
-          </div>
-          <div className="text-2xl font-mono font-bold tabular-nums text-orange-600 dark:text-orange-400 mt-1 flex items-center gap-1.5">
-            <Flame className="w-5 h-5 text-orange-500 shrink-0" />
-            <span>{user.currentWinStreak || 0}</span>
-            <span className="text-xs text-slate-400 font-normal">({user.bestWinStreak || 0} best)</span>
-          </div>
-        </div>
-      </div>
 
-      {/* 24-Hour Daily Check-In Reward Card */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center shrink-0">
-              <Gift className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => onOpenKpiModal('locked')}
+            className="text-left p-3.5 sm:p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-amber-400/50 transition-all cursor-pointer group flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+              <span className="truncate">{t.dashboard.lockedBalance}</span>
+              <Clock className="w-4 h-4 text-amber-400 shrink-0" />
             </div>
-            <div className="space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-display font-semibold text-base">{t.dashboard.dailyCheckIn.title}</h2>
-                <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-amber-600 dark:text-amber-400">
-                  <Flame className="w-3.5 h-3.5" />
-                  {t.dashboard.dailyCheckIn.streakLabel}: {currentStreak} {t.dashboard.dailyCheckIn.daysUnit}
+            <div className="text-xl sm:text-2xl font-mono font-bold tabular-nums text-amber-300">
+              ৳{user.lockedBalance.toFixed(2)}
+            </div>
+            <div className="text-[11px] text-slate-400 group-hover:text-amber-300 flex items-center gap-1 transition-colors">
+              <span>{lang === 'bn' ? 'বিস্তারিত দেখুন' : 'View details'}</span>
+              <ChevronRight className="w-3 h-3" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenKpiModal('earnings')}
+            className="text-left p-3.5 sm:p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-emerald-400/50 transition-all cursor-pointer group flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+              <span className="truncate">{t.dashboard.totalWon}</span>
+              <Trophy className="w-4 h-4 text-emerald-400 shrink-0" />
+            </div>
+            <div className="text-xl sm:text-2xl font-mono font-bold tabular-nums text-emerald-300">
+              ৳{totalWon.toFixed(2)}
+            </div>
+            <div className="text-[11px] text-slate-400 group-hover:text-emerald-300 flex items-center gap-1 transition-colors">
+              <span>{lang === 'bn' ? 'আয়ের বিবরণ দেখুন' : 'View earnings'}</span>
+              <ChevronRight className="w-3 h-3" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenKpiModal('games')}
+            className="text-left p-3.5 sm:p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-sky-400/50 transition-all cursor-pointer group flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+              <span className="truncate">{t.dashboard.gamesPlayed}</span>
+              <Gamepad2 className="w-4 h-4 text-sky-400 shrink-0" />
+            </div>
+            <div className="text-xl sm:text-2xl font-mono font-bold tabular-nums text-white">
+              {user.gamesPlayed}
+            </div>
+            <div className="text-[11px] text-slate-400 group-hover:text-sky-300 flex items-center gap-1 transition-colors">
+              <span>{lang === 'bn' ? 'ম্যাচ ইতিহাস দেখুন' : 'View matches'}</span>
+              <ChevronRight className="w-3 h-3" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenKpiModal('streak')}
+            className="text-left p-3.5 sm:p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-orange-400/50 transition-all cursor-pointer group flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+              <span className="truncate">{t.dashboard.winStreak}</span>
+              {(user.currentWinStreak || 0) >= 3 ? (
+                <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 px-1.5 py-0.5 rounded shrink-0">
+                  🔥 3+
                 </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{t.dashboard.dailyCheckIn.subtitle}</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            {!canClaimCheckIn && (
-              <div className="text-right">
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-end gap-1">
-                  <Clock className="w-3 h-3" />
-                  <span>{t.dashboard.dailyCheckIn.nextIn}</span>
-                </div>
-                <div className="font-mono text-sm font-bold tabular-nums text-slate-800 dark:text-slate-200">
-                  {formatCountdown(remainingMs)}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleClaimCheckIn}
-              disabled={!canClaimCheckIn || claimingCheckIn || !isOnline || user.status !== 'active'}
-              className={`px-4 py-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
-                canClaimCheckIn && isOnline && user.status === 'active'
-                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 cursor-not-allowed'
-              }`}
-            >
-              {claimingCheckIn ? (
-                <span>{t.dashboard.dailyCheckIn.claiming}</span>
-              ) : canClaimCheckIn ? (
-                <>
-                  <CalendarCheck2 className="w-4 h-4" />
-                  <span>
-                    {t.dashboard.dailyCheckIn.claimBtn} (+৳{todaysReward})
-                  </span>
-                </>
               ) : (
-                <>
-                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>{t.dashboard.dailyCheckIn.claimedLabel}</span>
-                </>
+                <Flame className="w-4 h-4 text-orange-400 shrink-0" />
               )}
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-4 sm:grid-cols-7 gap-2.5">
-          {DAILY_CHECKIN_REWARDS.map((reward, idx) => {
-            const isClaimedInCycle = canClaimCheckIn ? idx < activeDayIndex : idx <= activeDayIndex;
-            const isCurrentTarget = canClaimCheckIn && idx === activeDayIndex;
-            return (
-              <div
-                key={idx}
-                className={`p-2.5 rounded-lg border text-center transition-colors ${
-                  isCurrentTarget
-                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40'
-                    : isClaimedInCycle
-                    ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20'
-                    : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50'
-                }`}
-              >
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  {t.dashboard.dailyCheckIn.dayLabel} {idx + 1}
-                </div>
-                <div
-                  className={`mt-1 font-mono text-sm font-bold tabular-nums flex items-center justify-center gap-1 ${
-                    isCurrentTarget || isClaimedInCycle
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  {isClaimedInCycle && <Check className="w-3.5 h-3.5 shrink-0" />}
-                  <span>৳{reward}</span>
-                </div>
-              </div>
-            );
-          })}
+            </div>
+            <div className="text-xl sm:text-2xl font-mono font-bold tabular-nums text-orange-300 flex items-baseline gap-1.5">
+              <span>{user.currentWinStreak || 0}</span>
+              <span className="text-xs text-slate-400 font-normal">({user.bestWinStreak || 0} best)</span>
+            </div>
+            <div className="text-[11px] text-slate-400 group-hover:text-orange-300 flex items-center gap-1 transition-colors">
+              <span>{lang === 'bn' ? 'স্ট্রিক তথ্য দেখুন' : 'View streak'}</span>
+              <ChevronRight className="w-3 h-3" />
+            </div>
+          </button>
         </div>
       </div>
 

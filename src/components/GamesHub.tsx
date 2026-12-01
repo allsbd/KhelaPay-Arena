@@ -3,6 +3,8 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
   ActiveMatchLaunchParams,
+  ALL_GAME_CATEGORIES,
+  GameCategory,
   GameControlSettings,
   GameId,
   GameRoom,
@@ -28,6 +30,7 @@ import { soundFx } from '../utils/sound';
 import {
   calculateCommissionSplit,
   GAME_CATALOG,
+  GAME_CATEGORY_LABELS,
   parseCustomStakePresets
 } from '../utils/gameCatalog';
 import { Cards21Game } from './games/Cards21Game';
@@ -41,6 +44,11 @@ import { LudoArenaGame } from './games/LudoArenaGame';
 import { SholoGutiGame } from './games/SholoGutiGame';
 import { CarromClashGame } from './games/CarromClashGame';
 import { SnakesLaddersGame } from './games/SnakesLaddersGame';
+import { RummyGame } from './games/RummyGame';
+import { TeenPattiGame } from './games/TeenPattiGame';
+import { HazariGame } from './games/HazariGame';
+import { TwentyNineGame } from './games/TwentyNineGame';
+import { CallBridgeGame } from './games/CallBridgeGame';
 import { MultiplayerLobbyPanel } from './MultiplayerLobbyPanel';
 import { GameTutorialReels, ReelGameItem } from './GameTutorialReels';
 import { MatchStakeModal } from './MatchStakeModal';
@@ -79,6 +87,8 @@ interface GamesHubProps {
   pendingInvites?: GameRoom[];
   onClearTournament: () => void;
   onClearPreloadedMatch?: () => void;
+  onClearInitialGame?: () => void;
+  onMatchActiveChange?: (active: boolean) => void;
   onNavigateToWallet?: () => void;
   onNotifyToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -95,6 +105,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
   pendingInvites = [],
   onClearTournament,
   onClearPreloadedMatch,
+  onClearInitialGame,
+  onMatchActiveChange,
   onNavigateToWallet,
   onNotifyToast
 }) => {
@@ -109,6 +121,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
   const [expandedTutorials, setExpandedTutorials] = useState<Partial<Record<GameId, boolean>>>({});
   const [showActiveTutorial, setShowActiveTutorial] = useState<boolean>(false);
   const [activeReelGame, setActiveReelGame] = useState<GameId | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<'all' | GameCategory>('all');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [customStakeInput, setCustomStakeInput] = useState<string>('');
 
@@ -137,8 +150,9 @@ export const GamesHub: React.FC<GamesHubProps> = ({
     } else if (initialGame) {
       setSelectedGame(initialGame);
       setShowActiveTutorial(false);
+      onClearInitialGame?.();
     }
-  }, [activePreloadedMatch, initialGame, onClearPreloadedMatch]);
+  }, [activePreloadedMatch, initialGame, onClearPreloadedMatch, onClearInitialGame]);
 
   const handleStartMatchFromModal = async (params: {
     gameId: GameId;
@@ -280,6 +294,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
     if (!caps.supportsFriends) {
       setPlayMode('bot');
       setBotPlayerCount(1);
+    } else if (selectedGame === 'twenty_nine' || selectedGame === 'call_bridge') {
+      setBotPlayerCount(4);
     } else if (caps.maxPlayers === 2) {
       setBotPlayerCount(2);
     } else if (selectedGame === 'cards21' || selectedGame === 'dice_duel') {
@@ -292,6 +308,21 @@ export const GamesHub: React.FC<GamesHubProps> = ({
   useEffect(() => {
     return soundFx.subscribe(setSoundOn);
   }, []);
+
+  const isRunningActiveMatch = Boolean(
+    (selectedGame || activeRoom?.gameId) &&
+      (activeMatchSession || activeTournament || activeRoom?.status === 'playing')
+  );
+
+  useEffect(() => {
+    onMatchActiveChange?.(isRunningActiveMatch);
+  }, [isRunningActiveMatch, onMatchActiveChange]);
+
+  useEffect(() => {
+    return () => {
+      onMatchActiveChange?.(false);
+    };
+  }, [onMatchActiveChange]);
 
   const toggleSound = () => {
     const next = soundFx.toggle();
@@ -404,12 +435,53 @@ export const GamesHub: React.FC<GamesHubProps> = ({
         meta: lang === 'bn' ? GAME_CATALOG.snakes_ladders.defaultMetaBn : GAME_CATALOG.snakes_ladders.defaultMetaEn,
         img: GAME_CATALOG.snakes_ladders.image,
         tutorial: t.games.snakesLadders.tutorial
+      },
+      {
+        id: 'rummy',
+        name: t.games.rummy.name,
+        desc: t.games.rummy.desc,
+        meta: lang === 'bn' ? GAME_CATALOG.rummy.defaultMetaBn : GAME_CATALOG.rummy.defaultMetaEn,
+        img: GAME_CATALOG.rummy.image,
+        tutorial: t.games.rummy.tutorial
+      },
+      {
+        id: 'teen_patti',
+        name: t.games.teenPatti.name,
+        desc: t.games.teenPatti.desc,
+        meta: lang === 'bn' ? GAME_CATALOG.teen_patti.defaultMetaBn : GAME_CATALOG.teen_patti.defaultMetaEn,
+        img: GAME_CATALOG.teen_patti.image,
+        tutorial: t.games.teenPatti.tutorial
+      },
+      {
+        id: 'hazari',
+        name: t.games.hazari.name,
+        desc: t.games.hazari.desc,
+        meta: lang === 'bn' ? GAME_CATALOG.hazari.defaultMetaBn : GAME_CATALOG.hazari.defaultMetaEn,
+        img: GAME_CATALOG.hazari.image,
+        tutorial: t.games.hazari.tutorial
+      },
+      {
+        id: 'twenty_nine',
+        name: t.games.twentyNine.name,
+        desc: t.games.twentyNine.desc,
+        meta: lang === 'bn' ? GAME_CATALOG.twenty_nine.defaultMetaBn : GAME_CATALOG.twenty_nine.defaultMetaEn,
+        img: GAME_CATALOG.twenty_nine.image,
+        tutorial: t.games.twentyNine.tutorial
+      },
+      {
+        id: 'call_bridge',
+        name: t.games.callBridge.name,
+        desc: t.games.callBridge.desc,
+        meta: lang === 'bn' ? GAME_CATALOG.call_bridge.defaultMetaBn : GAME_CATALOG.call_bridge.defaultMetaEn,
+        img: GAME_CATALOG.call_bridge.image,
+        tutorial: t.games.callBridge.tutorial
       }
     ];
 
     return baseItems.map((item) => {
       const cfg = gameSettings.games[item.id];
-      if (!cfg) return item;
+      const resolvedCategory: GameCategory = cfg?.category || GAME_CATALOG[item.id].defaultCategory;
+      if (!cfg) return { ...item, category: resolvedCategory };
       const customName = lang === 'bn' ? cfg.customNameBn?.trim() : cfg.customNameEn?.trim();
       const fallbackName = lang === 'bn' ? cfg.customNameEn?.trim() : cfg.customNameBn?.trim();
       const customDesc = lang === 'bn' ? cfg.customDescBn?.trim() : cfg.customDescEn?.trim();
@@ -420,6 +492,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
 
       return {
         ...item,
+        category: resolvedCategory,
         name: customName || fallbackName || item.name,
         desc: customDesc || fallbackDesc || item.desc,
         meta: customMeta || fallbackMeta || item.meta,
@@ -429,7 +502,11 @@ export const GamesHub: React.FC<GamesHubProps> = ({
   }, [gameSettings.games, lang, t.games]);
 
   const orderedGames = useMemo(() => {
-    const enabledGames = gamesList.filter((g) => gameSettings.games[g.id]?.enabled !== false);
+    const enabledGames = gamesList.filter(
+      (g) =>
+        gameSettings.games[g.id]?.enabled !== false &&
+        (selectedCategory === 'all' || g.category === selectedCategory)
+    );
     return enabledGames.sort((a, b) => {
       const aCfg = gameSettings.games[a.id];
       const bCfg = gameSettings.games[b.id];
@@ -440,7 +517,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
       const bOrder = bCfg?.sortOrder ?? GAME_CATALOG[b.id].defaultSortOrder;
       return aOrder - bOrder;
     });
-  }, [gameSettings.games, gamesList]);
+  }, [gameSettings.games, gamesList, selectedCategory]);
 
   const effectiveGame = activeTournament ? activeTournament.gameId : selectedGame;
   const activeCfg = effectiveGame ? gameSettings.games[effectiveGame] : undefined;
@@ -906,9 +983,11 @@ export const GamesHub: React.FC<GamesHubProps> = ({
     const botCountOptions =
       effectiveGame === 'sholo_guti'
         ? [2]
-        : effectiveGame === 'cards21' || effectiveGame === 'dice_duel'
-          ? [1, 2, 3, 4]
-          : [2, 3, 4];
+        : effectiveGame === 'twenty_nine' || effectiveGame === 'call_bridge'
+          ? [4]
+          : effectiveGame === 'cards21' || effectiveGame === 'dice_duel'
+            ? [1, 2, 3, 4]
+            : [2, 3, 4];
 
     return (
       <div className="space-y-6">
@@ -1341,6 +1420,54 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 onFinishRound={(res) => handleRoundFinish('snakes_ladders', res)}
               />
             )}
+            {effectiveGame === 'rummy' && (
+              <RummyGame
+                stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
+                lang={lang}
+                payoutScale={payoutScale}
+                botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                multiplayer={mpBridge}
+                onFinishRound={(res) => handleRoundFinish('rummy', res)}
+              />
+            )}
+            {effectiveGame === 'teen_patti' && (
+              <TeenPattiGame
+                stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
+                lang={lang}
+                payoutScale={payoutScale}
+                botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                multiplayer={mpBridge}
+                onFinishRound={(res) => handleRoundFinish('teen_patti', res)}
+              />
+            )}
+            {effectiveGame === 'hazari' && (
+              <HazariGame
+                stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
+                lang={lang}
+                payoutScale={payoutScale}
+                botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                multiplayer={mpBridge}
+                onFinishRound={(res) => handleRoundFinish('hazari', res)}
+              />
+            )}
+            {effectiveGame === 'twenty_nine' && (
+              <TwentyNineGame
+                stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
+                lang={lang}
+                payoutScale={payoutScale}
+                multiplayer={mpBridge}
+                onFinishRound={(res) => handleRoundFinish('twenty_nine', res)}
+              />
+            )}
+            {effectiveGame === 'call_bridge' && (
+              <CallBridgeGame
+                stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
+                lang={lang}
+                payoutScale={payoutScale}
+                multiplayer={mpBridge}
+                onFinishRound={(res) => handleRoundFinish('call_bridge', res)}
+              />
+            )}
           </>
         )}
         {activeReelGame && (
@@ -1368,17 +1495,48 @@ export const GamesHub: React.FC<GamesHubProps> = ({
           <h1 className="font-display text-2xl font-bold tracking-tight">{t.games.title}</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">{t.games.subtitle}</p>
         </div>
+      </div>
+
+      {/* Game Category Selector Bar */}
+      <div className="flex flex-wrap items-center gap-2">
         <button
-          onClick={toggleSound}
-          className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer"
+          type="button"
+          onClick={() => {
+            soundFx.click();
+            setSelectedCategory('all');
+          }}
+          className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+            selectedCategory === 'all'
+              ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
         >
-          {soundOn ? (
-            <Volume2 className="w-4 h-4 text-emerald-600" />
-          ) : (
-            <VolumeX className="w-4 h-4 text-slate-400" />
-          )}
-          {soundOn ? t.common.soundOn : t.common.soundOff}
+          {lang === 'bn' ? 'সব গেম' : 'All Games'} ({gamesList.filter((g) => gameSettings.games[g.id]?.enabled !== false).length})
         </button>
+        {ALL_GAME_CATEGORIES.map((cat) => {
+          const count = gamesList.filter(
+            (g) => gameSettings.games[g.id]?.enabled !== false && g.category === cat
+          ).length;
+          if (count === 0) return null;
+          const lbl = GAME_CATEGORY_LABELS[cat];
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => {
+                soundFx.click();
+                setSelectedCategory(cat);
+              }}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                selectedCategory === cat
+                  ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              {lang === 'bn' ? lbl.bn : lbl.en} ({count})
+            </button>
+          );
+        })}
       </div>
 
       {(gameSettings.globalMaintenance || gameSettings.globalNotice) && (

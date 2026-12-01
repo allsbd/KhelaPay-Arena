@@ -79,18 +79,18 @@ function hasMoves(b: Board): boolean {
 }
 
 const TILE_COLORS: Record<number, string> = {
-  0: 'bg-slate-800/70 text-transparent',
-  2: 'bg-slate-100 text-slate-900',
-  4: 'bg-amber-100 text-slate-900',
-  8: 'bg-amber-300 text-slate-950',
-  16: 'bg-orange-400 text-white',
-  32: 'bg-orange-500 text-white',
-  64: 'bg-rose-500 text-white',
-  128: 'bg-emerald-500 text-white',
-  256: 'bg-emerald-600 text-white',
-  512: 'bg-teal-600 text-white',
-  1024: 'bg-indigo-600 text-white',
-  2048: 'bg-amber-500 text-slate-950'
+  0: 'bg-[#cdc1b4]/15 border border-white/5 text-transparent shadow-inner',
+  2: 'bg-gradient-to-b from-[#eee4da] to-[#dfd3c3] text-[#776e65] border-b-4 border-[#c9bba9] shadow-md',
+  4: 'bg-gradient-to-b from-[#ede0c8] to-[#decba8] text-[#776e65] border-b-4 border-[#c2ad87] shadow-md',
+  8: 'bg-gradient-to-b from-[#f2b179] to-[#e59855] text-white border-b-4 border-[#c47633] shadow-md',
+  16: 'bg-gradient-to-b from-[#f59563] to-[#e47840] text-white border-b-4 border-[#bd5823] shadow-md',
+  32: 'bg-gradient-to-b from-[#f67c5f] to-[#e15c3c] text-white border-b-4 border-[#b53b1f] shadow-md',
+  64: 'bg-gradient-to-b from-[#f65e3b] to-[#dc3f1c] text-white border-b-4 border-[#aa280b] shadow-md',
+  128: 'bg-gradient-to-b from-[#edcf72] to-[#dfb73c] text-slate-950 border-b-4 border-[#b58e1c] shadow-lg',
+  256: 'bg-gradient-to-b from-[#edcc61] to-[#dcaf22] text-slate-950 border-b-4 border-[#ad850c] shadow-lg',
+  512: 'bg-gradient-to-b from-[#10b981] to-[#059669] text-white border-b-4 border-[#065f46] shadow-lg',
+  1024: 'bg-gradient-to-b from-[#6366f1] to-[#4338ca] text-white border-b-4 border-[#312e81] shadow-lg',
+  2048: 'bg-gradient-to-b from-[#fbbf24] to-[#d97706] text-slate-950 border-b-4 border-[#92400e] shadow-[0_0_24px_rgba(251,191,36,0.5)]'
 };
 
 export const Mosaic2048Game: React.FC<Mosaic2048GameProps> = ({
@@ -187,35 +187,36 @@ export const Mosaic2048Game: React.FC<Mosaic2048GameProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 overflow-hidden">
-      <div className="px-5 py-3.5 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3 text-sm">
-          <span className="font-display font-semibold">
-            {lang === 'bn' ? 'টাইল ২০৪৮ ক্ল্যাশ' : 'Tile 2048 Clash'}
-          </span>
-          <span className="text-slate-600">·</span>
-          <span className="font-mono tabular-nums text-emerald-400 font-semibold">
-            {lang === 'bn' ? `স্কোর: ${score}` : `Score: ${score}`}
-          </span>
+    <div className="rounded-[22px] p-2 bg-gradient-to-b from-[#5c3618] via-[#3e220c] to-[#2a1506] border-2 border-[#7c4d25] shadow-xl">
+      <div className="rounded-[16px] bg-slate-900 text-slate-100 overflow-hidden border border-amber-300/20">
+        <div className="px-5 py-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 text-sm">
+            <span className="font-display font-semibold text-amber-200">
+              {lang === 'bn' ? 'টাইল ২০৪৮ ক্ল্যাশ' : 'Tile 2048 Clash'}
+            </span>
+            <span className="text-slate-600">·</span>
+            <span className="font-mono tabular-nums text-emerald-400 font-semibold">
+              {lang === 'bn' ? `স্কোর: ${score}` : `Score: ${score}`}
+            </span>
+          </div>
+          <div className="text-xs font-mono text-slate-400 tabular-nums">
+            512+ = {tier1.toFixed(2)}x · 1200+ = {tier2.toFixed(2)}x · 2500+ = {tier3.toFixed(2)}x
+          </div>
         </div>
-        <div className="text-xs font-mono text-slate-400 tabular-nums">
-          512+ = {tier1.toFixed(2)}x · 1200+ = {tier2.toFixed(2)}x · 2500+ = {tier3.toFixed(2)}x
-        </div>
-      </div>
 
-      <div className="p-6 flex flex-col lg:flex-row gap-8 items-center lg:items-start">
-        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 grid grid-cols-4 gap-2.5 w-full max-w-[320px]">
-          {board.flat().map((val, idx) => (
-            <div
-              key={idx}
-              className={`aspect-square rounded-lg flex items-center justify-center font-mono font-bold text-lg sm:text-xl tabular-nums transition-colors duration-150 ${
-                TILE_COLORS[val] || 'bg-amber-400 text-slate-950'
-              }`}
-            >
-              {val > 0 ? val : ''}
-            </div>
-          ))}
-        </div>
+        <div className="p-6 flex flex-col lg:flex-row gap-8 items-center lg:items-start">
+          <div className="bg-[#4b382a] p-3.5 rounded-2xl border-2 border-[#7c5c43] shadow-[inset_0_4px_10px_rgba(0,0,0,0.45)] grid grid-cols-4 gap-2.5 w-full max-w-[330px]">
+            {board.flat().map((val, idx) => (
+              <div
+                key={idx}
+                className={`aspect-square rounded-xl flex items-center justify-center font-mono font-extrabold text-lg sm:text-xl tabular-nums transition-all duration-150 ${
+                  TILE_COLORS[val] || 'bg-amber-400 text-slate-950'
+                }`}
+              >
+                {val > 0 ? val : ''}
+              </div>
+            ))}
+          </div>
 
         <div className="flex-1 w-full space-y-5">
           <div className="grid grid-cols-2 gap-4 p-4 rounded-lg bg-slate-950/60 border border-slate-800">
@@ -295,6 +296,7 @@ export const Mosaic2048Game: React.FC<Mosaic2048GameProps> = ({
                 {lang === 'bn' ? 'নতুন ম্যাচ খেলুন' : 'Play Again'}
               </button>
             )}
+          </div>
           </div>
         </div>
       </div>

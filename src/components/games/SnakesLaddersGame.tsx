@@ -435,8 +435,8 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
 
   return (
     <div className="w-full max-w-4xl mx-auto flex flex-col lg:flex-row gap-5 items-center lg:items-start justify-center p-2">
-      {/* 10x10 Board */}
-      <div className="relative w-full max-w-[460px] aspect-square rounded-2xl overflow-hidden border-2 border-emerald-500/30 shadow-2xl bg-slate-900 select-none">
+      {/* Classic Tabletop Wood-Framed 10x10 Board */}
+      <div className="relative w-full max-w-[465px] aspect-square rounded-2xl overflow-hidden border-[6px] border-[#6b3d1e] ring-2 ring-amber-400/30 shadow-[0_24px_60px_rgba(0,0,0,0.6)] bg-[#fdf6e7] select-none">
         <div className="grid grid-cols-10 grid-rows-10 w-full h-full">
           {boardCells.map((sq) => {
             const isLadderStart = Boolean(LADDERS[sq]);
@@ -449,21 +449,21 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
             return (
               <div
                 key={sq}
-                className={`relative border border-slate-700/35 flex flex-col items-center justify-center text-[10px] font-bold ${
+                className={`relative border border-amber-900/15 flex flex-col items-center justify-center text-[10px] font-bold ${
                   sq === 100
-                    ? 'bg-amber-500/30 text-amber-200'
+                    ? 'bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-slate-950 font-black'
                     : isLadderStart
-                      ? 'bg-emerald-500/20 text-emerald-300'
+                      ? 'bg-emerald-100/90 text-emerald-900'
                       : isSnakeStart
-                        ? 'bg-rose-500/20 text-rose-300'
+                        ? 'bg-rose-100/90 text-rose-900'
                         : isAlt
-                          ? 'bg-slate-800/80 text-slate-400'
-                          : 'bg-slate-900/90 text-slate-500'
+                          ? 'bg-[#f6ebd2] text-amber-950/75'
+                          : 'bg-[#fffdf7] text-amber-950/65'
                 }`}
               >
                 <span className="leading-none tabular-nums z-10">{sq}</span>
-                {isLadderStart && <ArrowUpRight className="w-2.5 h-2.5 text-emerald-400 opacity-80" />}
-                {isSnakeStart && <AlertTriangle className="w-2.5 h-2.5 text-rose-400 opacity-80" />}
+                {isLadderStart && <ArrowUpRight className="w-2.5 h-2.5 text-emerald-700 opacity-85" />}
+                {isSnakeStart && <AlertTriangle className="w-2.5 h-2.5 text-rose-700 opacity-85" />}
 
                 {occupants.length > 0 && (
                   <div className="absolute inset-0 flex flex-wrap items-center justify-center gap-0.5 z-20 pointer-events-none p-0.5">
@@ -473,7 +473,7 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
                       return (
                         <span
                           key={sIdx}
-                          className={`${occupants.length > 2 ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} rounded-full ${theme.dot} border-2 border-white shadow-md ${
+                          className={`${occupants.length > 2 ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} rounded-full ${theme.dot} border-2 border-white shadow-[0_2px_4px_rgba(0,0,0,0.45),inset_0_1px_2px_rgba(255,255,255,0.6)] ${
                             isActiveMover ? 'animate-pulse scale-110' : ''
                           }`}
                         />
@@ -486,32 +486,67 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
           })}
         </div>
 
-        {/* SVG overlay for ladders and snakes */}
-        <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full pointer-events-none z-10 opacity-75">
+        {/* Realistic Wooden Ladders & Curved Patterned Snakes SVG */}
+        <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full pointer-events-none z-10 opacity-90">
           {Object.entries(LADDERS).map(([fromStr, to]) => {
             const a = squareToCoords(Number(fromStr));
             const b = squareToCoords(to);
+            const dx = b.cx - a.cx;
+            const dy = b.cy - a.cy;
+            const len = Math.hypot(dx, dy) || 1;
+            const nx = (-dy / len) * 1.3;
+            const ny = (dx / len) * 1.3;
+            const steps = Math.max(3, Math.floor(len / 5));
             return (
               <g key={`lad_${fromStr}`}>
-                <line x1={a.cx} y1={a.cy} x2={b.cx} y2={b.cy} stroke="#10b981" strokeWidth="1.25" strokeDasharray="1.8 1.2" />
-                <circle cx={a.cx} cy={a.cy} r="1.3" fill="#34d399" />
+                <line x1={a.cx - nx} y1={a.cy - ny} x2={b.cx - nx} y2={b.cy - ny} stroke="#92400e" strokeWidth="0.9" strokeLinecap="round" />
+                <line x1={a.cx + nx} y1={a.cy + ny} x2={b.cx + nx} y2={b.cy + ny} stroke="#92400e" strokeWidth="0.9" strokeLinecap="round" />
+                {Array.from({ length: steps - 1 }).map((_, idx) => {
+                  const t = (idx + 1) / steps;
+                  const rx = a.cx + dx * t;
+                  const ry = a.cy + dy * t;
+                  return (
+                    <line
+                      key={idx}
+                      x1={rx - nx}
+                      y1={ry - ny}
+                      x2={rx + nx}
+                      y2={ry + ny}
+                      stroke="#b45309"
+                      strokeWidth="0.7"
+                    />
+                  );
+                })}
               </g>
             );
           })}
           {Object.entries(SNAKES).map(([fromStr, to]) => {
             const a = squareToCoords(Number(fromStr));
             const b = squareToCoords(to);
-            const mx = (a.cx + b.cx) / 2 + 5;
-            const my = (a.cy + b.cy) / 2;
+            const c1x = a.cx + (b.cx - a.cx) * 0.3 + 5.5;
+            const c1y = a.cy + (b.cy - a.cy) * 0.3;
+            const c2x = a.cx + (b.cx - a.cx) * 0.7 - 5.5;
+            const c2y = a.cy + (b.cy - a.cy) * 0.7;
             return (
               <g key={`snk_${fromStr}`}>
                 <path
-                  d={`M ${a.cx} ${a.cy} Q ${mx} ${my} ${b.cx} ${b.cy}`}
+                  d={`M ${a.cx} ${a.cy} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${b.cx} ${b.cy}`}
                   fill="none"
-                  stroke="#f43f5e"
-                  strokeWidth="1.3"
+                  stroke="#9f1239"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
                 />
-                <circle cx={a.cx} cy={a.cy} r="1.4" fill="#fb7185" />
+                <path
+                  d={`M ${a.cx} ${a.cy} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${b.cx} ${b.cy}`}
+                  fill="none"
+                  stroke="#fb7185"
+                  strokeWidth="1.05"
+                  strokeDasharray="1.5 1.8"
+                  strokeLinecap="round"
+                />
+                <circle cx={a.cx} cy={a.cy} r="2.1" fill="#be123c" stroke="#881337" strokeWidth="0.5" />
+                <circle cx={a.cx - 0.6} cy={a.cy - 0.5} r="0.45" fill="#fef08a" />
+                <circle cx={a.cx + 0.6} cy={a.cy - 0.5} r="0.45" fill="#fef08a" />
               </g>
             );
           })}

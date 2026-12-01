@@ -135,26 +135,35 @@ export const ColorReflexGame: React.FC<ColorReflexGameProps> = ({
   const achievedMult = score >= 900 ? highMult : score >= 550 ? midMult : 0;
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 overflow-hidden">
-      <div className="px-5 py-3.5 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+    <div className="rounded-2xl border-2 border-slate-700/80 bg-gradient-to-b from-slate-900 via-[#0d1526] to-[#060b16] text-slate-100 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+      <div className="px-5 py-3.5 bg-black/45 border-b border-white/10 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 text-sm">
-          <span className="font-display font-semibold">
+          <span className="font-display font-bold tracking-tight text-white">
             {lang === 'bn' ? 'ক্রোমা রিফ্লেক্স স্প্রিন্ট' : 'Chroma Reflex Sprint'}
           </span>
           <span className="text-slate-600">·</span>
-          <span className="font-mono text-emerald-400 tabular-nums">
+          <span className="font-mono text-emerald-400 font-bold tabular-nums">
             {lang === 'bn' ? `স্কোর: ${score}` : `Score: ${score}`}
           </span>
         </div>
-        <div className="flex items-center gap-2 font-mono text-sm tabular-nums text-amber-400">
+        <div className="flex items-center gap-2 font-mono text-sm font-bold tabular-nums text-amber-300 px-3 py-1 rounded-lg bg-amber-500/10 border border-amber-400/25">
           <Timer className="w-4 h-4" />
           <span>{timeLeft}s</span>
         </div>
       </div>
 
+      {phase === 'PLAYING' && (
+        <div className="h-1.5 w-full bg-slate-950">
+          <div
+            className="h-full bg-gradient-to-r from-emerald-400 to-amber-400 transition-all duration-1000"
+            style={{ width: `${Math.max(0, (timeLeft / 25) * 100)}%` }}
+          />
+        </div>
+      )}
+
       <div className="p-6 sm:p-8 space-y-6">
         {phase === 'READY' && (
-          <div className="space-y-4 max-w-lg">
+          <div className="space-y-4 max-w-lg mx-auto text-center">
             <p className="text-sm text-slate-300 leading-relaxed">
               {lang === 'bn'
                 ? `শব্দের অর্থ নয়, শব্দটি যে রঙের কালিতে লেখা হয়েছে সেই রঙের বাটনটি দ্রুত ট্যাপ করুন। ২৫ সেকেন্ডে ৫৫০+ স্কোরে ${midMult}x এবং ৯০০+ স্কোরে ${highMult}x জিতুন!`
@@ -163,9 +172,9 @@ export const ColorReflexGame: React.FC<ColorReflexGameProps> = ({
             <button
               type="button"
               onClick={startGame}
-              className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer"
+              className="mx-auto px-6 py-3 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-b-4 border-emerald-800 hover:brightness-110 active:translate-y-0.5 text-slate-950 text-sm font-extrabold transition-all whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer shadow-lg"
             >
-              <Play className="w-4 h-4" />
+              <Play className="w-4 h-4 fill-current" />
               {lang === 'bn' ? '২৫ সেকেন্ড স্প্রিন্ট শুরু করুন' : 'Start 25s Reflex Sprint'}
             </button>
           </div>
@@ -174,26 +183,27 @@ export const ColorReflexGame: React.FC<ColorReflexGameProps> = ({
         {phase === 'PLAYING' && (
           <div className="space-y-6 max-w-md mx-auto text-center">
             <div className="flex items-center justify-center gap-4 text-xs font-mono text-slate-400">
-              <span>{lang === 'bn' ? `স্ট্রিক: ${streak}x` : `Streak: ${streak}x`}</span>
-              <span>·</span>
-              <span className="text-emerald-400">
+              <span className="px-2.5 py-1 rounded bg-white/5 border border-white/10">
+                {lang === 'bn' ? `স্ট্রিক: ${streak}x` : `Streak: ${streak}x`}
+              </span>
+              <span className="text-emerald-400 font-semibold">
                 {lang === 'bn' ? 'কালির রঙ বাছুন' : 'Pick INK Color'}
               </span>
             </div>
 
-            <div className="py-10 px-6 rounded-xl bg-slate-950 border border-slate-800">
-              <div className={`text-4xl sm:text-5xl font-display font-extrabold tracking-wide ${challenge.ink.textClass}`}>
+            <div className="py-10 px-6 rounded-2xl bg-[#040812] border-2 border-slate-700/80 shadow-[inset_0_4px_24px_rgba(0,0,0,0.85)]">
+              <div className={`text-4xl sm:text-5xl font-display font-black tracking-wide drop-shadow-[0_0_16px_rgba(255,255,255,0.18)] ${challenge.ink.textClass}`}>
                 {lang === 'bn' ? challenge.word.labelBn : challenge.word.labelEn}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3.5">
               {COLORS.map((c) => (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => handlePick(c.id)}
-                  className={`py-4 px-5 rounded-lg border font-display text-base font-bold transition-colors cursor-pointer ${c.btnClass}`}
+                  className={`py-4 px-5 rounded-xl border border-b-4 active:translate-y-0.5 font-display text-base font-extrabold transition-all cursor-pointer shadow-lg ${c.btnClass}`}
                 >
                   {lang === 'bn' ? c.labelBn : c.labelEn}
                 </button>
@@ -203,8 +213,8 @@ export const ColorReflexGame: React.FC<ColorReflexGameProps> = ({
         )}
 
         {phase === 'ENDED' && (
-          <div className="space-y-4 max-w-lg">
-            <div className="p-4 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between">
+          <div className="space-y-4 max-w-lg mx-auto">
+            <div className="p-4 rounded-xl bg-black/40 border border-white/10 flex items-center justify-between">
               <div>
                 <div className="text-xs text-slate-400">
                   {lang === 'bn' ? 'চূড়ান্ত স্কোর' : 'Final Score'}
@@ -227,15 +237,17 @@ export const ColorReflexGame: React.FC<ColorReflexGameProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={startGame}
-              disabled={busy}
-              className="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              {lang === 'bn' ? 'আবার খেলুন' : 'Play Again'}
-            </button>
+            {stake === 0 && (
+              <button
+                type="button"
+                onClick={startGame}
+                disabled={busy}
+                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-bold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                {lang === 'bn' ? 'আবার খেলুন' : 'Play Again'}
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -75,6 +75,27 @@ service cloud.firestore {
       );
     }
 
+    function canManageTournaments() {
+      return isModeratorOrSuperAdmin() || (
+        isAdmin() &&
+        'manage_tournaments' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
+      );
+    }
+
+    function canApprovePayments() {
+      return isFinanceOrSuperAdmin() || (
+        isAdmin() &&
+        'approve_payments' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
+      );
+    }
+
+    function canReplySupport() {
+      return isModeratorOrSuperAdmin() || (
+        isAdmin() &&
+        'reply_support' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
+      );
+    }
+
     function isActiveUser(userId) {
       return exists(/databases/$(database)/documents/users/$(userId)) &&
         get(/databases/$(database)/documents/users/$(userId)).data.status == 'active';
@@ -170,7 +191,10 @@ service cloud.firestore {
         data.id == roomId &&
         isValidId(data.id) &&
         data.roomCode is string && data.roomCode.matches('^[A-Z0-9]{4,12}$') &&
-        data.gameId in ['cards21', 'dice_duel', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'] &&
+        data.gameId in [
+          'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'dice_duel', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
+        ] &&
         isValidId(data.hostUid) &&
         data.hostUsername is string && data.hostUsername.size() <= 30 &&
         data.stake is number && data.stake >= 0 && data.stake <= 10000 &&
@@ -201,7 +225,10 @@ service cloud.firestore {
         data.roomCode == roomCode &&
         roomCode is string && roomCode.matches('^[A-Z0-9]{4,12}$') &&
         isValidId(data.roomId) &&
-        data.gameId in ['cards21', 'dice_duel', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'] &&
+        data.gameId in [
+          'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'dice_duel', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
+        ] &&
         isValidId(data.hostUid) &&
         data.status in ['waiting', 'playing', 'completed', 'cancelled'] &&
         data.createdAt is timestamp;
@@ -265,7 +292,7 @@ service cloud.firestore {
         isValidId(data.id) &&
         data.adminUid == adminId &&
         isValidId(data.adminUid) &&
-        data.amount is number && data.amount >= 0 && data.amount <= 50000 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 250000 &&
         data.accumulatedTotal is number && data.accumulatedTotal >= 0 && data.accumulatedTotal <= 100000000 &&
         data.sourceType in ['game_session', 'multiplayer_room', 'transaction', 'withdrawal_fee'] &&
         isValidId(data.sourceId) &&
@@ -274,7 +301,7 @@ service cloud.firestore {
         (!('gameId' in data) || (data.gameId is string && data.gameId.size() <= 30)) &&
         (!('gameTitle' in data) || (data.gameTitle is string && data.gameTitle.size() <= 80)) &&
         (!('ratePercent' in data) || (data.ratePercent is number && data.ratePercent >= 0 && data.ratePercent <= 50)) &&
-        (!('stake' in data) || (data.stake is number && data.stake >= 0 && data.stake <= 50000)) &&
+        (!('stake' in data) || (data.stake is number && data.stake >= 0 && data.stake <= 500000)) &&
         data.note is string && data.note.size() <= 240 &&
         data.createdAt == request.time;
     }
@@ -288,7 +315,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'txId', 'userId', 'username', 'type', 'amount', 'gateway',
           'accountNumber', 'referenceId', 'status', 'balanceBefore',
-          'balanceAfter', 'note', 'reviewedBy', 'createdAt', 'updatedAt'
+          'balanceAfter', 'commissionRate', 'commissionAmount', 'netAmount',
+          'note', 'reviewedBy', 'createdAt', 'updatedAt'
         ]) &&
         data.txId == txId &&
         isValidId(data.txId) &&
@@ -302,6 +330,9 @@ service cloud.firestore {
         data.status in ['pending', 'approved', 'rejected', 'completed'] &&
         data.balanceBefore is number && data.balanceBefore >= 0 &&
         data.balanceAfter is number && data.balanceAfter >= 0 &&
+        (!('commissionRate' in data) || (data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 50)) &&
+        (!('commissionAmount' in data) || (data.commissionAmount is number && data.commissionAmount >= 0 && data.commissionAmount <= 250000)) &&
+        (!('netAmount' in data) || (data.netAmount is number && data.netAmount >= 0 && data.netAmount <= 500000)) &&
         data.note is string && data.note.size() <= 240 &&
         (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
         data.createdAt is timestamp &&
@@ -323,7 +354,11 @@ service cloud.firestore {
         isValidId(data.id) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
         data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 100 &&
-        data.gameId in ['cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip', 'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'] &&
+        data.gameId in [
+          'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip',
+          'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
+        ] &&
         data.entryFee is number && data.entryFee >= 0 && data.entryFee <= 50000 &&
         data.prizePool is number && data.prizePool > 0 && data.prizePool <= 5000000 &&
         data.maxParticipants is number && data.maxParticipants >= 2 && data.maxParticipants <= 500 &&
@@ -372,7 +407,11 @@ service cloud.firestore {
         data.id == sessionId &&
         isValidId(data.id) &&
         isValidId(data.userId) &&
-        data.gameId in ['cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip', 'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'] &&
+        data.gameId in [
+          'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip',
+          'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
+        ] &&
         data.stake is number && data.stake >= 0 && data.stake <= 10000 &&
         data.payout is number && data.payout >= 0 && data.payout <= 100000 &&
         (!('grossPayout' in data) || (data.grossPayout is number && data.grossPayout >= 0 && data.grossPayout <= 100000)) &&
@@ -471,13 +510,15 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'bkashMerchant', 'nagadMerchant', 'rocketMerchant',
-          'minDeposit', 'minWithdraw', 'maintenanceMode', 'updatedBy', 'updatedAt'
+          'minDeposit', 'minWithdraw', 'platformCommissionRate',
+          'maintenanceMode', 'updatedBy', 'updatedAt'
         ]) &&
         data.bkashMerchant is string && data.bkashMerchant.size() <= 20 &&
         data.nagadMerchant is string && data.nagadMerchant.size() <= 20 &&
         data.rocketMerchant is string && data.rocketMerchant.size() <= 20 &&
         data.minDeposit is number && data.minDeposit >= 10 &&
         data.minWithdraw is number && data.minWithdraw >= 50 &&
+        (!('platformCommissionRate' in data) || (data.platformCommissionRate is number && data.platformCommissionRate >= 0 && data.platformCommissionRate <= 50)) &&
         data.maintenanceMode is bool &&
         isValidId(data.updatedBy) &&
         data.updatedAt == request.time;
@@ -494,7 +535,7 @@ service cloud.firestore {
           'customImageUrl', 'bannerNote'
         ]) &&
         cfg.keys().hasOnly([
-          'enabled', 'maintenance', 'practiceOnly', 'featured',
+          'enabled', 'maintenance', 'practiceOnly', 'featured', 'category',
           'minStake', 'maxStake', 'payoutMultiplierScale',
           'adminCommissionPercent', 'allowCustomStakeInput', 'customStakePresets',
           'sortOrder', 'customNameEn', 'customNameBn',
@@ -505,6 +546,7 @@ service cloud.firestore {
         cfg.maintenance is bool &&
         cfg.practiceOnly is bool &&
         cfg.featured is bool &&
+        (!('category' in cfg) || cfg.category in ['partnership', 'card', 'board', 'puzzle', 'reflex']) &&
         cfg.minStake is number && cfg.minStake >= 0 && cfg.minStake <= 10000 &&
         cfg.maxStake is number && cfg.maxStake >= cfg.minStake && cfg.maxStake <= 50000 &&
         cfg.payoutMultiplierScale is number && cfg.payoutMultiplierScale >= 0.1 && cfg.payoutMultiplierScale <= 5.0 &&
@@ -538,16 +580,23 @@ service cloud.firestore {
         (!('adminCommissionRecipientUid' in data) || (data.adminCommissionRecipientUid is string && data.adminCommissionRecipientUid.size() <= 50)) &&
         data.games is map &&
         data.games.keys().hasAll([
-          'cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz',
+          'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'treasure_grid', 'mosaic_2048', 'speed_blitz',
           'memory_flip', 'dice_duel', 'color_reflex',
           'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
         ]) &&
         data.games.keys().hasOnly([
-          'cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz',
+          'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'treasure_grid', 'mosaic_2048', 'speed_blitz',
           'memory_flip', 'dice_duel', 'color_reflex',
           'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
         ]) &&
         isValidGameControlConfig(data.games.cards21) &&
+        isValidGameControlConfig(data.games.rummy) &&
+        isValidGameControlConfig(data.games.teen_patti) &&
+        isValidGameControlConfig(data.games.hazari) &&
+        isValidGameControlConfig(data.games.twenty_nine) &&
+        isValidGameControlConfig(data.games.call_bridge) &&
         isValidGameControlConfig(data.games.treasure_grid) &&
         isValidGameControlConfig(data.games.mosaic_2048) &&
         isValidGameControlConfig(data.games.speed_blitz) &&
@@ -950,7 +999,7 @@ service cloud.firestore {
       allow get: if isValidId(userId) && isSignedIn();
       allow list: if isSignedIn();
       allow create, update: if isValidId(userId) && isVerifiedUser() &&
-        isOwner(userId) &&
+        (isOwner(userId) || isAdmin()) &&
         isValidPlayerDirectory(incoming(), userId);
       allow delete: if false;
     }
@@ -974,6 +1023,7 @@ service cloud.firestore {
         incoming().hostUid == existing().hostUid &&
         incoming().createdAt == existing().createdAt &&
         (
+          isAdmin() ||
           existing().hostUid == request.auth.uid ||
           (
             exists(/databases/$(database)/documents/gameRooms/$(existing().roomId)) &&
@@ -1012,7 +1062,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
 
       allow update: if isValidId(roomId) && isVerifiedUser() &&
-        isActiveUser(request.auth.uid) &&
+        (isAdmin() || isActiveUser(request.auth.uid)) &&
         isValidGameRoom(incoming(), roomId) &&
         incoming().id == existing().id &&
         incoming().roomCode == existing().roomCode &&
@@ -1024,6 +1074,15 @@ service cloud.firestore {
         incoming().commissionMode == existing().commissionMode &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
+          // Admin Room Cancellation Override
+          (
+            isAdmin() &&
+            existing().status in ['waiting', 'playing'] &&
+            incoming().status == 'cancelled' &&
+            incoming().playerUids.size() == 0 &&
+            incoming().seats.size() == 0 &&
+            incoming().totalPot == 0
+          ) ||
           // Waiting Room Transitions
           (
             existing().status == 'waiting' && (
@@ -1127,9 +1186,9 @@ service cloud.firestore {
             ]) &&
             (
               !('accumulatedCommission' in existing())
-                ? (incoming().accumulatedCommission >= 0 && incoming().accumulatedCommission <= 50000)
+                ? (incoming().accumulatedCommission >= 0 && incoming().accumulatedCommission <= 250000)
                 : (incoming().accumulatedCommission >= existing().accumulatedCommission &&
-                   incoming().accumulatedCommission <= (existing().accumulatedCommission + 50000))
+                   incoming().accumulatedCommission <= (existing().accumulatedCommission + 250000))
             ) &&
             incoming().commissionCount is int &&
             (
@@ -1249,17 +1308,24 @@ service cloud.firestore {
             )
           )
         );
-      allow update: if isValidId(txId) && isFinanceOrSuperAdmin() &&
+      allow update: if isValidId(txId) && canApprovePayments() &&
         isValidTransaction(incoming(), txId) &&
         incoming().txId == existing().txId &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        existing().status == 'pending' &&
-        incoming().status in ['approved', 'rejected'] &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'status', 'balanceBefore', 'balanceAfter', 'note', 'reviewedBy', 'updatedAt'
-        ]);
+          'status', 'balanceBefore', 'balanceAfter',
+          'commissionRate', 'commissionAmount', 'netAmount',
+          'note', 'reviewedBy', 'updatedAt'
+        ]) && (
+          isSuperAdmin() ||
+          (
+            existing().status == 'pending' &&
+            incoming().status in ['approved', 'rejected']
+          ) ||
+          incoming().status == existing().status
+        );
       allow delete: if false;
     }
 
@@ -1267,7 +1333,7 @@ service cloud.firestore {
     match /tournaments/{tournamentId} {
       allow get: if isValidId(tournamentId) && isSignedIn();
       allow list: if isSignedIn();
-      allow create: if isValidId(tournamentId) && isModeratorOrSuperAdmin() &&
+      allow create: if isValidId(tournamentId) && canManageTournaments() &&
         isValidTournament(incoming(), tournamentId) &&
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
@@ -1278,7 +1344,7 @@ service cloud.firestore {
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          isModeratorOrSuperAdmin() ||
+          canManageTournaments() ||
           (
             existing().status in ['upcoming', 'live'] &&
             isActiveUser(request.auth.uid) &&
@@ -1307,7 +1373,7 @@ service cloud.firestore {
           incoming().tournamentId == existing().tournamentId &&
           incoming().joinedAt == existing().joinedAt &&
           incoming().updatedAt == request.time && (
-            isModeratorOrSuperAdmin() ||
+            canManageTournaments() ||
             (
               isOwner(participantId) &&
               isActiveUser(request.auth.uid) &&
@@ -1381,10 +1447,10 @@ service cloud.firestore {
     // In-App Live Support Tickets & Messages
     match /supportTickets/{ticketId} {
       allow get: if isValidId(ticketId) && isSignedIn() && (
-        existing().userId == request.auth.uid || isModeratorOrSuperAdmin()
+        existing().userId == request.auth.uid || isAdmin()
       );
       allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid || isModeratorOrSuperAdmin()
+        resource.data.userId == request.auth.uid || isAdmin()
       );
       allow create: if isValidId(ticketId) && isVerifiedUser() &&
         incoming().userId == request.auth.uid &&
@@ -1398,27 +1464,27 @@ service cloud.firestore {
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          isModeratorOrSuperAdmin() ||
+          canReplySupport() ||
           (
             existing().userId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt'])
           )
         );
-      allow delete: if false;
+      allow delete: if isValidId(ticketId) && isSuperAdmin();
 
       match /messages/{messageId} {
         allow get: if isValidId(ticketId) && isValidId(messageId) && isSignedIn() && (
-          existing().ticketOwnerId == request.auth.uid || isModeratorOrSuperAdmin()
+          existing().ticketOwnerId == request.auth.uid || isAdmin()
         );
         allow list: if isSignedIn() && (
-          resource.data.ticketOwnerId == request.auth.uid || isModeratorOrSuperAdmin()
+          resource.data.ticketOwnerId == request.auth.uid || isAdmin()
         );
         allow create: if isValidId(ticketId) && isValidId(messageId) && isVerifiedUser() &&
           exists(/databases/$(database)/documents/supportTickets/$(ticketId)) &&
           isValidSupportMessage(incoming(), ticketId, messageId) &&
           incoming().ticketOwnerId == get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.userId &&
           incoming().senderId == request.auth.uid && (
-            (isModeratorOrSuperAdmin() && incoming().senderRole == 'staff') ||
+            (canReplySupport() && incoming().senderRole == 'staff') ||
             (
               get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.userId == request.auth.uid &&
               incoming().senderRole == 'user'

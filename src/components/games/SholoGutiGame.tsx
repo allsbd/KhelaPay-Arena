@@ -597,27 +597,27 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
     : isBn ? 'বট' : 'Bot';
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 overflow-hidden">
-      <div className="px-5 py-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+    <div className="rounded-2xl border-2 border-[#6e3f20] bg-gradient-to-br from-[#2d180c] via-[#1c0f07] to-[#120904] text-slate-100 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+      <div className="px-5 py-3.5 bg-black/45 border-b border-amber-500/20 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 text-sm">
           {isMp ? <Users className="w-4 h-4 text-emerald-400" /> : <Bot className="w-4 h-4 text-emerald-400" />}
-          <span className="font-display font-semibold">
+          <span className="font-display font-bold text-amber-50">
             {isMp
               ? isBn ? `১৬ গুটি · বন্ধু রুম (${mpRoom?.roomCode})` : `Sholo Guti · Room (${mpRoom?.roomCode})`
               : isBn ? '১৬ গুটি (ষোল গুটি)' : 'Sholo Guti (16 Beads)'}
           </span>
-          <span className="text-slate-600">·</span>
-          <span className="font-mono text-xs text-emerald-400 tabular-nums">
+          <span className="text-amber-500/50">·</span>
+          <span className="font-mono text-xs text-emerald-300 font-semibold tabular-nums">
             {isMp
               ? isBn ? `পট ৳${mpRoom?.totalPot.toFixed(2)}` : `Pot ৳${mpRoom?.totalPot.toFixed(2)}`
               : `${winMult.toFixed(2)}x ${isBn ? 'জয়' : 'Win'}`}
           </span>
         </div>
         <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
-          <span className={mySeat === 0 ? 'text-emerald-400' : 'text-amber-400'}>
+          <span className={mySeat === 0 ? 'text-emerald-300' : 'text-amber-300'}>
             {isBn ? 'আপনার গুটি:' : 'Your Beads:'} <strong>{myCount}</strong>
           </span>
-          <span className={oppSeat === 0 ? 'text-emerald-400' : 'text-amber-400'}>
+          <span className={oppSeat === 0 ? 'text-emerald-300' : 'text-amber-300'}>
             {oppName}: <strong>{oppCount}</strong>
           </span>
         </div>
@@ -625,8 +625,26 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
 
       <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <div className="lg:col-span-7 flex justify-center">
-          <div className="w-full max-w-[380px] rounded-xl bg-[#2a1d15] border-4 border-[#5c3d28] p-2 shadow-xl">
+          <div className="w-full max-w-[390px] rounded-2xl bg-gradient-to-b from-[#492713] to-[#2e170a] border-[5px] border-[#7b4623] ring-2 ring-amber-400/25 p-3 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_0_24px_rgba(0,0,0,0.5)]">
             <svg viewBox="0 0 420 560" className="w-full h-auto select-none">
+              <defs>
+                <radialGradient id="gutiEmerald" cx="35%" cy="30%" r="70%">
+                  <stop offset="0%" stopColor="#6ee7b7" />
+                  <stop offset="55%" stopColor="#059669" />
+                  <stop offset="100%" stopColor="#064e3b" />
+                </radialGradient>
+                <radialGradient id="gutiAmber" cx="35%" cy="30%" r="70%">
+                  <stop offset="0%" stopColor="#fef08a" />
+                  <stop offset="55%" stopColor="#d97706" />
+                  <stop offset="100%" stopColor="#78350f" />
+                </radialGradient>
+                <filter id="beadShadow" x="-30%" y="-30%" width="160%" height="160%">
+                  <feDropShadow dx="0" dy="3" stdDeviation="2.5" floodColor="#000000" floodOpacity="0.55" />
+                </filter>
+              </defs>
+
+              <rect x="8" y="8" width="404" height="544" rx="16" fill="#2c170b" stroke="#c89254" strokeOpacity="0.35" strokeWidth="1.5" />
+
               {EDGES.map(([a, b], idx) => {
                 const pa = getDisplayXY(NODES[a]);
                 const pb = getDisplayXY(NODES[b]);
@@ -637,9 +655,10 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
                     y1={pa.y}
                     x2={pb.x}
                     y2={pb.y}
-                    stroke="#d4a373"
-                    strokeWidth="2.4"
-                    strokeOpacity="0.65"
+                    stroke="#eab676"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    strokeOpacity="0.72"
                   />
                 );
               })}
@@ -662,28 +681,40 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
                     <circle
                       cx={x}
                       cy={y}
-                      r={isCapTarget ? 11 : isSlideTarget ? 9 : 4.5}
+                      r={isCapTarget ? 12 : isSlideTarget ? 10 : 5}
                       fill={
                         isCapTarget
                           ? '#f43f5e'
                           : isSlideTarget
                           ? '#10b981'
-                          : '#e9c46a'
+                          : '#f3d092'
                       }
-                      fillOpacity={isCapTarget || isSlideTarget ? 0.35 : 0.7}
-                      stroke={isCapTarget ? '#fb7185' : isSlideTarget ? '#34d399' : 'none'}
-                      strokeWidth={isCapTarget || isSlideTarget ? 2.5 : 0}
+                      fillOpacity={isCapTarget || isSlideTarget ? 0.35 : 0.78}
+                      stroke={isCapTarget ? '#fb7185' : isSlideTarget ? '#34d399' : '#6b3b1c'}
+                      strokeWidth={isCapTarget || isSlideTarget ? 2.5 : 1}
                     />
 
                     {occ !== -1 && (
-                      <circle
-                        cx={x}
-                        cy={y}
-                        r={isSelected ? 14 : 12.5}
-                        fill={occ === 0 ? '#10b981' : '#f59e0b'}
-                        stroke={isSelected ? '#fde047' : '#ffffff'}
-                        strokeWidth={isSelected ? 3.5 : 2}
-                      />
+                      <g filter="url(#beadShadow)">
+                        <circle
+                          cx={x}
+                          cy={y}
+                          r={isSelected ? 15 : 13}
+                          fill={occ === 0 ? 'url(#gutiEmerald)' : 'url(#gutiAmber)'}
+                          stroke={isSelected ? '#fef08a' : '#fffbeb'}
+                          strokeOpacity={isSelected ? 1 : 0.7}
+                          strokeWidth={isSelected ? 3.5 : 1.8}
+                        />
+                        <circle
+                          cx={x}
+                          cy={y}
+                          r={isSelected ? 8.5 : 7.5}
+                          fill="none"
+                          stroke="#ffffff"
+                          strokeOpacity="0.28"
+                          strokeWidth="1.2"
+                        />
+                      </g>
                     )}
                   </g>
                 );

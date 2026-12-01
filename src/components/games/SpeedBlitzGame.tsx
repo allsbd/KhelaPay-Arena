@@ -111,26 +111,35 @@ export const SpeedBlitzGame: React.FC<SpeedBlitzGameProps> = ({
   const targetMult = score >= 1000 ? tier2 : score >= 600 ? tier1 : 0;
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 overflow-hidden">
-      <div className="px-5 py-3.5 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+    <div className="rounded-2xl border-2 border-slate-700/80 bg-gradient-to-b from-slate-900 via-[#0d1526] to-[#060b16] text-slate-100 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+      <div className="px-5 py-3.5 bg-black/45 border-b border-white/10 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 text-sm">
-          <span className="font-display font-semibold">
+          <span className="font-display font-bold tracking-tight text-white">
             {lang === 'bn' ? 'স্পিড ম্যাথ ও লজিক ব্লিটজ' : 'Speed Math & Logic Blitz'}
           </span>
           <span className="text-slate-600">·</span>
-          <span className="font-mono text-emerald-400 tabular-nums">
+          <span className="font-mono text-emerald-400 font-bold tabular-nums">
             {lang === 'bn' ? `স্কোর: ${score}` : `Score: ${score}`}
           </span>
         </div>
-        <div className="flex items-center gap-2 font-mono text-sm tabular-nums text-amber-400">
+        <div className="flex items-center gap-2 font-mono text-sm font-bold tabular-nums text-amber-300 px-3 py-1 rounded-lg bg-amber-500/10 border border-amber-400/25">
           <Timer className="w-4 h-4" />
           <span>{timeLeft}s</span>
         </div>
       </div>
 
+      {phase === 'PLAYING' && (
+        <div className="h-1.5 w-full bg-slate-950">
+          <div
+            className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-1000"
+            style={{ width: `${Math.max(0, (timeLeft / 30) * 100)}%` }}
+          />
+        </div>
+      )}
+
       <div className="p-6 sm:p-8 space-y-6">
         {phase === 'READY' && (
-          <div className="space-y-4 max-w-lg">
+          <div className="space-y-4 max-w-lg mx-auto text-center">
             <p className="text-sm text-slate-300 leading-relaxed">
               {lang === 'bn'
                 ? `৩০ সেকেন্ডের মধ্যে যত বেশি সম্ভব সঠিক উত্তর দিন। টানা সঠিক উত্তরে স্ট্রিক বোনাস বাড়বে। ৬০০+ স্কোরে ${tier1.toFixed(2)}x এবং ১০০০+ স্কোরে ${tier2.toFixed(2)}x পুরস্কার!`
@@ -138,9 +147,9 @@ export const SpeedBlitzGame: React.FC<SpeedBlitzGameProps> = ({
             </p>
             <button
               onClick={startGame}
-              className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2"
+              className="mx-auto px-6 py-3 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-b-4 border-emerald-800 hover:brightness-110 active:translate-y-0.5 text-slate-950 text-sm font-extrabold transition-all whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer shadow-lg"
             >
-              <Play className="w-4 h-4" />
+              <Play className="w-4 h-4 fill-current" />
               {lang === 'bn' ? '৩০ সেকেন্ড চ্যালেঞ্জ শুরু করুন' : 'Start 30s Sprint'}
             </button>
           </div>
@@ -149,25 +158,26 @@ export const SpeedBlitzGame: React.FC<SpeedBlitzGameProps> = ({
         {phase === 'PLAYING' && (
           <div className="space-y-6 max-w-md mx-auto text-center">
             <div className="flex items-center justify-center gap-4 text-xs font-mono text-slate-400">
-              <span>{lang === 'bn' ? `স্ট্রিক: ${streak}x` : `Streak: ${streak}x`}</span>
-              <span>·</span>
-              <span className="text-emerald-400">
+              <span className="px-2.5 py-1 rounded bg-white/5 border border-white/10">
+                {lang === 'bn' ? `স্ট্রিক: ${streak}x` : `Streak: ${streak}x`}
+              </span>
+              <span className="text-emerald-400 font-semibold">
                 {lang === 'bn' ? `টার্গেট: ৬০০+` : `Target: 600+`}
               </span>
             </div>
 
-            <div className="py-8 px-6 rounded-xl bg-slate-950 border border-slate-800">
-              <div className="text-3xl sm:text-4xl font-mono font-bold tracking-tight tabular-nums text-white">
+            <div className="py-8 px-6 rounded-2xl bg-[#040812] border-2 border-slate-700/80 shadow-[inset_0_4px_24px_rgba(0,0,0,0.85)]">
+              <div className="text-3xl sm:text-4xl font-mono font-extrabold tracking-tight tabular-nums text-emerald-300 drop-shadow-[0_0_12px_rgba(16,185,129,0.25)]">
                 {question.prompt}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3.5">
               {question.options.map((opt) => (
                 <button
                   key={opt}
                   onClick={() => answerOption(opt)}
-                  className="py-4 px-5 rounded-lg bg-slate-800 hover:bg-emerald-600 border border-slate-700 hover:border-emerald-400 font-mono text-xl font-bold tabular-nums transition-colors cursor-pointer"
+                  className="py-4 px-5 rounded-xl bg-slate-800 hover:bg-emerald-600 border border-slate-600 border-b-4 border-b-slate-950 hover:border-emerald-400 active:translate-y-0.5 font-mono text-xl font-extrabold tabular-nums transition-all cursor-pointer shadow-lg"
                 >
                   {opt}
                 </button>
@@ -177,8 +187,8 @@ export const SpeedBlitzGame: React.FC<SpeedBlitzGameProps> = ({
         )}
 
         {phase === 'ENDED' && (
-          <div className="space-y-4 max-w-lg">
-            <div className="p-4 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between">
+          <div className="space-y-4 max-w-lg mx-auto">
+            <div className="p-4 rounded-xl bg-black/40 border border-white/10 flex items-center justify-between">
               <div>
                 <div className="text-xs text-slate-400">
                   {lang === 'bn' ? 'চূড়ান্ত স্কোর' : 'Final Score'}
@@ -201,14 +211,16 @@ export const SpeedBlitzGame: React.FC<SpeedBlitzGameProps> = ({
               </div>
             </div>
 
-            <button
-              onClick={startGame}
-              disabled={busy}
-              className="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2"
-            >
-              <RotateCcw className="w-4 h-4" />
-              {lang === 'bn' ? 'আবার খেলুন' : 'Play Again'}
-            </button>
+            {stake === 0 && (
+              <button
+                onClick={startGame}
+                disabled={busy}
+                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-bold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                {lang === 'bn' ? 'আবার খেলুন' : 'Play Again'}
+              </button>
+            )}
           </div>
         )}
       </div>

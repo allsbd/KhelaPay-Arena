@@ -387,40 +387,69 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
 
     ctx.clearRect(0, 0, BOARD_SIZE, BOARD_SIZE);
 
-    ctx.fillStyle = '#5a3216';
+    // Outer Rosewood / Sheesham bevel frame
+    const frameGrad = ctx.createLinearGradient(0, 0, BOARD_SIZE, BOARD_SIZE);
+    frameGrad.addColorStop(0, '#6c3919');
+    frameGrad.addColorStop(0.5, '#46220d');
+    frameGrad.addColorStop(1, '#5e3115');
+    ctx.fillStyle = frameGrad;
     ctx.beginPath();
-    ctx.roundRect(0, 0, BOARD_SIZE, BOARD_SIZE, 20);
+    ctx.roundRect(0, 0, BOARD_SIZE, BOARD_SIZE, 22);
     ctx.fill();
 
-    ctx.strokeStyle = '#8b5226';
-    ctx.lineWidth = 4;
+    // Inner brass trim groove
+    ctx.strokeStyle = '#d4a359';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.roundRect(10, 10, BOARD_SIZE - 20, BOARD_SIZE - 20, 14);
+    ctx.roundRect(11, 11, BOARD_SIZE - 22, BOARD_SIZE - 22, 15);
     ctx.stroke();
 
-    const grad = ctx.createRadialGradient(CENTER, CENTER, 30, CENTER, CENTER, BOARD_SIZE * 0.65);
-    grad.addColorStop(0, '#f5e2ba');
-    grad.addColorStop(1, '#e4c791');
+    // Polished Birch plywood playing field
+    const grad = ctx.createRadialGradient(CENTER, CENTER, 25, CENTER, CENTER, BOARD_SIZE * 0.7);
+    grad.addColorStop(0, '#faebca');
+    grad.addColorStop(0.65, '#f0d8aa');
+    grad.addColorStop(1, '#dfc087');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.roundRect(PLAY_MIN, PLAY_MIN, PLAY_MAX - PLAY_MIN, PLAY_MAX - PLAY_MIN, 12);
     ctx.fill();
 
-    ctx.strokeStyle = '#b91c1c';
-    ctx.lineWidth = 1.6;
+    // Subtle woodgrain lines across birch surface
+    ctx.save();
+    ctx.strokeStyle = 'rgba(139, 90, 43, 0.04)';
+    ctx.lineWidth = 1;
+    for (let y = PLAY_MIN + 8; y < PLAY_MAX; y += 9) {
+      ctx.beginPath();
+      ctx.moveTo(PLAY_MIN, y);
+      ctx.lineTo(PLAY_MAX, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Ornate Center Star / Medallion Circle
+    ctx.strokeStyle = '#991b1b';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(CENTER, CENTER, 48, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = '#92400e';
+    ctx.strokeStyle = 'rgba(180, 83, 9, 0.45)';
     ctx.lineWidth = 1;
     ctx.beginPath();
+    ctx.arc(CENTER, CENTER, 42, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.14)';
+    ctx.beginPath();
     ctx.arc(CENTER, CENTER, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
     const drawBaseline = (y: number) => {
       ctx.strokeStyle = '#7c2d12';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(BASELINE_MIN_X, y - 10);
       ctx.lineTo(BASELINE_MAX_X, y - 10);
@@ -433,16 +462,22 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
         ctx.beginPath();
         ctx.arc(cx, y, 9.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(cx, y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
         ctx.strokeStyle = '#451a03';
         ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, y, 9.5, 0, Math.PI * 2);
         ctx.stroke();
       });
     };
     drawBaseline(BOT_BASELINE_Y);
     drawBaseline(PLAYER_BASELINE_Y);
 
-    ctx.strokeStyle = 'rgba(124, 45, 18, 0.45)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(124, 45, 18, 0.5)';
+    ctx.lineWidth = 1.6;
     const arrowCorners = [
       [112, 112, 68, 68],
       [BOARD_SIZE - 112, 112, BOARD_SIZE - 68, 68],
@@ -457,12 +492,16 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
     });
 
     POCKETS.forEach((p) => {
-      ctx.fillStyle = '#140c06';
+      const pGrad = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, POCKET_R);
+      pGrad.addColorStop(0, '#050302');
+      pGrad.addColorStop(0.8, '#1a0e07');
+      pGrad.addColorStop(1, '#3d2210');
+      ctx.fillStyle = pGrad;
       ctx.beginPath();
       ctx.arc(p.x, p.y, POCKET_R, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#3f220e';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 1.8;
       ctx.stroke();
     });
 
@@ -493,41 +532,55 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
     ballsRef.current.forEach((b) => {
       if (b.pocketed) return;
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.28)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetY = 2;
+      ctx.shadowColor = 'rgba(0,0,0,0.34)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2.5;
 
+      const coinGrad = ctx.createRadialGradient(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.1, b.x, b.y, b.r);
       if (b.type === 'white') {
-        ctx.fillStyle = '#fffdf7';
-        ctx.strokeStyle = '#d6c6a5';
+        coinGrad.addColorStop(0, '#ffffff');
+        coinGrad.addColorStop(0.7, '#f7ebd4');
+        coinGrad.addColorStop(1, '#d8c298');
+        ctx.strokeStyle = '#b99c6b';
       } else if (b.type === 'black') {
-        ctx.fillStyle = '#1f2937';
+        coinGrad.addColorStop(0, '#4b5563');
+        coinGrad.addColorStop(0.65, '#1f2937');
+        coinGrad.addColorStop(1, '#090d16');
         ctx.strokeStyle = '#030712';
       } else if (b.type === 'queen') {
-        ctx.fillStyle = '#e11d48';
-        ctx.strokeStyle = '#881337';
+        coinGrad.addColorStop(0, '#fb7185');
+        coinGrad.addColorStop(0.6, '#e11d48');
+        coinGrad.addColorStop(1, '#881337');
+        ctx.strokeStyle = '#4c0519';
       } else {
-        ctx.fillStyle = '#f59e0b';
+        coinGrad.addColorStop(0, '#fef08a');
+        coinGrad.addColorStop(0.55, '#f59e0b');
+        coinGrad.addColorStop(1, '#92400e');
         ctx.strokeStyle = '#78350f';
       }
 
-      ctx.lineWidth = 2;
+      ctx.fillStyle = coinGrad;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
+      // Lathe-turned concentric carrom rings
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
       ctx.strokeStyle =
         b.type === 'white'
-          ? 'rgba(180, 150, 100, 0.45)'
+          ? 'rgba(160, 125, 70, 0.45)'
           : b.type === 'striker'
-            ? 'rgba(255, 255, 255, 0.55)'
-            : 'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth = 1.4;
+            ? 'rgba(255, 255, 255, 0.65)'
+            : 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r * 0.62, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, b.r * 0.64, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 0.3, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.restore();

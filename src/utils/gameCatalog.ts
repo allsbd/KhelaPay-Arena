@@ -1,16 +1,27 @@
 import {
+  ALL_GAME_CATEGORIES,
   ALL_GAME_IDS,
   CommissionMode,
   DEFAULT_GAME_CONFIG,
   DEFAULT_GAME_SETTINGS,
+  GameCategory,
   GameControlConfig,
   GameControlSettings,
   GameId
 } from '../types';
 
+export const GAME_CATEGORY_LABELS: Record<GameCategory, { en: string; bn: string }> = {
+  partnership: { en: 'Partnership Cards', bn: 'পার্টনারশিপ কার্ড' },
+  card: { en: 'Classic Cards', bn: 'কার্ড গেমস' },
+  board: { en: 'Board & Dice', bn: 'বোর্ড ও ডাইস' },
+  puzzle: { en: 'Puzzle & Strategy', bn: 'পাজল ও কৌশল' },
+  reflex: { en: 'Speed & Reflex', bn: 'স্পিড ও রিফ্লেক্স' }
+};
+
 export interface GameCatalogEntry {
   id: GameId;
   image: string;
+  defaultCategory: GameCategory;
   categoryEn: string;
   categoryBn: string;
   defaultNameEn: string;
@@ -24,6 +35,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
   ludo_arena: {
     id: 'ludo_arena',
     image: '/src/assets/images/game_ludo_royal_1795983332478.jpg',
+    defaultCategory: 'board',
     categoryEn: 'Board',
     categoryBn: 'বোর্ড গেম',
     defaultNameEn: 'Ludo Arena',
@@ -35,8 +47,9 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
   sholo_guti: {
     id: 'sholo_guti',
     image: '/src/assets/images/game_sholo_guti_1795983332541.jpg',
-    categoryEn: 'Strategy',
-    categoryBn: 'স্ট্র্যাটেজি',
+    defaultCategory: 'board',
+    categoryEn: 'Strategy Board',
+    categoryBn: 'স্ট্র্যাটেজি বোর্ড',
     defaultNameEn: 'Sholo Guti',
     defaultNameBn: '১৬ গুটি',
     defaultMetaEn: '16 Beads Strategy · Up to 2.4x',
@@ -46,6 +59,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
   carrom_clash: {
     id: 'carrom_clash',
     image: '/src/assets/images/game_carrom_clash_1795983331946.jpg',
+    defaultCategory: 'board',
     categoryEn: 'Board',
     categoryBn: 'বোর্ড গেম',
     defaultNameEn: 'Carrom Clash',
@@ -57,6 +71,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
   snakes_ladders: {
     id: 'snakes_ladders',
     image: '/src/assets/images/game_snakes_ladders_1795983332550.jpg',
+    defaultCategory: 'board',
     categoryEn: 'Board',
     categoryBn: 'বোর্ড গেম',
     defaultNameEn: 'Snakes & Ladders',
@@ -65,88 +80,156 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultMetaBn: '১০০ ঘর রেস · ২.০x পর্যন্ত',
     defaultSortOrder: 4
   },
+  twenty_nine: {
+    id: 'twenty_nine',
+    image: '/src/assets/images/game_twenty_nine_1796137087744.jpg',
+    defaultCategory: 'partnership',
+    categoryEn: 'Partnership Cards',
+    categoryBn: 'পার্টনারশিপ কার্ড',
+    defaultNameEn: '29 Card Partnership',
+    defaultNameBn: '২৯ তাস (পার্টনারশিপ)',
+    defaultMetaEn: '2v2 Partnership · Hidden Trump · 2.1x',
+    defaultMetaBn: '২v২ পার্টনারশিপ · হিডেন ট্রাম্প · ২.১x',
+    defaultSortOrder: 5
+  },
+  call_bridge: {
+    id: 'call_bridge',
+    image: '/src/assets/images/game_call_bridge_1796137088140.jpg',
+    defaultCategory: 'partnership',
+    categoryEn: 'Partnership Cards',
+    categoryBn: 'পার্টনারশিপ কার্ড',
+    defaultNameEn: 'Call Bridge Partnership',
+    defaultNameBn: 'কল ব্রিজ পার্টনারশিপ',
+    defaultMetaEn: '2v2 Team / 4P Solo · Spades Trump · 2.2x',
+    defaultMetaBn: '২v২ টিম / ৪ প্লেয়ার · স্পেডস ট্রাম্প · ২.২x',
+    defaultSortOrder: 6
+  },
+  rummy: {
+    id: 'rummy',
+    image: '/src/assets/images/game_rummy_royal_1796137085885.jpg',
+    defaultCategory: 'card',
+    categoryEn: 'Classic Cards',
+    categoryBn: 'কার্ড গেমস',
+    defaultNameEn: '13-Card Rummy Royal',
+    defaultNameBn: 'রামি রয়্যাল (১৩ কার্ড)',
+    defaultMetaEn: 'Pure Sequence & Sets · Up to 2.4x',
+    defaultMetaBn: 'পিওর সিকোয়েন্স ও সেট · ২.৪x পর্যন্ত',
+    defaultSortOrder: 7
+  },
+  teen_patti: {
+    id: 'teen_patti',
+    image: '/src/assets/images/game_teen_patti_1796137085569.jpg',
+    defaultCategory: 'card',
+    categoryEn: 'Classic Cards',
+    categoryBn: 'কার্ড গেমস',
+    defaultNameEn: 'Teen Patti Royal',
+    defaultNameBn: 'তিন পাত্তি রয়্যাল',
+    defaultMetaEn: '3-Card Flush & Chaal · Up to 2.5x',
+    defaultMetaBn: '৩ কার্ড ফ্ল্যাশ ও চাল · ২.৫x পর্যন্ত',
+    defaultSortOrder: 8
+  },
+  hazari: {
+    id: 'hazari',
+    image: '/src/assets/images/game_hazari_cards_1796137085869.jpg',
+    defaultCategory: 'card',
+    categoryEn: 'Classic Cards',
+    categoryBn: 'কার্ড গেমস',
+    defaultNameEn: 'Hazari 9-Card',
+    defaultNameBn: 'হাজারী (৯ তাস)',
+    defaultMetaEn: '3x3 Set Showdown · Up to 2.4x',
+    defaultMetaBn: '৩x৩ সেট শোডাউন · ২.৪x পর্যন্ত',
+    defaultSortOrder: 9
+  },
   cards21: {
     id: 'cards21',
     image: '/src/assets/images/game_card_felt_1795969515631.jpg',
-    categoryEn: 'Card',
+    defaultCategory: 'card',
+    categoryEn: 'Classic Cards',
     categoryBn: 'কার্ড টেবিল',
     defaultNameEn: 'Cards 21',
     defaultNameBn: 'কার্ডস ২১',
     defaultMetaEn: 'Card Table · Up to 2.5x',
     defaultMetaBn: 'কার্ড টেবিল · ২.৫x পর্যন্ত',
-    defaultSortOrder: 5
+    defaultSortOrder: 10
   },
   treasure_grid: {
     id: 'treasure_grid',
     image: '/src/assets/images/game_treasure_grid_1795969515945.jpg',
-    categoryEn: 'Tactical',
-    categoryBn: 'ট্যাকটিক্যাল',
+    defaultCategory: 'puzzle',
+    categoryEn: 'Puzzle & Vault',
+    categoryBn: 'পাজল ও ভল্ট',
     defaultNameEn: 'Treasure Grid',
     defaultNameBn: 'ট্রেজার গ্রিড',
     defaultMetaEn: '5x5 Grid · Instant Cashout',
     defaultMetaBn: '৫x৫ গ্রিড · ইনস্ট্যান্ট ক্যাশআউট',
-    defaultSortOrder: 6
+    defaultSortOrder: 11
   },
   mosaic_2048: {
     id: 'mosaic_2048',
     image: '/src/assets/images/game_puzzle_mosaic_1795969516682.jpg',
+    defaultCategory: 'puzzle',
     categoryEn: 'Puzzle',
     categoryBn: 'পাজল',
     defaultNameEn: 'Mosaic 2048',
     defaultNameBn: 'মোসাইক ২০৪৮',
     defaultMetaEn: 'Skill Puzzle · Up to 2.2x',
     defaultMetaBn: 'স্কিল পাজল · ২.২x পর্যন্ত',
-    defaultSortOrder: 7
+    defaultSortOrder: 12
   },
   memory_flip: {
     id: 'memory_flip',
     image: '/src/assets/images/game_memory_matrix_1795975220485.jpg',
-    categoryEn: 'Memory',
-    categoryBn: 'মেমোরি',
+    defaultCategory: 'puzzle',
+    categoryEn: 'Memory Puzzle',
+    categoryBn: 'মেমোরি পাজল',
     defaultNameEn: 'Memory Flip',
     defaultNameBn: 'মেমোরি ফ্লিপ',
     defaultMetaEn: '4x4 Matrix · Up to 2.2x',
     defaultMetaBn: '৪x৪ মেমোরি · ২.২x পর্যন্ত',
-    defaultSortOrder: 8
+    defaultSortOrder: 13
   },
   dice_duel: {
     id: 'dice_duel',
     image: '/src/assets/images/game_tactical_dice_1795975221910.jpg',
-    categoryEn: 'Dice',
-    categoryBn: 'ডাইস',
+    defaultCategory: 'board',
+    categoryEn: 'Dice & Board',
+    categoryBn: 'ডাইস ও বোর্ড',
     defaultNameEn: 'Dice Duel',
     defaultNameBn: 'ডাইস ডুয়েল',
     defaultMetaEn: 'Tactical Dice · Up to 3.5x',
     defaultMetaBn: 'ট্যাকটিক্যাল ডাইস · ৩.৫x পর্যন্ত',
-    defaultSortOrder: 9
+    defaultSortOrder: 14
   },
   color_reflex: {
     id: 'color_reflex',
     image: '/src/assets/images/game_chroma_reflex_1795975221718.jpg',
+    defaultCategory: 'reflex',
     categoryEn: 'Reflex',
     categoryBn: 'রিফ্লেক্স',
     defaultNameEn: 'Color Reflex',
     defaultNameBn: 'কালার রিফ্লেক্স',
     defaultMetaEn: '25s Reflex · Up to 2.4x',
     defaultMetaBn: '২৫ সে. রিফ্লেক্স · ২.৪x পর্যন্ত',
-    defaultSortOrder: 10
+    defaultSortOrder: 15
   },
   speed_blitz: {
     id: 'speed_blitz',
     image: '/src/assets/images/game_speed_blitz_1795983332983.jpg',
-    categoryEn: 'Sprint',
-    categoryBn: 'স্প্রিন্ট',
+    defaultCategory: 'reflex',
+    categoryEn: 'Speed & Reflex',
+    categoryBn: 'স্পিড ও রিফ্লেক্স',
     defaultNameEn: 'Speed Blitz',
     defaultNameBn: 'স্পিড ব্লিটজ',
     defaultMetaEn: '30s Sprint · Up to 2.5x',
     defaultMetaBn: '৩০ সে. স্প্রিন্ট · ২.৫x পর্যন্ত',
-    defaultSortOrder: 11
+    defaultSortOrder: 16
   }
 };
 
 export function sanitizeGameControlConfig(
   raw: Partial<GameControlConfig> | undefined,
-  fallbackSortOrder = 10
+  fallbackSortOrder = 10,
+  fallbackCategory: GameCategory = 'board'
 ): GameControlConfig {
   const minStake = Math.max(0, Math.min(10000, Number(raw?.minStake ?? DEFAULT_GAME_CONFIG.minStake) || 0));
   const maxStake = Math.max(
@@ -165,12 +248,16 @@ export function sanitizeGameControlConfig(
     0,
     Math.min(999, Math.round(Number(raw?.sortOrder ?? fallbackSortOrder) || 0))
   );
+  const category: GameCategory = ALL_GAME_CATEGORIES.includes(raw?.category as GameCategory)
+    ? (raw!.category as GameCategory)
+    : fallbackCategory;
 
   return {
     enabled: raw?.enabled !== undefined ? Boolean(raw.enabled) : true,
     maintenance: Boolean(raw?.maintenance),
     practiceOnly: Boolean(raw?.practiceOnly),
     featured: Boolean(raw?.featured),
+    category,
     minStake,
     maxStake,
     payoutMultiplierScale,
@@ -196,7 +283,8 @@ export function mergeGameSettings(raw?: Partial<GameControlSettings> | null): Ga
     const incoming = raw?.games?.[gId];
     mergedGames[gId] = sanitizeGameControlConfig(
       { ...base, ...(incoming || {}) },
-      GAME_CATALOG[gId].defaultSortOrder
+      GAME_CATALOG[gId].defaultSortOrder,
+      GAME_CATALOG[gId].defaultCategory
     );
   });
 

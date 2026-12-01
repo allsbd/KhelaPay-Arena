@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType, testConnection } from './firebase';
@@ -46,6 +46,8 @@ import { ReferralView } from './components/ReferralView';
 import { SupportHelpView } from './components/SupportHelpView';
 import { AdminPanelView } from './components/AdminPanelView';
 import { NotificationsPanel } from './components/NotificationsPanel';
+import { DailyCheckInView } from './components/DailyCheckInView';
+import { KpiDetailsModal, KpiModalTab } from './components/KpiDetailsModal';
 import { DailyRewardModal } from './components/DailyRewardModal';
 import { AvatarDisplay } from './components/AvatarDisplay';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -63,6 +65,7 @@ import {
   Bell,
   CheckCircle2,
   Gamepad2,
+  Gift,
   Globe,
   HelpCircle,
   LayoutDashboard,
@@ -75,12 +78,9 @@ import {
   Trophy,
   UserCog,
   UserPlus,
-  Volume2,
-  VolumeX,
   Wallet,
   WifiOff,
-  X,
-  Gift
+  X
 } from 'lucide-react';
 
 const DEFAULT_GATEWAY_SETTINGS: GatewaySettings = {
@@ -89,6 +89,7 @@ const DEFAULT_GATEWAY_SETTINGS: GatewaySettings = {
   rocketMerchant: '01911-556677',
   minDeposit: 50,
   minWithdraw: 100,
+  platformCommissionRate: 0,
   maintenanceMode: false,
   updatedBy: 'system'
 };
@@ -108,10 +109,13 @@ function AppContent() {
 
   const [lang, setLang] = useState<Language>('bn');
   const [theme, setTheme] = useState<ThemeMode>('light');
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => soundFx.isEnabled());
-  const [view, setView] = useState<AppView>('dashboard');
+  const [view, setView] = useState<AppView>('games');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [isMatchActive, setIsMatchActive] = useState(false);
+  const [activeKpiModal, setActiveKpiModal] = useState<KpiModalTab | null>(null);
+  const [walletModeRequest, setWalletModeRequest] = useState<{ mode: 'deposit' | 'withdraw'; nonce: number } | null>(null);
+  const headerActionsRef = useRef<HTMLDivElement | null>(null);
 
   const [quickGameId, setQuickGameId] = useState<GameId | null>(null);
   const [activeTournament, setActiveTournament] = useState<Tournament | null>(null);
@@ -151,14 +155,34 @@ function AppContent() {
   const hasAutoPromptedDailyRef = useRef(false);
 
   useEffect(() => {
-    if (!userProfile || hasAutoPromptedDailyRef.current) return;
+    if (!userProfile || hasAutoPromptedDailyRef.current || isMatchActive) return;
     const lastCheckInMs = extractTimestampMillis(userProfile.lastCheckInAt);
     const canClaim = lastCheckInMs === 0 || Date.now() - lastCheckInMs >= CHECKIN_COOLDOWN_MS;
     if (canClaim) {
       hasAutoPromptedDailyRef.current = true;
       setShowDailyRewardModal(true);
     }
-  }, [userProfile]);
+  }, [userProfile, isMatchActive]);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (headerActionsRef.current && !headerActionsRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [notifOpen]);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
@@ -168,13 +192,21 @@ function AppContent() {
   const isOnline = useOnlineStatus();
   const t = useT(lang);
 
-  const pushToast = (text: string, tone: 'success' | 'error' | 'info' = 'info') => {
+  const pushToast = useCallback((text: string, tone: 'success' | 'error' | 'info' = 'info') => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, text, tone }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 3800);
-  };
+  }, []);
+
+  const handleClearTournament = useCallback(() => setActiveTournament(null), []);
+  const handleClearPreloadedMatch = useCallback(() => setActiveMatchParams(null), []);
+  const handleClearInitialGame = useCallback(() => setQuickGameId(null), []);
+  const handleNavigateToWallet = useCallback(() => {
+    setWalletModeRequest({ mode: 'deposit', nonce: Date.now() });
+    setView('wallet');
+  }, []);
 
   useEffect(() => {
     if (isOnline) {
@@ -397,7 +429,12 @@ function AppContent() {
         const u8 = onSnapshot(
           doc(db, 'systemConfig', 'gatewaySettings'),
           (snap) => {
-            if (snap.exists()) setGatewaySettings(snap.data() as GatewaySettings);
+            if (snap.exists()) {
+              setGatewaySettings({
+                ...DEFAULT_GATEWAY_SETTINGS,
+                ...(snap.data() as Partial<GatewaySettings>)
+              });
+            }
           },
           () => {}
         );
@@ -434,7 +471,7 @@ function AppContent() {
               });
             } else {
               setAdminRecord(null);
-              setView((prev) => (prev === 'admin' ? 'dashboard' : prev));
+              setView((prev) => (prev === 'admin' ? 'games' : prev));
             }
           },
           () => {}
@@ -497,7 +534,8 @@ function AppContent() {
     setQuickGameId(null);
     setActiveTournament(null);
     setActiveMatchParams(null);
-    setView('dashboard');
+    setIsMatchActive(false);
+    setView('games');
     setUserProfile(null);
     setPrivateInfo(null);
     setAdminRecord(null);
@@ -573,17 +611,6 @@ function AppContent() {
     }
   };
 
-  useEffect(() => {
-    return soundFx.subscribe(setSoundEnabled);
-  }, []);
-
-  const handleToggleSound = () => {
-    const next = soundFx.toggle();
-    if (next) {
-      soundFx.ding();
-    }
-  };
-
   const handleToggleLang = () => {
     const next: Language = lang === 'bn' ? 'en' : 'bn';
     setLang(next);
@@ -604,13 +631,42 @@ function AppContent() {
     (a, b) => extractTimestampMillis(b.createdAt) - extractTimestampMillis(a.createdAt)
   );
 
+  const visiblePendingInvites = pendingInvites.filter((inv) => !dismissedInviteIds.includes(inv.id));
+
   const lastReadMs = userProfile?.lastReadBroadcastMs || 0;
-  const unreadCount = mergedNotifications.filter((n) => {
+  const unreadNotifsCount = mergedNotifications.filter((n) => {
     if (n.targetUserId === 'ALL') {
       return extractTimestampMillis(n.createdAt) > lastReadMs;
     }
     return !n.isRead;
   }).length;
+  const unreadCount = unreadNotifsCount + visiblePendingInvites.length;
+
+  const handleAcceptInvite = async (inv: GameRoom) => {
+    if (!userProfile || isMatchActive) return;
+    soundFx.click();
+    setJoiningInviteId(inv.id);
+    try {
+      const joined = await joinMultiplayerRoomById(inv.id, userProfile);
+      setActiveTournament(null);
+      setQuickGameId(joined.gameId);
+      setNotifOpen(false);
+      setView('games');
+      pushToast(
+        lang === 'bn'
+          ? `রুম ${joined.roomCode}-এ যোগ দিয়েছেন!`
+          : `Joined room ${joined.roomCode}!`,
+        'success'
+      );
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to join room', 'error');
+    } finally {
+      setJoiningInviteId(null);
+    }
+  };
+
+  const lastCheckInMs = extractTimestampMillis(userProfile?.lastCheckInAt);
+  const canClaimDailyCheckIn = Boolean(userProfile) && (lastCheckInMs === 0 || Date.now() - lastCheckInMs >= CHECKIN_COOLDOWN_MS);
 
   if (!authReady) {
     return (
@@ -645,9 +701,16 @@ function AppContent() {
     );
   }
 
-  const allNavItems: { id: AppView; label: string; icon: React.ReactNode; visible: boolean }[] = [
-    { id: 'dashboard', label: t.nav.dashboard, icon: <LayoutDashboard className="w-4 h-4" />, visible: true },
+  const allNavItems: { id: AppView; label: string; icon: React.ReactNode; visible: boolean; badge?: boolean }[] = [
     { id: 'games', label: t.nav.games, icon: <Gamepad2 className="w-4 h-4" />, visible: true },
+    { id: 'dashboard', label: t.nav.dashboard, icon: <LayoutDashboard className="w-4 h-4" />, visible: true },
+    {
+      id: 'daily_account',
+      label: t.nav.dailyAccount,
+      icon: <Gift className="w-4 h-4" />,
+      visible: true,
+      badge: canClaimDailyCheckIn
+    },
     { id: 'tournaments', label: t.nav.tournaments, icon: <Trophy className="w-4 h-4" />, visible: true },
     { id: 'wallet', label: t.nav.wallet, icon: <Wallet className="w-4 h-4" />, visible: true },
     { id: 'transactions', label: t.nav.transactions, icon: <ReceiptText className="w-4 h-4" />, visible: true },
@@ -659,7 +722,7 @@ function AppContent() {
   const navItems = allNavItems.filter((item) => item.visible);
 
   const activeNavLabel =
-    view === 'admin' ? t.nav.admin : navItems.find((i) => i.id === view)?.label || t.nav.dashboard;
+    view === 'admin' ? t.nav.admin : navItems.find((i) => i.id === view)?.label || t.nav.games;
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -691,14 +754,23 @@ function AppContent() {
                   setActiveTournament(null);
                 }
               }}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view === item.id
                   ? 'bg-emerald-600 text-white'
                   : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              {item.icon}
-              <span>{item.label}</span>
+              <span className="flex items-center gap-3 min-w-0">
+                {item.icon}
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.badge && (
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    view === item.id ? 'bg-white' : 'bg-emerald-500'
+                  }`}
+                />
+              )}
             </button>
           ))}
         </nav>
@@ -719,19 +791,6 @@ function AppContent() {
               className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleSound}
-              aria-label={soundEnabled ? t.common.soundOn : t.common.soundOff}
-              title={soundEnabled ? t.common.soundOn : t.common.soundOff}
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <VolumeX className="w-3.5 h-3.5 text-slate-400" />
-              )}
             </button>
           </div>
           <button
@@ -761,16 +820,29 @@ function AppContent() {
                   key={item.id}
                   onClick={() => {
                     setView(item.id);
+                    if (item.id !== 'games') {
+                      setQuickGameId(null);
+                      setActiveTournament(null);
+                    }
                     setMobileMenuOpen(false);
                   }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium ${
+                  className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium ${
                     view === item.id
                       ? 'bg-emerald-600 text-white'
                       : 'text-slate-700 dark:text-slate-300'
                   }`}
                 >
-                  {item.icon}
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-3 min-w-0">
+                    {item.icon}
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge && (
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        view === item.id ? 'bg-white' : 'bg-emerald-500'
+                      }`}
+                    />
+                  )}
                 </button>
               ))}
             </nav>
@@ -789,19 +861,6 @@ function AppContent() {
                 >
                   {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
                 </button>
-                <button
-                  type="button"
-                  onClick={handleToggleSound}
-                  aria-label={soundEnabled ? t.common.soundOn : t.common.soundOff}
-                  title={soundEnabled ? t.common.soundOn : t.common.soundOff}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700"
-                >
-                  {soundEnabled ? (
-                    <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <VolumeX className="w-4 h-4 text-slate-400" />
-                  )}
-                </button>
               </div>
               <button
                 onClick={handleSignOut}
@@ -817,8 +876,8 @@ function AppContent() {
 
       {/* Main Content Shell */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-8 py-3 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
@@ -832,52 +891,32 @@ function AppContent() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 relative">
+          <button
+            type="button"
+            onClick={() => setActiveKpiModal('balance')}
+            aria-label={t.dashboard.availableBalance}
+            title={t.dashboard.availableBalance}
+            className="shrink-0 px-3 sm:px-4 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 hover:border-emerald-500 dark:hover:border-emerald-500 transition-colors flex items-center gap-1.5 sm:gap-2 cursor-pointer"
+          >
+            <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="hidden md:inline text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              {t.dashboard.availableBalance}:
+            </span>
+            <span className="font-mono text-xs sm:text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+              ৳{userProfile.balance.toFixed(2)}
+            </span>
+          </button>
+
+          <div ref={headerActionsRef} className="flex items-center justify-end gap-2 sm:gap-3 flex-1 min-w-0 relative">
             <button
-              onClick={() => setView('wallet')}
+              onClick={() => {
+                setWalletModeRequest({ mode: 'deposit', nonce: Date.now() });
+                setView('wallet');
+              }}
               className="hidden sm:inline-flex px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               + {t.common.depositBtn}
             </button>
-
-            <button
-              type="button"
-              onClick={handleToggleSound}
-              aria-label={soundEnabled ? t.common.soundOn : t.common.soundOff}
-              title={soundEnabled ? t.common.soundOn : t.common.soundOff}
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 cursor-pointer"
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-slate-400" />
-              )}
-            </button>
-
-            {(() => {
-              const lastCheckInMs = extractTimestampMillis(userProfile.lastCheckInAt);
-              const canClaim = lastCheckInMs === 0 || Date.now() - lastCheckInMs >= CHECKIN_COOLDOWN_MS;
-              return (
-                <button
-                  type="button"
-                  onClick={() => setShowDailyRewardModal(true)}
-                  aria-label="Daily Check-In Reward"
-                  title={lang === 'bn' ? 'দৈনিক চেক-ইন বোনাস' : 'Daily Check-In Reward'}
-                  className="relative p-2 rounded-lg border border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 transition-colors shrink-0 cursor-pointer flex items-center gap-1.5 px-2.5"
-                >
-                  <Gift className="w-4 h-4 text-emerald-600 dark:text-emerald-400 animate-bounce" />
-                  <span className="hidden sm:inline text-xs font-semibold">
-                    {lang === 'bn' ? 'দৈনিক বোনাস' : 'Daily Bonus'}
-                  </span>
-                  {canClaim && (
-                    <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900 animate-ping" />
-                  )}
-                  {canClaim && (
-                    <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
-                  )}
-                </button>
-              );
-            })()}
 
             <button
               onClick={() => setNotifOpen((o) => !o)}
@@ -900,21 +939,16 @@ function AppContent() {
               <AvatarDisplay avatarUrl={userProfile.avatarUrl} name={userProfile.displayName} size="sm" />
             </button>
 
-            <button
-              type="button"
-              onClick={handleSignOut}
-              title={t.nav.signOut}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>{t.nav.signOut}</span>
-            </button>
-
             {notifOpen && (
               <NotificationsPanel
                 notifications={mergedNotifications}
+                pendingInvites={visiblePendingInvites}
+                joiningInviteId={joiningInviteId}
+                isMatchActive={view === 'games' && isMatchActive}
                 lastReadBroadcastMs={lastReadMs}
                 lang={lang}
+                onAcceptInvite={handleAcceptInvite}
+                onDeclineInvite={(inviteId) => setDismissedInviteIds((prev) => [...prev, inviteId])}
                 onMarkAllBroadcastsRead={() => {
                   updateUserPreferences(userProfile.uid, { lastReadBroadcastMs: Date.now() });
                 }}
@@ -971,71 +1005,51 @@ function AppContent() {
             </div>
           )}
 
-          {pendingInvites
-            .filter((inv) => !dismissedInviteIds.includes(inv.id))
-            .slice(0, 2)
-            .map((inv) => (
-              <div
-                key={inv.id}
-                className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/70 flex flex-wrap items-center justify-between gap-3 shadow-sm"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                    <Gamepad2 className="w-5 h-5" />
+          {!(view === 'games' && isMatchActive) &&
+            visiblePendingInvites
+              .slice(0, 2)
+              .map((inv) => (
+                <div
+                  key={inv.id}
+                  className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/70 flex flex-wrap items-center justify-between gap-3 shadow-sm"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                      <Gamepad2 className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                        {lang === 'bn'
+                          ? `@${inv.hostUsername} আপনাকে খেলার আমন্ত্রণ জানিয়েছেন!`
+                          : `@${inv.hostUsername} invited you to a live match!`}
+                      </div>
+                      <div className="text-xs font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        {inv.gameId.replace('_', ' ').toUpperCase()} · {inv.roomCode} · ৳{inv.stake} ·{' '}
+                        {inv.seats.length}/{inv.maxPlayers}
+                      </div>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {lang === 'bn'
-                        ? `@${inv.hostUsername} আপনাকে খেলার আমন্ত্রণ জানিয়েছেন!`
-                        : `@${inv.hostUsername} invited you to a live match!`}
-                    </div>
-                    <div className="text-xs font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
-                      {inv.gameId.replace('_', ' ').toUpperCase()} · {inv.roomCode} · ৳{inv.stake} ·{' '}
-                      {inv.seats.length}/{inv.maxPlayers}
-                    </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={joiningInviteId === inv.id}
+                      onClick={() => handleAcceptInvite(inv)}
+                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {joiningInviteId === inv.id
+                        ? lang === 'bn' ? 'যোগ দিচ্ছে...' : 'Joining...'
+                        : lang === 'bn' ? 'গ্রহণ করে খেলুন' : 'Accept & Play'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedInviteIds((prev) => [...prev, inv.id])}
+                      className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'বাতিল' : 'Decline'}
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={joiningInviteId === inv.id}
-                    onClick={async () => {
-                      if (!userProfile) return;
-                      soundFx.click();
-                      setJoiningInviteId(inv.id);
-                      try {
-                        const joined = await joinMultiplayerRoomById(inv.id, userProfile);
-                        setActiveTournament(null);
-                        setQuickGameId(joined.gameId);
-                        setView('games');
-                        pushToast(
-                          lang === 'bn'
-                            ? `রুম ${joined.roomCode}-এ যোগ দিয়েছেন!`
-                            : `Joined room ${joined.roomCode}!`,
-                          'success'
-                        );
-                      } catch (err) {
-                        pushToast(err instanceof Error ? err.message : 'Unable to join room', 'error');
-                      } finally {
-                        setJoiningInviteId(null);
-                      }
-                    }}
-                    className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  >
-                    {joiningInviteId === inv.id
-                      ? lang === 'bn' ? 'যোগ দিচ্ছে...' : 'Joining...'
-                      : lang === 'bn' ? 'গ্রহণ করে খেলুন' : 'Accept & Play'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDismissedInviteIds((prev) => [...prev, inv.id])}
-                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                  >
-                    {lang === 'bn' ? 'বাতিল' : 'Decline'}
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))}
 
           {view === 'dashboard' && (
             <DashboardHome
@@ -1045,6 +1059,7 @@ function AppContent() {
               gameSettings={gameSettings}
               lang={lang}
               onNavigate={setView}
+              onOpenKpiModal={(tab) => setActiveKpiModal(tab)}
               onQuickPlay={(gId, launchParams) => {
                 setActiveTournament(null);
                 setQuickGameId(gId);
@@ -1059,6 +1074,15 @@ function AppContent() {
             />
           )}
 
+          {view === 'daily_account' && (
+            <DailyCheckInView
+              user={userProfile}
+              lang={lang}
+              isOnline={isOnline}
+              onNotifyToast={pushToast}
+            />
+          )}
+
           {view === 'games' && (
             <GamesHub
               user={userProfile}
@@ -1067,10 +1091,12 @@ function AppContent() {
               initialGame={quickGameId}
               activeTournament={activeTournament}
               activePreloadedMatch={activeMatchParams}
-              pendingInvites={pendingInvites.filter((inv) => !dismissedInviteIds.includes(inv.id))}
-              onClearTournament={() => setActiveTournament(null)}
-              onClearPreloadedMatch={() => setActiveMatchParams(null)}
-              onNavigateToWallet={() => setView('wallet')}
+              pendingInvites={visiblePendingInvites}
+              onClearTournament={handleClearTournament}
+              onClearPreloadedMatch={handleClearPreloadedMatch}
+              onClearInitialGame={handleClearInitialGame}
+              onMatchActiveChange={setIsMatchActive}
+              onNavigateToWallet={handleNavigateToWallet}
               onNotifyToast={pushToast}
             />
           )}
@@ -1095,6 +1121,7 @@ function AppContent() {
               privateInfo={privateInfo}
               gatewaySettings={gatewaySettings}
               lang={lang}
+              initialModeRequest={walletModeRequest}
               onNotifyToast={pushToast}
             />
           )}
@@ -1183,6 +1210,19 @@ function AppContent() {
       </div>
 
       <OfflineIndicator lang={lang} lastSyncedAt={lastSyncedAt} />
+      <KpiDetailsModal
+        activeTab={activeKpiModal}
+        onClose={() => setActiveKpiModal(null)}
+        user={userProfile}
+        transactions={transactions}
+        tournaments={tournaments}
+        lang={lang}
+        onNavigate={setView}
+        onOpenWalletMode={(mode) => {
+          setWalletModeRequest({ mode, nonce: Date.now() });
+          setView('wallet');
+        }}
+      />
       {showDailyRewardModal && userProfile && (
         <DailyRewardModal
           user={userProfile}

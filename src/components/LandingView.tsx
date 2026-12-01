@@ -159,6 +159,41 @@ export const LandingView: React.FC<LandingViewProps> = ({
         desc: t.games.speedBlitz.desc,
         meta: isBn ? GAME_CATALOG.speed_blitz.defaultMetaBn : GAME_CATALOG.speed_blitz.defaultMetaEn,
         img: GAME_CATALOG.speed_blitz.image
+      },
+      {
+        id: 'rummy',
+        title: t.games.rummy.name,
+        desc: t.games.rummy.desc,
+        meta: isBn ? GAME_CATALOG.rummy.defaultMetaBn : GAME_CATALOG.rummy.defaultMetaEn,
+        img: GAME_CATALOG.rummy.image
+      },
+      {
+        id: 'teen_patti',
+        title: t.games.teenPatti.name,
+        desc: t.games.teenPatti.desc,
+        meta: isBn ? GAME_CATALOG.teen_patti.defaultMetaBn : GAME_CATALOG.teen_patti.defaultMetaEn,
+        img: GAME_CATALOG.teen_patti.image
+      },
+      {
+        id: 'hazari',
+        title: t.games.hazari.name,
+        desc: t.games.hazari.desc,
+        meta: isBn ? GAME_CATALOG.hazari.defaultMetaBn : GAME_CATALOG.hazari.defaultMetaEn,
+        img: GAME_CATALOG.hazari.image
+      },
+      {
+        id: 'twenty_nine',
+        title: t.games.twentyNine.name,
+        desc: t.games.twentyNine.desc,
+        meta: isBn ? GAME_CATALOG.twenty_nine.defaultMetaBn : GAME_CATALOG.twenty_nine.defaultMetaEn,
+        img: GAME_CATALOG.twenty_nine.image
+      },
+      {
+        id: 'call_bridge',
+        title: t.games.callBridge.name,
+        desc: t.games.callBridge.desc,
+        meta: isBn ? GAME_CATALOG.call_bridge.defaultMetaBn : GAME_CATALOG.call_bridge.defaultMetaEn,
+        img: GAME_CATALOG.call_bridge.image
       }
     ];
 

@@ -100,7 +100,7 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
       setCustomInput('');
       setPlayerMode('bot');
       if (caps && caps.supportsFriends) {
-        setBotCount(caps.maxPlayers === 2 ? 2 : 2);
+        setBotCount(gameId === 'twenty_nine' || gameId === 'call_bridge' ? 4 : caps.maxPlayers === 2 ? 2 : 2);
       } else {
         setBotCount(1);
       }
@@ -127,6 +127,11 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
   else if (gameId === 'dice_duel') baseMult = 2.0;
   else if (gameId === 'color_reflex') baseMult = 2.2;
   else if (gameId === 'snakes_ladders') baseMult = 2.0;
+  else if (gameId === 'rummy') baseMult = 2.2;
+  else if (gameId === 'teen_patti') baseMult = 2.25;
+  else if (gameId === 'hazari') baseMult = 2.2;
+  else if (gameId === 'twenty_nine') baseMult = 2.1;
+  else if (gameId === 'call_bridge') baseMult = 2.2;
 
   const totalMult = Number((baseMult * payoutMultiplier).toFixed(2));
   const potentialGross = effectiveStake > 0 ? Number((effectiveStake * totalMult).toFixed(2)) : 0;
@@ -222,9 +227,11 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
   const botCountOptions =
     gameId === 'sholo_guti'
       ? [2]
-      : gameId === 'cards21' || gameId === 'dice_duel'
-        ? [1, 2, 3, 4]
-        : [2, 3, 4];
+      : gameId === 'twenty_nine' || gameId === 'call_bridge'
+        ? [4]
+        : gameId === 'cards21' || gameId === 'dice_duel'
+          ? [1, 2, 3, 4]
+          : [2, 3, 4];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
