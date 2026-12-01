@@ -73,10 +73,35 @@
         "role": { "type": "string", "enum": ["moderator", "finance_admin", "super_admin"] },
         "permissions": { "type": "array" },
         "assignedBy": { "type": "string", "maxLength": 128 },
+        "accumulatedCommission": { "type": "number", "description": "Total accumulated platform commission collected from user transactions." },
+        "commissionCount": { "type": "number", "description": "Total count of commission-yielding user transactions." },
+        "lastCommissionAt": { "type": "string", "format": "date-time", "description": "Timestamp of most recent commission transaction." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "displayName", "role", "permissions", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "AdminCommission": {
+      "title": "AdminCommission",
+      "description": "Granular commission ledger entry accumulated into the admin document from user transactions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "accumulatedTotal": { "type": "number" },
+        "sourceType": { "type": "string", "enum": ["game_session", "multiplayer_room", "transaction", "withdrawal_fee"] },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 30 },
+        "gameId": { "type": "string", "maxLength": 30 },
+        "gameTitle": { "type": "string", "maxLength": 80 },
+        "ratePercent": { "type": "number" },
+        "stake": { "type": "number" },
+        "note": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "adminUid", "amount", "accumulatedTotal", "sourceType", "sourceId", "userId", "username", "note", "createdAt"]
     },
     "Transaction": {
       "title": "Transaction",
@@ -255,6 +280,7 @@
         "globalNotice": { "type": "string", "maxLength": 200 },
         "globalCommissionPercent": { "type": "number" },
         "commissionMode": { "type": "string", "enum": ["on_profit", "on_win_payout", "on_stake"] },
+        "adminCommissionRecipientUid": { "type": "string", "maxLength": 50 },
         "games": { "type": "object" },
         "updatedBy": { "type": "string", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -449,6 +475,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Multi-level admin roles and granular permission sets."
+    },
+    "/admins/{adminId}/commissions/{commissionId}": {
+      "schema": { "$ref": "#/entities/AdminCommission" },
+      "description": "Sub-collection of individual commission credits accumulated from user transactions."
     },
     "/transactions/{txId}": {
       "schema": { "$ref": "#/entities/Transaction" },

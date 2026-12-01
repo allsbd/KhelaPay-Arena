@@ -412,6 +412,8 @@ export const translations = {
         roles: 'রোল ও পারমিশন',
         settings: 'গেটওয়ে সেটিংস'
       },
+      adminCommissionRecipientUid: 'অ্যাডমিন কমিশন জমার আইডি (Admin UID)',
+      setMyId: 'আমার আইডি সেট করুন',
       sync: {
         lastUpdated: 'সর্বশেষ আপডেট',
         waiting: 'সিঙ্ক হচ্ছে...',
@@ -839,6 +841,8 @@ export const translations = {
         roles: 'Roles & Permissions',
         settings: 'Gateway Config'
       },
+      adminCommissionRecipientUid: 'Admin Commission Recipient UID / ID',
+      setMyId: 'Set My ID',
       sync: {
         lastUpdated: 'Last updated',
         waiting: 'Syncing...',

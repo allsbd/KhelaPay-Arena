@@ -231,7 +231,11 @@ service cloud.firestore {
 
     function isValidAdminRecord(data, adminId) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'permissions', 'assignedBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'permissions', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'permissions', 'assignedBy',
+          'accumulatedCommission', 'commissionCount', 'lastCommissionAt',
+          'createdAt', 'updatedAt'
+        ]) &&
         data.uid == adminId &&
         isValidId(data.uid) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
@@ -240,8 +244,39 @@ service cloud.firestore {
         data.permissions is list && data.permissions.size() <= 10 &&
         data.permissions.hasOnly(['approve_payments', 'manage_users', 'manage_games', 'manage_public_panel', 'manage_tournaments', 'send_broadcasts', 'reply_support', 'manage_roles', 'view_analytics']) &&
         data.assignedBy is string && data.assignedBy.size() <= 128 &&
+        (!('accumulatedCommission' in data) || (data.accumulatedCommission is number && data.accumulatedCommission >= 0 && data.accumulatedCommission <= 100000000)) &&
+        (!('commissionCount' in data) || (data.commissionCount is int && data.commissionCount >= 0 && data.commissionCount <= 10000000)) &&
+        (!('lastCommissionAt' in data) || data.lastCommissionAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidAdminCommission(data, adminId, commissionId) {
+      return data.keys().hasAll([
+          'id', 'adminUid', 'amount', 'accumulatedTotal', 'sourceType',
+          'sourceId', 'userId', 'username', 'note', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'adminUid', 'amount', 'accumulatedTotal', 'sourceType',
+          'sourceId', 'userId', 'username', 'gameId', 'gameTitle',
+          'ratePercent', 'stake', 'note', 'createdAt'
+        ]) &&
+        data.id == commissionId &&
+        isValidId(data.id) &&
+        data.adminUid == adminId &&
+        isValidId(data.adminUid) &&
+        data.amount is number && data.amount >= 0 && data.amount <= 50000 &&
+        data.accumulatedTotal is number && data.accumulatedTotal >= 0 && data.accumulatedTotal <= 100000000 &&
+        data.sourceType in ['game_session', 'multiplayer_room', 'transaction', 'withdrawal_fee'] &&
+        isValidId(data.sourceId) &&
+        isValidId(data.userId) &&
+        data.username is string && data.username.size() <= 30 &&
+        (!('gameId' in data) || (data.gameId is string && data.gameId.size() <= 30)) &&
+        (!('gameTitle' in data) || (data.gameTitle is string && data.gameTitle.size() <= 80)) &&
+        (!('ratePercent' in data) || (data.ratePercent is number && data.ratePercent >= 0 && data.ratePercent <= 50)) &&
+        (!('stake' in data) || (data.stake is number && data.stake >= 0 && data.stake <= 50000)) &&
+        data.note is string && data.note.size() <= 240 &&
+        data.createdAt == request.time;
     }
 
     function isValidTransaction(data, txId) {
@@ -494,12 +529,13 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'globalMaintenance', 'globalNotice', 'globalCommissionPercent', 'commissionMode',
-          'games', 'updatedBy', 'updatedAt'
+          'adminCommissionRecipientUid', 'games', 'updatedBy', 'updatedAt'
         ]) &&
         data.globalMaintenance is bool &&
         data.globalNotice is string && data.globalNotice.size() <= 200 &&
         data.globalCommissionPercent is number && data.globalCommissionPercent >= 0 && data.globalCommissionPercent <= 50 &&
         data.commissionMode in ['on_profit', 'on_win_payout', 'on_stake'] &&
+        (!('adminCommissionRecipientUid' in data) || (data.adminCommissionRecipientUid is string && data.adminCommissionRecipientUid.size() <= 50)) &&
         data.games is map &&
         data.games.keys().hasAll([
           'cards21', 'treasure_grid', 'mosaic_2048', 'speed_blitz',
@@ -1065,14 +1101,67 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Admins RBAC Registry
+    // Admins RBAC Registry & Accumulated Commission Tracking
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
       allow list: if isAdmin();
-      allow create, update: if isValidId(adminId) && isSuperAdmin() &&
+      allow create: if isValidId(adminId) && isSuperAdmin() &&
         isValidAdminRecord(incoming(), adminId) &&
         incoming().updatedAt == request.time;
+      allow update: if isValidId(adminId) && isVerifiedUser() &&
+        isValidAdminRecord(incoming(), adminId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            // Action: Accumulate Commission from user transactions
+            isActiveUser(request.auth.uid) &&
+            incoming().email == existing().email &&
+            incoming().displayName == existing().displayName &&
+            incoming().role == existing().role &&
+            incoming().permissions == existing().permissions &&
+            incoming().assignedBy == existing().assignedBy &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accumulatedCommission', 'commissionCount', 'lastCommissionAt', 'updatedAt'
+            ]) &&
+            (
+              !('accumulatedCommission' in existing())
+                ? (incoming().accumulatedCommission >= 0 && incoming().accumulatedCommission <= 50000)
+                : (incoming().accumulatedCommission >= existing().accumulatedCommission &&
+                   incoming().accumulatedCommission <= (existing().accumulatedCommission + 50000))
+            ) &&
+            incoming().commissionCount is int &&
+            (
+              !('commissionCount' in existing())
+                ? (incoming().commissionCount >= 0 && incoming().commissionCount <= 10)
+                : (incoming().commissionCount >= existing().commissionCount &&
+                   incoming().commissionCount <= (existing().commissionCount + 10))
+            ) &&
+            incoming().lastCommissionAt == request.time
+          )
+        );
       allow delete: if isValidId(adminId) && isSuperAdmin() && adminId != request.auth.uid;
+
+      // Sub-collection: Granular Commission Records from User Transactions
+      match /commissions/{commissionId} {
+        allow get, list: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+        allow create: if isValidId(adminId) && isValidId(commissionId) && isVerifiedUser() &&
+          isActiveUser(request.auth.uid) &&
+          exists(/databases/$(database)/documents/admins/$(adminId)) &&
+          isValidAdminCommission(incoming(), adminId, commissionId) &&
+          incoming().adminUid == adminId &&
+          incoming().createdAt == request.time && (
+            isAdmin() ||
+            incoming().userId == request.auth.uid ||
+            (
+              incoming().sourceType == 'multiplayer_room' &&
+              exists(/databases/$(database)/documents/gameRooms/$(incoming().sourceId)) &&
+              request.auth.uid in get(/databases/$(database)/documents/gameRooms/$(incoming().sourceId)).data.playerUids
+            )
+          );
+        allow update, delete: if false;
+      }
     }
 
     // Transparent Transactions Ledger

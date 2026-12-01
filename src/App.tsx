@@ -24,7 +24,8 @@ import {
   TransactionRecord,
   UserPrivateInfo,
   UserProfile,
-  BOOTSTRAPPED_ADMIN_EMAIL
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  CHECKIN_COOLDOWN_MS
 } from './types';
 import { useT } from './i18n/translations';
 import {
@@ -45,6 +46,7 @@ import { ReferralView } from './components/ReferralView';
 import { SupportHelpView } from './components/SupportHelpView';
 import { AdminPanelView } from './components/AdminPanelView';
 import { NotificationsPanel } from './components/NotificationsPanel';
+import { DailyRewardModal } from './components/DailyRewardModal';
 import { AvatarDisplay } from './components/AvatarDisplay';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -77,7 +79,8 @@ import {
   VolumeX,
   Wallet,
   WifiOff,
-  X
+  X,
+  Gift
 } from 'lucide-react';
 
 const DEFAULT_GATEWAY_SETTINGS: GatewaySettings = {
@@ -143,6 +146,19 @@ function AppContent() {
   const [gatewaySettings, setGatewaySettings] = useState<GatewaySettings>(DEFAULT_GATEWAY_SETTINGS);
   const [gameSettings, setGameSettings] = useState<GameControlSettings>(DEFAULT_GAME_SETTINGS);
   const [publicSettings, setPublicSettings] = useState<PublicPanelSettings>(DEFAULT_PUBLIC_PANEL_SETTINGS);
+
+  const [showDailyRewardModal, setShowDailyRewardModal] = useState(false);
+  const hasAutoPromptedDailyRef = useRef(false);
+
+  useEffect(() => {
+    if (!userProfile || hasAutoPromptedDailyRef.current) return;
+    const lastCheckInMs = extractTimestampMillis(userProfile.lastCheckInAt);
+    const canClaim = lastCheckInMs === 0 || Date.now() - lastCheckInMs >= CHECKIN_COOLDOWN_MS;
+    if (canClaim) {
+      hasAutoPromptedDailyRef.current = true;
+      setShowDailyRewardModal(true);
+    }
+  }, [userProfile]);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
@@ -838,6 +854,31 @@ function AppContent() {
               )}
             </button>
 
+            {(() => {
+              const lastCheckInMs = extractTimestampMillis(userProfile.lastCheckInAt);
+              const canClaim = lastCheckInMs === 0 || Date.now() - lastCheckInMs >= CHECKIN_COOLDOWN_MS;
+              return (
+                <button
+                  type="button"
+                  onClick={() => setShowDailyRewardModal(true)}
+                  aria-label="Daily Check-In Reward"
+                  title={lang === 'bn' ? 'দৈনিক চেক-ইন বোনাস' : 'Daily Check-In Reward'}
+                  className="relative p-2 rounded-lg border border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 transition-colors shrink-0 cursor-pointer flex items-center gap-1.5 px-2.5"
+                >
+                  <Gift className="w-4 h-4 text-emerald-600 dark:text-emerald-400 animate-bounce" />
+                  <span className="hidden sm:inline text-xs font-semibold">
+                    {lang === 'bn' ? 'দৈনিক বোনাস' : 'Daily Bonus'}
+                  </span>
+                  {canClaim && (
+                    <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900 animate-ping" />
+                  )}
+                  {canClaim && (
+                    <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
+                  )}
+                </button>
+              );
+            })()}
+
             <button
               onClick={() => setNotifOpen((o) => !o)}
               aria-label="Notifications"
@@ -1142,6 +1183,14 @@ function AppContent() {
       </div>
 
       <OfflineIndicator lang={lang} lastSyncedAt={lastSyncedAt} />
+      {showDailyRewardModal && userProfile && (
+        <DailyRewardModal
+          user={userProfile}
+          lang={lang}
+          onClose={() => setShowDailyRewardModal(false)}
+          onNotifyToast={pushToast}
+        />
+      )}
       <ToastStack toasts={toasts} />
     </div>
   );

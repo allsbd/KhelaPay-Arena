@@ -14,6 +14,7 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   ActivityLog,
+  AdminCommissionRecord,
   AdminPermission,
   AdminRecord,
   ALL_GAME_IDS,
@@ -49,7 +50,9 @@ import {
   adminToggleUserBlock,
   adminUpdateTicketStatus,
   fetchUserEmailForAdmin,
-  sendSupportMessage
+  listenToAdminCommissions,
+  sendSupportMessage,
+  syncAndReconcileAdminCommission
 } from '../services/firestoreService';
 import { downloadCsv } from '../utils/exportCsv';
 import {
@@ -80,7 +83,9 @@ import {
   Check,
   ChevronDown,
   Clock,
+  Coins,
   Download,
+  FileSpreadsheet,
   Gamepad2,
   Globe,
   Image as ImageIcon,
@@ -88,6 +93,7 @@ import {
   MessageSquare,
   Percent,
   Plus,
+  Receipt,
   RefreshCw,
   RotateCcw,
   Save,
@@ -96,6 +102,7 @@ import {
   Shield,
   SlidersHorizontal,
   Trash2,
+  TrendingUp,
   Trophy,
   Unlock,
   Users,
@@ -262,6 +269,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [allTickets, setAllTickets] = useState<SupportTicket[]>([]);
   const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
   const [gameSessions, setGameSessions] = useState<GameSessionRecord[]>([]);
+  const [commissionLogs, setCommissionLogs] = useState<AdminCommissionRecord[]>([]);
+  const [isCommissionLedgerOpen, setIsCommissionLedgerOpen] = useState(false);
+  const [isReconcilingCommissions, setIsReconcilingCommissions] = useState(false);
+  const [commFilterSource, setCommFilterSource] = useState<
+    'all' | 'game_session' | 'multiplayer_room' | 'transaction' | 'withdrawal_fee'
+  >('all');
+  const [commSearchTerm, setCommSearchTerm] = useState('');
+  const commissionOwnerUid = gameSettings.adminCommissionRecipientUid?.trim() || adminRecord.uid;
 
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -350,6 +365,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     globalNotice: string;
     globalCommissionPercent: number;
     commissionMode: CommissionMode;
+    adminCommissionRecipientUid?: string;
     games: Record<GameId, GameControlConfig>;
   }>(() => {
     const merged = mergeGameSettings(gameSettings);
@@ -358,6 +374,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       globalNotice: merged.globalNotice,
       globalCommissionPercent: merged.globalCommissionPercent,
       commissionMode: merged.commissionMode,
+      adminCommissionRecipientUid: merged.adminCommissionRecipientUid || '',
       games: merged.games
     };
   });
@@ -378,6 +395,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       globalNotice: merged.globalNotice,
       globalCommissionPercent: merged.globalCommissionPercent,
       commissionMode: merged.commissionMode,
+      adminCommissionRecipientUid: merged.adminCommissionRecipientUid || '',
       games: merged.games
     });
   }, [gameSettings]);
@@ -487,6 +505,16 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'gameSessions')
     );
+    const unsubCommissions = listenToAdminCommissions(
+      commissionOwnerUid,
+      (logs) => {
+        setCommissionLogs(logs);
+        markSynced();
+      },
+      (err) => {
+        console.warn('Commissions sub-collection listener notice:', err);
+      }
+    );
 
     return () => {
       unsubUsers();
@@ -496,8 +524,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       unsubTickets();
       unsubAdmins();
       unsubSessions();
+      unsubCommissions();
     };
-  }, [adminRecord.role]);
+  }, [adminRecord.role, commissionOwnerUid]);
 
   useEffect(() => {
     setLastUpdatedAt((prev) => (prev === null ? prev : Date.now()));
@@ -639,6 +668,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               globalNotice: nextGameCfg.globalNotice,
               globalCommissionPercent: nextGameCfg.globalCommissionPercent,
               commissionMode: nextGameCfg.commissionMode,
+              adminCommissionRecipientUid: nextGameCfg.adminCommissionRecipientUid || '',
               games: nextGameCfg.games
             });
           }
@@ -748,6 +778,34 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const totalAdminCommission = gameSessions.reduce((s, gs) => s + (gs.adminCommission || 0), 0);
   const totalArenaStaked = gameSessions.reduce((s, gs) => s + gs.stake, 0);
   const totalArenaPaid = gameSessions.reduce((s, gs) => s + gs.payout, 0);
+
+  const activeAdminDoc =
+    adminRecords.find((a) => a.uid === commissionOwnerUid) ||
+    adminRecords.find((a) => a.uid === adminRecord.uid) ||
+    adminRecord;
+  const accumulatedFromDoc = Number(activeAdminDoc.accumulatedCommission || 0);
+  const totalFromLogs = commissionLogs.reduce((sum, c) => sum + (c.amount || 0), 0);
+  const totalCollectedCommission = Math.max(
+    accumulatedFromDoc,
+    totalFromLogs,
+    totalAdminCommission
+  );
+  const totalCommissionCount =
+    activeAdminDoc.commissionCount ??
+    Math.max(
+      commissionLogs.length,
+      gameSessions.filter((gs) => (gs.adminCommission || 0) > 0).length
+    );
+
+  const soloGameCommissions = commissionLogs
+    .filter((c) => c.sourceType === 'game_session')
+    .reduce((s, c) => s + c.amount, 0);
+  const multiplayerCommissions = commissionLogs
+    .filter((c) => c.sourceType === 'multiplayer_room')
+    .reduce((s, c) => s + c.amount, 0);
+  const transactionCommissions = commissionLogs
+    .filter((c) => c.sourceType === 'transaction' || c.sourceType === 'withdrawal_fee')
+    .reduce((s, c) => s + c.amount, 0);
 
   const pendingRequests = allTx.filter(
     (tx) => tx.status === 'pending' && (tx.type === 'deposit' || tx.type === 'withdrawal')
@@ -937,6 +995,63 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     );
   };
 
+  const handleReconcileCommissions = async () => {
+    if (isReconcilingCommissions) return;
+    setIsReconcilingCommissions(true);
+    try {
+      const res = await syncAndReconcileAdminCommission(commissionOwnerUid);
+      onNotifyToast(
+        lang === 'bn'
+          ? `কমিশন সফলভাবে সিঙ্ক হয়েছে! ${res.syncedCount}টি নতুন এন্ট্রি যুক্ত হয়েছে। মোট: ৳${res.totalAccumulated.toFixed(2)}`
+          : `Commission reconciled successfully! ${res.syncedCount} new entries synced. Total: ৳${res.totalAccumulated.toFixed(2)}`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to reconcile commissions:', err);
+      onNotifyToast(
+        lang === 'bn' ? 'কমিশন সিঙ্ক করতে সমস্যা হয়েছে' : 'Failed to reconcile commissions',
+        'error'
+      );
+    } finally {
+      setIsReconcilingCommissions(false);
+    }
+  };
+
+  const handleExportCommissionsCsv = () => {
+    downloadCsv(
+      `khelapay_admin_commissions_${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        'ID',
+        'Date',
+        'Source Type',
+        'Game / Room',
+        'User',
+        'User ID',
+        'Stake (৳)',
+        'Rate (%)',
+        'Commission (৳)',
+        'Accumulated Total (৳)',
+        'Note'
+      ],
+      commissionLogs.map((c) => {
+        const ms = extractTimestampMillis(c.createdAt);
+        return [
+          c.id,
+          ms ? formatLocalizedDate(ms, 'en', 'medium') : '—',
+          c.sourceType,
+          c.gameTitle || c.gameId || '-',
+          c.username,
+          c.userId,
+          c.stake ? c.stake.toFixed(2) : '0.00',
+          c.ratePercent ? `${c.ratePercent}%` : '-',
+          c.amount.toFixed(2),
+          c.accumulatedTotal.toFixed(2),
+          c.note
+        ];
+      })
+    );
+  };
+
   const gameNames: Record<GameId, string> = {
     cards21: t.games.cards21.name,
     treasure_grid: t.games.treasureGrid.name,
@@ -972,6 +1087,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       globalNotice: (draft.globalNotice || '').trim().slice(0, 200),
       globalCommissionPercent: safeGlobalCommission,
       commissionMode: safeCommissionMode,
+      adminCommissionRecipientUid: (draft.adminCommissionRecipientUid || '').trim().slice(0, 50),
       games: sanitizedGames,
       updatedBy: currentUser.uid
     };
@@ -1507,6 +1623,168 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       {/* 1. REAL-TIME ANALYTICS */}
       {activeTab === 'analytics' && (
         <div className="space-y-6">
+          {/* TOTAL COLLECTED COMMISSION SPOTLIGHT SUMMARY CARD */}
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border border-emerald-500/30 p-6 sm:p-7 shadow-xl shadow-emerald-950/20 text-white">
+            <div className="absolute top-0 right-0 -mt-10 -mr-10 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+
+            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 tracking-wide uppercase">
+                    <Coins className="w-3.5 h-3.5 text-emerald-400" />
+                    {lang === 'bn' ? 'অ্যাডমিন প্রফিট মার্জিন' : 'Admin Revenue Stream'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-mono text-slate-300 bg-slate-800/80 border border-slate-700/60">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    /admins/{activeAdminDoc.uid ? `${activeAdminDoc.uid.slice(0, 8)}...` : 'self'}/commissions
+                  </span>
+                </div>
+
+                <div>
+                  <div className="text-xs uppercase tracking-wider text-emerald-300/80 font-medium">
+                    {lang === 'bn' ? 'মোট সংগৃহীত অ্যাডমিন কমিশন' : 'Total Collected Admin Commission'}
+                  </div>
+                  <div className="flex flex-wrap items-baseline gap-3 mt-1">
+                    <span className="text-3xl sm:text-4xl md:text-5xl font-mono font-extrabold tracking-tight text-white tabular-nums drop-shadow-sm">
+                      ৳{totalCollectedCommission.toLocaleString(getLocale(lang), {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2
+                      })}
+                    </span>
+                    <span className="text-xs font-mono text-emerald-400/90 bg-emerald-900/50 px-2 py-0.5 rounded border border-emerald-700/50">
+                      ৳ BDT Net
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 mt-1 max-w-xl">
+                    {lang === 'bn'
+                      ? 'প্লেয়ারদের গেমিং রাউন্ড ও মাল্টিপ্লেয়ার ম্যাচ পটের উইনিং/স্টেক কমিশন সরাসরি অ্যাডমিন ডকুমেন্টে সঞ্চিত এবং সাব-কালেকশনে রেকর্ডকৃত।'
+                      : 'Accumulated commission automatically collected from solo game outcomes and multiplayer match pots into the admin document & sub-collection.'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-center shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsCommissionLedgerOpen(true)}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
+                >
+                  <Receipt className="w-4 h-4" />
+                  {lang === 'bn' ? 'কমিশন লেজার দেখুন' : 'View Commission Ledger'}
+                  <span className="px-1.5 py-0.2 rounded-full bg-slate-950/20 text-[10px] font-mono">
+                    {commissionLogs.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleReconcileCommissions}
+                  disabled={isReconcilingCommissions}
+                  title="Reconcile historical commissions with admin counter"
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white font-medium text-xs flex items-center gap-2 border border-slate-700 transition cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${
+                      isReconcilingCommissions ? 'animate-spin text-emerald-400' : ''
+                    }`}
+                  />
+                  {isReconcilingCommissions
+                    ? lang === 'bn'
+                      ? 'রিকনসাইল হচ্ছে...'
+                      : 'Reconciling...'
+                    : lang === 'bn'
+                    ? 'সিঙ্ক ও রিকনসাইল'
+                    : 'Reconcile Sync'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportCommissionsCsv}
+                  disabled={commissionLogs.length === 0}
+                  className="px-3 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white font-medium text-xs flex items-center gap-1.5 border border-slate-700 transition cursor-pointer disabled:opacity-40"
+                  title="Export commissions to CSV"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  CSV
+                </button>
+              </div>
+            </div>
+
+            {/* 4 Mini Breakdown Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6 pt-5 border-t border-slate-800/80">
+              <div className="bg-slate-900/60 rounded-xl p-3 border border-slate-800/60">
+                <div className="text-[11px] text-slate-400">
+                  {lang === 'bn' ? 'মোট কমিশন লেনদেন' : 'Total Transactions'}
+                </div>
+                <div className="text-lg font-mono font-bold text-white mt-0.5">
+                  {totalCommissionCount.toLocaleString(getLocale(lang))}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  {commissionLogs.length}{' '}
+                  {lang === 'bn' ? 'টি সাব-কালেকশন লগ' : 'subcollection entries'}
+                </div>
+              </div>
+
+              <div className="bg-slate-900/60 rounded-xl p-3 border border-slate-800/60">
+                <div className="text-[11px] text-slate-400">
+                  {lang === 'bn' ? 'সোলো গেম রাউন্ড আয়' : 'Solo Game Rounds'}
+                </div>
+                <div className="text-lg font-mono font-bold text-emerald-400 mt-0.5">
+                  ৳{soloGameCommissions.toFixed(2)}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  {commissionLogs.filter((c) => c.sourceType === 'game_session').length}{' '}
+                  {lang === 'bn' ? 'টি রাউন্ড' : 'rounds'}
+                </div>
+              </div>
+
+              <div className="bg-slate-900/60 rounded-xl p-3 border border-slate-800/60">
+                <div className="text-[11px] text-slate-400">
+                  {lang === 'bn' ? 'মাল্টিপ্লেয়ার রুম পট' : 'Multiplayer Rooms'}
+                </div>
+                <div className="text-lg font-mono font-bold text-emerald-400 mt-0.5">
+                  ৳{multiplayerCommissions.toFixed(2)}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  {commissionLogs.filter((c) => c.sourceType === 'multiplayer_room').length}{' '}
+                  {lang === 'bn' ? 'টি রুম' : 'rooms'}
+                  {transactionCommissions > 0 ? ` · +৳${transactionCommissions.toFixed(0)} tx` : ''}
+                </div>
+              </div>
+
+              <div className="bg-slate-900/60 rounded-xl p-3 border border-slate-800/60">
+                <div className="text-[11px] text-slate-400">
+                  {lang === 'bn' ? 'সর্বশেষ কমিশন প্রাপ্তি' : 'Last Commission'}
+                </div>
+                <div className="text-xs font-mono font-semibold text-slate-200 mt-1 truncate">
+                  {(() => {
+                    const lastMs =
+                      extractTimestampMillis(activeAdminDoc.lastCommissionAt) ||
+                      (commissionLogs[0] ? extractTimestampMillis(commissionLogs[0].createdAt) : 0);
+                    return lastMs
+                      ? formatRelativeTimeAgo(lastMs, clockTickMs, lang)
+                      : lang === 'bn'
+                      ? 'অপেক্ষমান'
+                      : 'Waiting for rounds';
+                  })()}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                  {(() => {
+                    const lastMs =
+                      extractTimestampMillis(activeAdminDoc.lastCommissionAt) ||
+                      (commissionLogs[0] ? extractTimestampMillis(commissionLogs[0].createdAt) : 0);
+                    return lastMs
+                      ? formatLocalizedDate(lastMs, lang, 'short')
+                      : lang === 'bn'
+                      ? 'রিয়েল-টাইম ট্র্যাকিং সক্রিয়'
+                      : 'Real-time tracking active';
+                  })()}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
               <div className="text-xs text-slate-500">Approved Deposits</div>
@@ -1520,15 +1798,28 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 ৳{totalWithdrawals.toFixed(2)}
               </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-              <div className="text-xs text-slate-500">
-                {lang === 'bn' ? 'এডমিন কমিশন আয়' : 'Admin Commission'}
+            <div
+              onClick={() => setIsCommissionLedgerOpen(true)}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 rounded-xl p-5 cursor-pointer transition group"
+            >
+              <div className="flex items-center justify-between">
+                <div className="text-xs text-slate-500">
+                  {lang === 'bn' ? 'সংগৃহীত মোট কমিশন' : 'Total Commission'}
+                </div>
+                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline flex items-center gap-0.5">
+                  {lang === 'bn' ? 'লেজার' : 'Ledger'} →
+                </span>
               </div>
               <div className="text-2xl font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">
-                ৳{totalAdminCommission.toFixed(2)}
+                ৳{totalCollectedCommission.toFixed(2)}
               </div>
-              <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
-                {gameSessions.length} {lang === 'bn' ? 'গেম রাউন্ড' : 'game rounds'}
+              <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums flex items-center justify-between">
+                <span>
+                  {totalCommissionCount} {lang === 'bn' ? 'লেনদেন' : 'txns'}
+                </span>
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.2 rounded font-sans">
+                  {lang === 'bn' ? 'সঞ্চিত' : 'Accumulated'}
+                </span>
               </div>
             </div>
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
@@ -2030,6 +2321,46 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       : 'On Round Stake'}
                   </option>
                 </select>
+              </div>
+
+              <div className="lg:col-span-5">
+                <label className="block text-xs font-medium text-slate-500 mb-1">
+                  {t.admin.adminCommissionRecipientUid}
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={gameForm.adminCommissionRecipientUid || ''}
+                    onChange={(e) => {
+                      const next = {
+                        ...gameLatestRef.current,
+                        adminCommissionRecipientUid: e.target.value.trim().slice(0, 50)
+                      };
+                      setGameForm(next);
+                      persistGameForm(next, { immediate: false, skipAuditLog: true });
+                    }}
+                    onBlur={flushGamePending}
+                    placeholder="e.g. 4PVguqWsUzZETHGriIyXZGZUd6M2"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = {
+                        ...gameLatestRef.current,
+                        adminCommissionRecipientUid: currentUser.uid
+                      };
+                      setGameForm(next);
+                      persistGameForm(next, {
+                        immediate: true,
+                        toastMsg: lang === 'bn' ? 'আপনার আইডি অ্যাডমিন কমিশন গ্রহীতা হিসেবে সেট হয়েছে!' : 'Set your account ID as commission recipient!'
+                      });
+                    }}
+                    className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {t.admin.setMyId}
+                  </button>
+                </div>
               </div>
 
               <div className="lg:col-span-5 flex flex-wrap items-center justify-start lg:justify-end gap-2">
@@ -3820,6 +4151,309 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Commission Ledger Modal */}
+      {isCommissionLedgerOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+          <div className="max-w-4xl w-full max-h-[90vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header */}
+            <div className="p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 bg-slate-50 dark:bg-slate-900/60">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                    <Receipt className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                      {lang === 'bn' ? 'অ্যাডমিন কমিশন লেজার ও অডিট ট্রেইল' : 'Admin Commission Ledger & Audit Trail'}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                      Firestore Sub-collection:{' '}
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        /admins/{commissionOwnerUid}/commissions
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCommissionLedgerOpen(false)}
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                title="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Quick KPI Strip inside modal */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-slate-100/70 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 text-xs">
+              <div>
+                <span className="text-slate-500 text-[11px] block">
+                  {lang === 'bn' ? 'মোট সঞ্চিত কমিশন' : 'Total Accumulated'}
+                </span>
+                <span className="font-mono font-bold text-base text-emerald-600 dark:text-emerald-400">
+                  ৳{totalCollectedCommission.toFixed(2)}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 text-[11px] block">
+                  {lang === 'bn' ? 'ডকুমেন্ট ফিল্ড ব্যালেন্স' : 'Admin Doc Field'}
+                </span>
+                <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  ৳{accumulatedFromDoc.toFixed(2)}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 text-[11px] block">
+                  {lang === 'bn' ? 'মোট লেনদেন গণনা' : 'Transaction Count'}
+                </span>
+                <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  {totalCommissionCount} ({commissionLogs.length} logged)
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 text-[11px] block">
+                  {lang === 'bn' ? 'সঞ্চয়ের উৎস' : 'Primary Source'}
+                </span>
+                <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  Solo & Match Rooms
+                </span>
+              </div>
+            </div>
+
+            {/* Filter and Search Bar */}
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900">
+              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                <input
+                  type="text"
+                  value={commSearchTerm}
+                  onChange={(e) => setCommSearchTerm(e.target.value)}
+                  placeholder={
+                    lang === 'bn'
+                      ? 'ইউজারনেম, গেম বা আইডি দিয়ে খুঁজুন...'
+                      : 'Search by username, game, or ID...'
+                  }
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs flex-1 max-w-sm"
+                />
+                <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => setCommFilterSource('all')}
+                    className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer transition ${
+                      commFilterSource === 'all'
+                        ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-white font-semibold'
+                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'সব' : 'All'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCommFilterSource('game_session')}
+                    className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer transition ${
+                      commFilterSource === 'game_session'
+                        ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-white font-semibold'
+                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'সোলো গেম' : 'Solo Games'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCommFilterSource('multiplayer_room')}
+                    className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer transition ${
+                      commFilterSource === 'multiplayer_room'
+                        ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-white font-semibold'
+                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'মাল্টিপ্লেয়ার রুম' : 'Rooms'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCommFilterSource('transaction')}
+                    className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer transition ${
+                      commFilterSource === 'transaction'
+                        ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-white font-semibold'
+                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'লেনদেন' : 'Transactions'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleReconcileCommissions}
+                  disabled={isReconcilingCommissions}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  title="Reconcile missing transactions into sub-collection"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${
+                      isReconcilingCommissions ? 'animate-spin text-emerald-500' : ''
+                    }`}
+                  />
+                  {isReconcilingCommissions ? 'Syncing...' : lang === 'bn' ? 'সিঙ্ক' : 'Reconcile'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCommissionsCsv}
+                  disabled={commissionLogs.length === 0}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {lang === 'bn' ? 'CSV ডাউনলোড' : 'Export CSV'}
+                </button>
+              </div>
+            </div>
+
+            {/* Table of Entries */}
+            <div className="flex-1 overflow-y-auto max-h-[50vh] p-0">
+              {(() => {
+                const filtered = commissionLogs.filter((log) => {
+                  if (commFilterSource !== 'all' && log.sourceType !== commFilterSource) {
+                    return false;
+                  }
+                  if (commSearchTerm.trim()) {
+                    const q = commSearchTerm.trim().toLowerCase();
+                    const matchUser =
+                      (log.username || '').toLowerCase().includes(q) ||
+                      (log.userId || '').toLowerCase().includes(q);
+                    const matchGame =
+                      (log.gameTitle || '').toLowerCase().includes(q) ||
+                      (log.gameId || '').toLowerCase().includes(q);
+                    const matchNote = (log.note || '').toLowerCase().includes(q);
+                    const matchId = (log.id || '').toLowerCase().includes(q);
+                    if (!matchUser && !matchGame && !matchNote && !matchId) return false;
+                  }
+                  return true;
+                });
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="py-12 text-center text-slate-500 text-xs space-y-2">
+                      <Receipt className="w-8 h-8 mx-auto text-slate-400 opacity-60" />
+                      <p>
+                        {commissionLogs.length === 0
+                          ? lang === 'bn'
+                            ? 'কোনো কমিশন রেকর্ড পাওয়া যায়নি। নতুন গেম রাউন্ড খেললে বা "সিঙ্ক ও রিকনসাইল" বাটনে চাপলে স্বয়ংক্রিয়ভাবে জমা হবে।'
+                            : 'No commission records found yet. Click "Reconcile" or play games to accumulate.'
+                          : lang === 'bn'
+                          ? 'খোঁজার সাথে মেলেনি এমন কোনো রেকর্ড পাওয়া যায়নি।'
+                          : 'No matching commission records found.'}
+                      </p>
+                      {commissionLogs.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={handleReconcileCommissions}
+                          disabled={isReconcilingCommissions}
+                          className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-medium text-xs cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          {lang === 'bn'
+                            ? 'অতীতের গেম সেশন থেকে রিকনসাইল করুন'
+                            : 'Reconcile Past Rounds Now'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 sticky top-0 uppercase tracking-wider">
+                        <tr>
+                          <th className="py-2.5 px-3 font-semibold">Date & Time</th>
+                          <th className="py-2.5 px-3 font-semibold">Source</th>
+                          <th className="py-2.5 px-3 font-semibold">Game / Room</th>
+                          <th className="py-2.5 px-3 font-semibold">Player</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Stake</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Rate</th>
+                          <th className="py-2.5 px-3 font-semibold text-right text-emerald-600 dark:text-emerald-400">
+                            Commission
+                          </th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Total Balance</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
+                        {filtered.map((log) => {
+                          const createdMs = extractTimestampMillis(log.createdAt);
+                          return (
+                          <tr
+                            key={log.id}
+                            className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition"
+                          >
+                            <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
+                              {createdMs ? formatLocalizedDate(createdMs, lang, 'short') : '—'}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap font-sans">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold ${
+                                  log.sourceType === 'game_session'
+                                    ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900'
+                                    : log.sourceType === 'multiplayer_room'
+                                    ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-200 dark:border-purple-900'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900'
+                                }`}
+                              >
+                                {log.sourceType === 'game_session'
+                                  ? 'Solo Round'
+                                  : log.sourceType === 'multiplayer_room'
+                                  ? 'Match Room'
+                                  : log.sourceType}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200 font-sans font-medium whitespace-nowrap">
+                              {log.gameTitle || log.gameId || 'Arena Match'}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 font-sans whitespace-nowrap">
+                              @{log.username}
+                            </td>
+                            <td className="py-2.5 px-3 text-right text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                              {log.stake ? `৳${log.stake.toFixed(2)}` : '-'}
+                            </td>
+                            <td className="py-2.5 px-3 text-right text-slate-500 whitespace-nowrap">
+                              {log.ratePercent ? `${log.ratePercent}%` : '-'}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                              +৳{log.amount.toFixed(2)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                              ৳{log.accumulatedTotal.toFixed(2)}
+                            </td>
+                          </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="text-slate-500">
+                {lang === 'bn'
+                  ? `মোট ${commissionLogs.length}টি কমিশন এন্ট্রি নিবন্ধিত`
+                  : `Showing real-time records from /admins/${commissionOwnerUid}/commissions`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsCommissionLedgerOpen(false)}
+                className="px-4 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition cursor-pointer"
+              >
+                {lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

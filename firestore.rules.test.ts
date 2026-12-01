@@ -106,9 +106,35 @@ export function runDirtyDozenChecks(): ValidationResult[] {
         !validatePublicPanelWrite({ role: 'finance_admin', permissions: ['approve_payments'], brandName: 'Hacked' }) &&
         !validatePublicPanelWrite({ role: 'moderator', permissions: ['manage_public_panel'], brandName: 'X'.repeat(80) }),
       reason: 'Requires manage_public_panel permission and enforces brandName length <= 40'
+    },
+    {
+      name: '10. Admin Document Role Escalation During Commission Accumulation',
+      passed: !validateAdminCommissionAccumulate({
+        affectedKeys: ['accumulatedCommission', 'role'],
+        delta: 25
+      }),
+      reason: 'Rejects role modification during commission accumulation updates'
+    },
+    {
+      name: '11. Commission Subcollection Boundary & Negative Amount Guard',
+      passed:
+        !validateCommissionDoc({ amount: -10, sourceType: 'game_session' }) &&
+        !validateCommissionDoc({ amount: 50, sourceType: 'unauthorized_type' }),
+      reason: 'Enforces non-negative amount and valid sourceType enum'
     }
   ];
   return results;
+}
+
+function validateAdminCommissionAccumulate(params: { affectedKeys: string[]; delta: number }): boolean {
+  const allowed = new Set(['accumulatedCommission', 'commissionCount', 'lastCommissionAt', 'updatedAt']);
+  const hasOnlyAllowed = params.affectedKeys.every((k) => allowed.has(k));
+  return hasOnlyAllowed && params.delta >= 0 && params.delta <= 50000;
+}
+
+function validateCommissionDoc(params: { amount: number; sourceType: string }): boolean {
+  const allowedSources = new Set(['game_session', 'multiplayer_room', 'transaction', 'withdrawal_fee']);
+  return params.amount >= 0 && params.amount <= 50000 && allowedSources.has(params.sourceType);
 }
 
 function validateDailyCheckInClaim(params: { delta: number; elapsedMs: number }): boolean {

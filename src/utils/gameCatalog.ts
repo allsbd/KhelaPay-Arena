@@ -222,6 +222,7 @@ export function mergeGameSettings(raw?: Partial<GameControlSettings> | null): Ga
     globalNotice: typeof raw?.globalNotice === 'string' ? raw.globalNotice : '',
     globalCommissionPercent,
     commissionMode,
+    adminCommissionRecipientUid: typeof raw?.adminCommissionRecipientUid === 'string' ? raw.adminCommissionRecipientUid.trim().slice(0, 50) : '',
     games: mergedGames,
     updatedBy: raw?.updatedBy || 'system',
     updatedAt: raw?.updatedAt

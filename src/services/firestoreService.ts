@@ -7,6 +7,7 @@ import {
   getDocs,
   increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -26,6 +27,7 @@ import {
 } from '../utils/gameCatalog';
 import {
   ActivityLog,
+  AdminCommissionRecord,
   AdminPermission,
   AdminRecord,
   ALL_GAME_IDS,
@@ -40,6 +42,7 @@ import {
   GameId,
   GameRoom,
   GameRoomSeat,
+  GameSessionRecord,
   GatewaySettings,
   INVITEE_BONUS_BDT,
   Language,
@@ -293,6 +296,8 @@ export async function ensureUserProvisioned(fbUser: FirebaseUser): Promise<{
         role: 'super_admin',
         permissions: ROLE_DEFAULT_PERMISSIONS.super_admin,
         assignedBy: 'system_bootstrap',
+        accumulatedCommission: 0,
+        commissionCount: 0,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
@@ -311,7 +316,9 @@ export async function ensureUserProvisioned(fbUser: FirebaseUser): Promise<{
       displayName: fbUser.displayName || 'Super Admin',
       role: 'super_admin',
       permissions: ROLE_DEFAULT_PERMISSIONS.super_admin,
-      assignedBy: 'system_bootstrap'
+      assignedBy: 'system_bootstrap',
+      accumulatedCommission: 0,
+      commissionCount: 0
     };
   }
 
@@ -342,6 +349,19 @@ export async function seedInitialPlatformData(adminUid: string) {
       });
     }
 
+    const adminSelfRef = doc(db, 'admins', adminUid);
+    const adminSelfSnap = await getDoc(adminSelfRef);
+    if (adminSelfSnap.exists()) {
+      const aData = adminSelfSnap.data() as AdminRecord;
+      if (typeof aData.accumulatedCommission !== 'number' || typeof aData.commissionCount !== 'number') {
+        await updateDoc(adminSelfRef, {
+          ...(typeof aData.accumulatedCommission !== 'number' ? { accumulatedCommission: 0 } : {}),
+          ...(typeof aData.commissionCount !== 'number' ? { commissionCount: 0 } : {}),
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+
     const gameCfgRef = doc(db, 'systemConfig', 'gameSettings');
     const gameCfgSnap = await getDoc(gameCfgRef);
     if (!gameCfgSnap.exists()) {
@@ -350,6 +370,7 @@ export async function seedInitialPlatformData(adminUid: string) {
         globalNotice: DEFAULT_GAME_SETTINGS.globalNotice,
         globalCommissionPercent: DEFAULT_GAME_SETTINGS.globalCommissionPercent,
         commissionMode: DEFAULT_GAME_SETTINGS.commissionMode,
+        adminCommissionRecipientUid: adminUid,
         games: DEFAULT_GAME_SETTINGS.games,
         updatedBy: adminUid,
         updatedAt: serverTimestamp()
@@ -360,6 +381,7 @@ export async function seedInitialPlatformData(adminUid: string) {
       const needsUpgrade =
         typeof existingData.globalCommissionPercent !== 'number' ||
         !existingData.commissionMode ||
+        !existingData.adminCommissionRecipientUid ||
         ALL_GAME_IDS.some(
           (gId) =>
             !(gId in existingGames) ||
@@ -374,6 +396,7 @@ export async function seedInitialPlatformData(adminUid: string) {
           globalNotice: merged.globalNotice.slice(0, 200),
           globalCommissionPercent: merged.globalCommissionPercent,
           commissionMode: merged.commissionMode,
+          adminCommissionRecipientUid: merged.adminCommissionRecipientUid || adminUid,
           games: merged.games,
           updatedBy: adminUid,
           updatedAt: serverTimestamp()
@@ -559,6 +582,14 @@ export async function claimDailyCheckIn(user: UserProfile): Promise<{ amount: nu
 
     return { amount: awardedAmount, streak: awardedStreak };
   } catch (error) {
+    if (error instanceof Error && (
+      error.message.includes('already claimed') ||
+      error.message.includes('Account is blocked') ||
+      error.message.includes('not found') ||
+      error.message.includes('Insufficient')
+    )) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
   }
 }
@@ -898,6 +929,292 @@ export async function lockGameEntryStake(params: {
   }
 }
 
+export async function getPrimaryAdminUid(): Promise<string | null> {
+  try {
+    const gameCfgSnap = await getDoc(doc(db, 'systemConfig', 'gameSettings'));
+    if (gameCfgSnap.exists()) {
+      const gameCfg = gameCfgSnap.data() as GameControlSettings;
+      const recipientUid = gameCfg.adminCommissionRecipientUid?.trim();
+      if (recipientUid) return recipientUid;
+    }
+    const adminQuery = query(collection(db, 'admins'), where('role', '==', 'super_admin'), limit(1));
+    const adminSnap = await getDocs(adminQuery);
+    if (!adminSnap.empty) {
+      return adminSnap.docs[0].id;
+    }
+    const anyAdminQuery = query(collection(db, 'admins'), limit(1));
+    const anyAdminSnap = await getDocs(anyAdminQuery);
+    if (!anyAdminSnap.empty) {
+      return anyAdminSnap.docs[0].id;
+    }
+  } catch (err) {
+    console.warn('Could not resolve primary admin UID:', err);
+  }
+  return null;
+}
+
+export async function recordAdminCommission(params: {
+  amount: number;
+  sourceType: 'game_session' | 'multiplayer_room' | 'transaction' | 'withdrawal_fee';
+  sourceId: string;
+  userId: string;
+  username: string;
+  gameId?: GameId;
+  gameTitle?: string;
+  ratePercent?: number;
+  stake?: number;
+  note?: string;
+  customAdminUid?: string;
+}): Promise<{ adminUid: string; accumulatedTotal: number } | null> {
+  const cleanAmount = Number(params.amount.toFixed(2));
+  if (cleanAmount <= 0) return null;
+
+  const adminUid = params.customAdminUid || (await getPrimaryAdminUid());
+  if (!adminUid) return null;
+
+  const adminRef = doc(db, 'admins', adminUid);
+  const commissionId = makeId('comm');
+  const commRef = doc(db, 'admins', adminUid, 'commissions', commissionId);
+
+  try {
+    let accumulatedTotal = cleanAmount;
+    await runTransaction(db, async (trx) => {
+      const aSnap = await trx.get(adminRef);
+      if (!aSnap.exists()) return;
+      const aData = aSnap.data() as AdminRecord;
+      const prevAccumulated = typeof aData.accumulatedCommission === 'number' ? aData.accumulatedCommission : 0;
+      const prevCount = typeof aData.commissionCount === 'number' ? aData.commissionCount : 0;
+      accumulatedTotal = Number((prevAccumulated + cleanAmount).toFixed(2));
+
+      trx.update(adminRef, {
+        accumulatedCommission: accumulatedTotal,
+        commissionCount: prevCount + 1,
+        lastCommissionAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      const commDoc: Record<string, unknown> = {
+        id: commissionId,
+        adminUid,
+        amount: cleanAmount,
+        accumulatedTotal,
+        sourceType: params.sourceType,
+        sourceId: params.sourceId,
+        userId: params.userId,
+        username: params.username.slice(0, 30),
+        ...(params.gameId ? { gameId: params.gameId } : {}),
+        ...(params.gameTitle ? { gameTitle: params.gameTitle.slice(0, 80) } : {}),
+        ...(typeof params.ratePercent === 'number' ? { ratePercent: Number(params.ratePercent.toFixed(2)) } : {}),
+        ...(typeof params.stake === 'number' ? { stake: Number(params.stake.toFixed(2)) } : {}),
+        note: (params.note || `Commission from ${params.gameTitle || params.sourceType} (+৳${cleanAmount})`).slice(0, 240),
+        createdAt: serverTimestamp()
+      };
+
+      trx.set(commRef, commDoc);
+    });
+
+    logActivity(
+      params.userId,
+      params.username,
+      'admin_commission_collected',
+      `Accumulated ৳${cleanAmount} commission for admin (Total: ৳${accumulatedTotal}, Source: ${params.sourceType} ${params.sourceId}).`
+    ).catch(() => {});
+
+    return { adminUid, accumulatedTotal };
+  } catch (error) {
+    console.warn('Failed to record admin commission in admin document:', error);
+    return null;
+  }
+}
+
+export function listenToAdminCommissions(
+  adminUid: string,
+  onUpdate: (commissions: AdminCommissionRecord[]) => void,
+  onError?: (error: unknown) => void
+): () => void {
+  const commQuery = query(
+    collection(db, 'admins', adminUid, 'commissions'),
+    orderBy('createdAt', 'desc'),
+    limit(100)
+  );
+  return onSnapshot(
+    commQuery,
+    (snap) => {
+      onUpdate(snap.docs.map((d) => d.data() as AdminCommissionRecord));
+    },
+    (err) => {
+      if (onError) onError(err);
+      handleFirestoreError(err, OperationType.LIST, `admins/${adminUid}/commissions`);
+    }
+  );
+}
+
+export async function syncAndReconcileAdminCommission(adminUid: string): Promise<{
+  syncedCount: number;
+  totalAccumulated: number;
+}> {
+  const adminRef = doc(db, 'admins', adminUid);
+  const aSnap = await getDoc(adminRef);
+  if (!aSnap.exists()) {
+    throw new Error('Admin record not found');
+  }
+
+  const existingCommsSnap = await getDocs(
+    query(collection(db, 'admins', adminUid, 'commissions'), limit(1000))
+  );
+  const existingSourceIds = new Set(
+    existingCommsSnap.docs.map((d) => (d.data() as AdminCommissionRecord).sourceId)
+  );
+
+  const sessionsSnap = await getDocs(
+    query(collection(db, 'gameSessions'), where('adminCommission', '>', 0), limit(1000))
+  );
+
+  const roomsSnap = await getDocs(
+    query(collection(db, 'gameRooms'), where('adminCommission', '>', 0), limit(1000))
+  );
+
+  let runningTotal = 0;
+  existingCommsSnap.docs.forEach((d) => {
+    runningTotal += Number((d.data() as AdminCommissionRecord).amount || 0);
+  });
+
+  const batch = writeBatch(db);
+  let newEntriesCount = 0;
+
+  for (const docSnap of sessionsSnap.docs) {
+    const s = docSnap.data() as GameSessionRecord;
+    // Multiplayer room sessions share the room's adminCommission and are reconciled from gameRooms below
+    if (s.roomId) continue;
+    const commAmt = Number((s.adminCommission || 0).toFixed(2));
+    if (commAmt > 0 && !existingSourceIds.has(s.id) && newEntriesCount < 350) {
+      existingSourceIds.add(s.id);
+      runningTotal = Number((runningTotal + commAmt).toFixed(2));
+      const newId = makeId('comm');
+      const commRef = doc(db, 'admins', adminUid, 'commissions', newId);
+      const gameTitle = GAME_CATALOG[s.gameId]?.defaultNameEn || s.gameId;
+      batch.set(commRef, {
+        id: newId,
+        adminUid,
+        amount: commAmt,
+        accumulatedTotal: runningTotal,
+        sourceType: 'game_session',
+        sourceId: s.id,
+        userId: s.userId,
+        username: 'player',
+        gameId: s.gameId,
+        gameTitle,
+        ratePercent: s.commissionRate || 5,
+        stake: s.stake || 0,
+        note: `Reconciled solo game round commission (+৳${commAmt})`,
+        createdAt: serverTimestamp()
+      });
+      newEntriesCount += 1;
+    }
+  }
+
+  for (const docSnap of roomsSnap.docs) {
+    const r = docSnap.data() as GameRoom;
+    const commAmt = Number((r.adminCommission || 0).toFixed(2));
+    if (commAmt > 0 && !existingSourceIds.has(r.id) && newEntriesCount < 450) {
+      existingSourceIds.add(r.id);
+      runningTotal = Number((runningTotal + commAmt).toFixed(2));
+      const newId = makeId('comm');
+      const commRef = doc(db, 'admins', adminUid, 'commissions', newId);
+      const gameTitle = GAME_CATALOG[r.gameId]?.defaultNameEn || r.gameId;
+      batch.set(commRef, {
+        id: newId,
+        adminUid,
+        amount: commAmt,
+        accumulatedTotal: runningTotal,
+        sourceType: 'multiplayer_room',
+        sourceId: r.id,
+        userId: r.winnerUid || r.hostUid,
+        username: r.winnerUsername || r.hostUsername || 'player',
+        gameId: r.gameId,
+        gameTitle,
+        ratePercent: r.commissionRate || 5,
+        stake: r.stake || 0,
+        note: `Reconciled multiplayer match pot commission (+৳${commAmt})`,
+        createdAt: serverTimestamp()
+      });
+      newEntriesCount += 1;
+    }
+  }
+
+  runningTotal = Number(runningTotal.toFixed(2));
+  const totalCount = existingCommsSnap.size + newEntriesCount;
+
+  batch.update(adminRef, {
+    accumulatedCommission: runningTotal,
+    commissionCount: totalCount,
+    lastCommissionAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+
+  await batch.commit();
+
+  return {
+    syncedCount: newEntriesCount,
+    totalAccumulated: runningTotal
+  };
+}
+
+async function depositAdminCommissionToRecipient(amount: number, sessionId: string, gameTitle: string) {
+  if (amount <= 0) return;
+  try {
+    const gameCfgSnap = await getDoc(doc(db, 'systemConfig', 'gameSettings'));
+    if (!gameCfgSnap.exists()) return;
+    const gameCfg = gameCfgSnap.data() as GameControlSettings;
+    const recipientUid = gameCfg.adminCommissionRecipientUid?.trim();
+    if (!recipientUid) return;
+
+    // Only credit recipient's wallet user doc when the active session belongs to the recipient or an admin;
+    // regular players record the commission directly in /admins/{adminUid} & /admins/{adminUid}/commissions.
+    const currentUid = auth.currentUser?.uid;
+    if (!currentUid || currentUid !== recipientUid) {
+      const callerAdminSnap = currentUid ? await getDoc(doc(db, 'admins', currentUid)).catch(() => null) : null;
+      if (!callerAdminSnap?.exists()) return;
+    }
+
+    const adminRef = doc(db, 'users', recipientUid);
+    const commTxId = `comm_${sessionId}_${recipientUid}`;
+
+    await runTransaction(db, async (trx) => {
+      const adminSnap = await trx.get(adminRef);
+      if (!adminSnap.exists()) return;
+      const adminData = adminSnap.data() as UserProfile;
+      const balanceBefore = adminData.balance;
+      const balanceAfter = Number((balanceBefore + amount).toFixed(2));
+      const totalBonus = Number(((adminData.totalReferralBonus || 0) + amount).toFixed(2));
+
+      trx.update(adminRef, {
+        balance: balanceAfter,
+        totalReferralBonus: totalBonus,
+        updatedAt: serverTimestamp()
+      });
+
+      trx.set(doc(db, 'transactions', commTxId), {
+        txId: commTxId,
+        userId: recipientUid,
+        username: adminData.username || 'admin',
+        type: 'bonus',
+        amount,
+        gateway: 'wallet',
+        referenceId: sessionId,
+        status: 'completed',
+        balanceBefore,
+        balanceAfter,
+        note: `Platform Game Commission Deposit (+৳${amount} from ${gameTitle})`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+  } catch (err) {
+    console.warn('Failed to deposit admin commission:', err);
+  }
+}
+
 /**
  * Match Settlement:
  * Since stake was already deducted upfront:
@@ -938,7 +1255,11 @@ export async function settleCompletedGameRound(params: {
   const gameTitle = GAME_CATALOG[gameId]?.defaultNameEn || gameId;
   const isWin = outcome === 'win' || outcome === 'cashed_out' || (payout > stake && outcome !== 'loss' && outcome !== 'draw');
   const safeCommission = typeof adminCommission === 'number' && adminCommission > 0 ? Number(adminCommission.toFixed(2)) : 0;
-  const netCredit = isWin ? Math.max(0, Number((payout - safeCommission).toFixed(2))) : 0;
+  const netCredit = isWin
+    ? typeof grossPayout === 'number'
+      ? Math.max(0, Number((grossPayout - safeCommission).toFixed(2)))
+      : Math.max(0, Number((payout - safeCommission).toFixed(2)))
+    : 0;
   const netProfit = isWin ? Math.max(0, Number((netCredit - stake).toFixed(2))) : 0;
 
   try {
@@ -1051,6 +1372,22 @@ export async function settleCompletedGameRound(params: {
       ...(tournamentId ? { tournamentId } : {}),
       createdAt: serverTimestamp()
     });
+
+    if (safeCommission > 0) {
+      await recordAdminCommission({
+        amount: safeCommission,
+        sourceType: 'game_session',
+        sourceId: sessionId,
+        userId: uid,
+        username,
+        gameId,
+        gameTitle,
+        ratePercent: commissionRate,
+        stake,
+        note: `${gameTitle} solo round fee (+৳${safeCommission})`
+      });
+      await depositAdminCommissionToRecipient(safeCommission, sessionId, gameTitle);
+    }
 
     if (tournamentId) {
       const partRef = doc(db, 'tournaments', tournamentId, 'participants', uid);
@@ -1442,14 +1779,24 @@ export async function adminAssignRole(
     if (newRole === 'user') {
       await deleteDoc(doc(db, 'admins', targetUser.uid));
     } else {
-      await setDoc(doc(db, 'admins', targetUser.uid), {
+      const adminDocRef = doc(db, 'admins', targetUser.uid);
+      const existingSnap = await getDoc(adminDocRef);
+      const existingData = existingSnap.exists() ? (existingSnap.data() as AdminRecord) : null;
+      await setDoc(adminDocRef, {
         uid: targetUser.uid,
         email: targetEmail || 'staff@khelapay.local',
         displayName: targetUser.displayName,
         role: newRole,
         permissions,
         assignedBy: adminUid,
-        createdAt: serverTimestamp(),
+        accumulatedCommission:
+          typeof existingData?.accumulatedCommission === 'number'
+            ? existingData.accumulatedCommission
+            : 0,
+        commissionCount:
+          typeof existingData?.commissionCount === 'number' ? existingData.commissionCount : 0,
+        ...(existingData?.lastCommissionAt ? { lastCommissionAt: existingData.lastCommissionAt } : {}),
+        createdAt: existingData?.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp()
       });
     }
@@ -1602,11 +1949,14 @@ export async function adminSaveGameSettings(
         ? settings.commissionMode
         : 'on_profit';
 
+    const cleanRecipientUid = (settings.adminCommissionRecipientUid || '').trim().slice(0, 50);
+
     await setDoc(doc(db, 'systemConfig', 'gameSettings'), {
       globalMaintenance: Boolean(settings.globalMaintenance),
       globalNotice: settings.globalNotice.trim().slice(0, 200),
       globalCommissionPercent: safeGlobalCommission,
       commissionMode: safeCommissionMode,
+      ...(cleanRecipientUid ? { adminCommissionRecipientUid: cleanRecipientUid } : {}),
       games: sanitizedGames,
       updatedBy: adminUid,
       updatedAt: serverTimestamp()
@@ -2198,14 +2548,13 @@ export async function completeMultiplayerRoom(params: {
 }): Promise<{ winnerPayout: number; adminCommission: number; winnerUid: string } | null> {
   const { roomId, actorUid, winnerSeatIndex, finalGameState, playerScores = {}, note } = params;
   const roomRef = doc(db, 'gameRooms', roomId);
-  let result: { winnerPayout: number; adminCommission: number; winnerUid: string } | null = null;
 
   try {
-    await runTransaction(db, async (trx) => {
+    const result = await runTransaction(db, async (trx) => {
       const rSnap = await trx.get(roomRef);
-      if (!rSnap.exists()) return;
+      if (!rSnap.exists()) return null;
       const room = rSnap.data() as GameRoom;
-      if (room.status !== 'playing') return;
+      if (room.status !== 'playing') return null;
       if (!room.playerUids.includes(actorUid)) {
         throw new Error('Only seated room participants can settle the match.');
       }
@@ -2340,12 +2689,36 @@ export async function completeMultiplayerRoom(params: {
         }
       });
 
-      result = {
+      return {
         winnerPayout,
         adminCommission,
         winnerUid: winnerSeat.uid
       };
     });
+
+    if (result && result.adminCommission > 0) {
+      try {
+        const roomSnap = await getDoc(roomRef);
+        if (roomSnap.exists()) {
+          const roomData = roomSnap.data() as GameRoom;
+          await recordAdminCommission({
+            amount: result.adminCommission,
+            sourceType: 'multiplayer_room',
+            sourceId: roomId,
+            userId: result.winnerUid || actorUid,
+            username: roomData.winnerUsername || 'player',
+            gameId: roomData.gameId,
+            gameTitle: GAME_CATALOG[roomData.gameId]?.defaultNameEn || roomData.gameId,
+            ratePercent: roomData.commissionRate,
+            stake: roomData.stake,
+            note: `${roomData.gameId} multiplayer room pot commission (+৳${result.adminCommission})`
+          });
+          await depositAdminCommissionToRecipient(result.adminCommission, roomId, roomData.gameId);
+        }
+      } catch (commErr) {
+        console.warn('Failed to record multiplayer room admin commission:', commErr);
+      }
+    }
 
     return result;
   } catch (error) {

@@ -192,6 +192,7 @@ export interface GameControlSettings {
   globalNotice: string;
   globalCommissionPercent: number;
   commissionMode: CommissionMode;
+  adminCommissionRecipientUid?: string;
   games: Record<GameId, GameControlConfig>;
   updatedBy: string;
   updatedAt?: unknown;
@@ -322,8 +323,28 @@ export interface AdminRecord {
   role: Exclude<UserRole, 'user'>;
   permissions: AdminPermission[];
   assignedBy: string;
+  accumulatedCommission?: number;
+  commissionCount?: number;
+  lastCommissionAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export interface AdminCommissionRecord {
+  id: string;
+  adminUid: string;
+  amount: number;
+  accumulatedTotal: number;
+  sourceType: 'game_session' | 'multiplayer_room' | 'transaction' | 'withdrawal_fee';
+  sourceId: string;
+  userId: string;
+  username: string;
+  gameId?: GameId;
+  gameTitle?: string;
+  ratePercent?: number;
+  stake?: number;
+  note: string;
+  createdAt?: unknown;
 }
 
 export interface TransactionRecord {
@@ -513,6 +534,7 @@ export const DEFAULT_GAME_SETTINGS: GameControlSettings = {
   globalNotice: '',
   globalCommissionPercent: 5,
   commissionMode: 'on_profit',
+  adminCommissionRecipientUid: '',
   games: {
     ludo_arena: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 1 },
     sholo_guti: { ...DEFAULT_GAME_CONFIG, featured: true, sortOrder: 2 },
