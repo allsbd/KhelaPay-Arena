@@ -13,11 +13,13 @@ import {
   Shield,
   Zap
 } from 'lucide-react';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface MemoryFlipGameProps {
   stake: number;
   lang: Language;
   payoutScale?: number;
+  userBalance?: number;
   onFinishRound: (result: {
     payout: number;
     score: number;
@@ -55,9 +57,10 @@ export const MemoryFlipGame: React.FC<MemoryFlipGameProps> = ({
   stake,
   lang,
   payoutScale = 1,
+  userBalance,
   onFinishRound
 }) => {
-  const [phase, setPhase] = useState<'READY' | 'PLAYING' | 'ENDED'>('READY');
+  const [phase, setPhase] = useState<'READY' | 'PLAYING' | 'ENDED'>('PLAYING');
   const [cards, setCards] = useState<TileCard[]>(() => buildShuffledDeck());
   const [selected, setSelected] = useState<number[]>([]);
   const [moves, setMoves] = useState(0);
@@ -167,25 +170,28 @@ export const MemoryFlipGame: React.FC<MemoryFlipGameProps> = ({
   };
 
   return (
-    <div className="rounded-[22px] p-2 bg-gradient-to-b from-indigo-900/80 via-slate-900 to-slate-950 border-2 border-indigo-400/35 shadow-xl">
-      <div className="rounded-[16px] bg-[radial-gradient(ellipse_at_top,#1e1b4b_0%,#0f172a_75%)] border border-white/10 text-slate-100 overflow-hidden">
-        <div className="px-5 py-3.5 bg-black/35 border-b border-indigo-400/20 flex flex-wrap items-center justify-between gap-4">
+    <div className="rounded-[24px] p-2.5 bg-gradient-to-b from-[#663b1c] via-[#3d210d] to-[#231205] border-2 border-[#8c5a2e] shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
+      <div className="rounded-[18px] bg-[radial-gradient(ellipse_at_top,#0f4c43_0%,#062624_80%)] border border-amber-300/30 text-slate-100 overflow-hidden shadow-[inset_0_0_55px_rgba(0,0,0,0.5)]">
+        <div className="px-5 py-3.5 bg-black/40 border-b border-amber-300/20 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 text-sm">
-            <span className="font-display font-semibold text-amber-200">
+            <span className="font-display font-bold text-amber-100">
               {lang === 'bn' ? 'প্যাটার্ন মেমোরি ম্যাট্রিক্স' : 'Pattern Memory Matrix'}
             </span>
-            <span className="text-slate-600">·</span>
-            <span className="font-mono text-emerald-400 font-bold tabular-nums">
+            <span className="text-amber-300/40">·</span>
+            <span className="font-mono text-emerald-300 font-bold tabular-nums">
               {lang === 'bn' ? `স্কোর: ${score}` : `Score: ${score}`}
             </span>
           </div>
-          <div className="text-xs font-mono text-slate-300 tabular-nums">
-            ≤12 {lang === 'bn' ? 'চাল' : 'moves'} = {tierHigh}x · ≤16 = {tierMid}x · ≤20 = {tierLow}x
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-xs font-mono text-amber-100/80 tabular-nums">
+              ≤12 {lang === 'bn' ? 'চাল' : 'moves'} = {tierHigh}x · ≤16 = {tierMid}x · ≤20 = {tierLow}x
+            </div>
+            <GameBalanceBadge balance={userBalance} lang={lang} />
           </div>
         </div>
 
-        <div className="p-6 flex flex-col lg:flex-row gap-8 items-center lg:items-start">
-          <div className="p-3 rounded-2xl bg-black/35 border border-indigo-400/25 grid grid-cols-4 gap-2.5 w-full max-w-[340px] shadow-inner">
+        <div className="p-5 sm:p-6 flex flex-col lg:flex-row gap-7 items-center lg:items-start">
+          <div className="p-3.5 rounded-2xl bg-black/35 border border-amber-300/25 grid grid-cols-4 gap-2.5 w-full max-w-[350px] shadow-[inset_0_4px_14px_rgba(0,0,0,0.55)]">
             {cards.map((c, idx) => {
               const Icon = ICONS[c.pairId];
               const isOpen = c.flipped || c.matched;
@@ -195,79 +201,87 @@ export const MemoryFlipGame: React.FC<MemoryFlipGameProps> = ({
                   type="button"
                   disabled={phase !== 'PLAYING' || isOpen || locked}
                   onClick={() => handleTileClick(idx)}
-                  className={`aspect-square rounded-xl border border-b-4 flex items-center justify-center transition-all duration-150 ${
+                  className={`aspect-square rounded-xl border border-b-4 p-1 flex items-center justify-center transition-all duration-150 ${
                     c.matched
-                      ? 'bg-gradient-to-br from-emerald-500/35 to-teal-900/70 border-emerald-400 border-b-emerald-700 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.3)]'
+                      ? 'bg-gradient-to-br from-emerald-500/35 to-teal-950/85 border-emerald-400 border-b-emerald-800 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.28)]'
                       : isOpen
-                        ? 'bg-gradient-to-br from-white via-[#fcfaf2] to-[#efeadd] border-amber-400 border-b-amber-600 text-slate-900 shadow-lg'
-                        : 'bg-gradient-to-br from-indigo-900 via-slate-900 to-indigo-950 border-indigo-400/40 border-b-slate-950 hover:border-amber-400/70 cursor-pointer shadow-md'
+                        ? 'bg-gradient-to-br from-[#ffffff] via-[#fcf7eb] to-[#eadfca] border-amber-300 border-b-amber-600 text-slate-900 shadow-lg'
+                        : 'bg-gradient-to-br from-[#1b2b52] via-[#101c39] to-[#0a1226] border-amber-300/45 border-b-[#050914] hover:border-amber-300 cursor-pointer shadow-md active:translate-y-0.5'
                   }`}
                 >
                   {isOpen ? (
-                    <Icon className={`w-6 h-6 ${c.matched ? 'text-emerald-300' : 'text-amber-600'}`} />
+                    <div
+                      className={`w-full h-full rounded-lg border flex items-center justify-center ${
+                        c.matched ? 'border-emerald-400/35 bg-emerald-950/30' : 'border-stone-300/75 bg-white/40'
+                      }`}
+                    >
+                      <Icon className={`w-6 h-6 ${c.matched ? 'text-emerald-300' : 'text-amber-700'}`} />
+                    </div>
                   ) : (
-                    <span className="w-4 h-4 rounded-full border border-amber-300/40 bg-amber-300/10 flex items-center justify-center text-[9px] text-amber-300">
-                      ◆
-                    </span>
+                    <div className="w-full h-full rounded-lg border border-amber-300/35 bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.16)_1px,transparent_1px)] [background-size:6px_6px] flex items-center justify-center">
+                      <span className="w-5 h-5 rounded-full border border-amber-300/55 bg-slate-950/60 flex items-center justify-center text-[10px] text-amber-300">
+                        ◆
+                      </span>
+                    </div>
                   )}
                 </button>
               );
             })}
           </div>
 
-        <div className="flex-1 w-full space-y-5">
-          <div className="grid grid-cols-3 gap-3 p-4 rounded-lg bg-slate-950/60 border border-slate-800">
-            <div>
-              <div className="text-xs text-slate-400">{lang === 'bn' ? 'মোট চাল' : 'Moves'}</div>
-              <div className="text-xl font-mono font-bold tabular-nums mt-1">{moves}</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">{lang === 'bn' ? 'জোড়া মিলেছে' : 'Pairs'}</div>
-              <div className="text-xl font-mono font-bold tabular-nums text-emerald-400 mt-1">
-                {cards.filter((c) => c.matched).length / 2} / 8
+          <div className="flex-1 w-full space-y-5">
+            <div className="grid grid-cols-3 gap-3 p-4 rounded-xl bg-black/40 border border-amber-300/20 shadow-inner">
+              <div>
+                <div className="text-xs text-emerald-100/70">{lang === 'bn' ? 'মোট চাল' : 'Moves'}</div>
+                <div className="text-xl font-mono font-bold tabular-nums text-white mt-1">{moves}</div>
+              </div>
+              <div>
+                <div className="text-xs text-emerald-100/70">{lang === 'bn' ? 'জোড়া মিলেছে' : 'Pairs'}</div>
+                <div className="text-xl font-mono font-bold tabular-nums text-emerald-300 mt-1">
+                  {cards.filter((c) => c.matched).length / 2} / 8
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-emerald-100/70">{lang === 'bn' ? 'স্ট্রিক' : 'Streak'}</div>
+                <div className="text-xl font-mono font-bold tabular-nums text-amber-300 mt-1">
+                  {streak}x
+                </div>
               </div>
             </div>
+
+            <p className="text-sm text-emerald-50/90 leading-relaxed">
+              {phase === 'READY'
+                ? lang === 'bn'
+                  ? '৪x৪ বোর্ডের সবগুলো ৮ জোড়া প্রতীক যত কম চালে সম্ভব মিলিয়ে নিন। ২০ বা তার কম চালে সম্পন্ন করলে নিশ্চিত পুরস্কার পাবেন!'
+                  : 'Uncover and match all 8 pairs on the 4x4 matrix in as few moves as possible. Complete in 20 moves or fewer to win a multiplier payout.'
+                : phase === 'PLAYING'
+                ? lang === 'bn'
+                  ? 'একই ধরনের দুটি টাইল নির্বাচন করুন। টানা সঠিক জোড়া মেলালে বোনাস স্কোর যোগ হবে।'
+                  : 'Select matching symbol pairs. Consecutive matches build bonus points.'
+                : lang === 'bn'
+                ? `ম্যাচ সম্পন্ন! ${moves} চালে শেষ হয়েছে — পেআউট: ৳${lastPayout.toFixed(2)}`
+                : `Matrix cleared in ${moves} moves — Payout: ৳${lastPayout.toFixed(2)}`}
+            </p>
+
             <div>
-              <div className="text-xs text-slate-400">{lang === 'bn' ? 'স্ট্রিক' : 'Streak'}</div>
-              <div className="text-xl font-mono font-bold tabular-nums text-amber-400 mt-1">
-                {streak}x
-              </div>
+              {phase !== 'PLAYING' && (
+                <button
+                  type="button"
+                  onClick={startGame}
+                  disabled={busy}
+                  className="px-6 py-3 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 border-b-4 border-amber-700 hover:brightness-105 text-slate-950 text-sm font-extrabold transition-all whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-lg"
+                >
+                  {phase === 'ENDED' ? <RotateCcw className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                  {phase === 'ENDED'
+                    ? lang === 'bn'
+                      ? 'আবার খেলুন'
+                      : 'Play Again'
+                    : lang === 'bn'
+                    ? 'বোর্ড শুরু করুন'
+                    : 'Start Matrix'}
+                </button>
+              )}
             </div>
-          </div>
-
-          <p className="text-sm text-slate-300 leading-relaxed">
-            {phase === 'READY'
-              ? lang === 'bn'
-                ? '৪x৪ বোর্ডের সবগুলো ৮ জোড়া প্রতীক যত কম চালে সম্ভব মিলিয়ে নিন। ২০ বা তার কম চালে সম্পন্ন করলে নিশ্চিত পুরস্কার পাবেন!'
-                : 'Uncover and match all 8 pairs on the 4x4 matrix in as few moves as possible. Complete in 20 moves or fewer to win a multiplier payout.'
-              : phase === 'PLAYING'
-              ? lang === 'bn'
-                ? 'একই ধরনের দুটি টাইল নির্বাচন করুন। টানা সঠিক জোড়া মেলালে বোনাস স্কোর যোগ হবে।'
-                : 'Select matching symbol pairs. Consecutive matches build bonus points.'
-              : lang === 'bn'
-              ? `ম্যাচ সম্পন্ন! ${moves} চালে শেষ হয়েছে — পেআউট: ৳${lastPayout.toFixed(2)}`
-              : `Matrix cleared in ${moves} moves — Payout: ৳${lastPayout.toFixed(2)}`}
-          </p>
-
-          <div>
-            {phase !== 'PLAYING' && (
-              <button
-                type="button"
-                onClick={startGame}
-                disabled={busy}
-                className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                {phase === 'ENDED' ? <RotateCcw className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                {phase === 'ENDED'
-                  ? lang === 'bn'
-                    ? 'আবার খেলুন'
-                    : 'Play Again'
-                  : lang === 'bn'
-                  ? 'বোর্ড শুরু করুন'
-                  : 'Start Matrix'}
-              </button>
-            )}
-          </div>
           </div>
         </div>
       </div>

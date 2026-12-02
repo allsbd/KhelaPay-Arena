@@ -122,10 +122,10 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultCategory: 'card',
     categoryEn: 'Classic Cards',
     categoryBn: 'কার্ড গেমস',
-    defaultNameEn: 'Teen Patti Royal',
-    defaultNameBn: 'তিন পাত্তি রয়্যাল',
-    defaultMetaEn: '3-Card Flush & Chaal · Up to 2.5x',
-    defaultMetaBn: '৩ কার্ড ফ্ল্যাশ ও চাল · ২.৫x পর্যন্ত',
+    defaultNameEn: 'Teen Patti Classic',
+    defaultNameBn: 'তিন পাত্তি ক্লাসিক',
+    defaultMetaEn: 'Boot, Blind & Sideshow · Up to 2.5x',
+    defaultMetaBn: 'বুট, ব্লাইন্ড ও সাইড শো · ২.৫x পর্যন্ত',
     defaultSortOrder: 8
   },
   hazari: {

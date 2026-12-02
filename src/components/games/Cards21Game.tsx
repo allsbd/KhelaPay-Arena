@@ -11,6 +11,7 @@ import {
   SuitSymbol,
   TableSeatPod
 } from './PlayingCard';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 type Card = MultiplayerCard;
 
@@ -26,6 +27,7 @@ interface Cards21GameProps {
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: {
     payout: number;
@@ -71,6 +73,7 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 1,
+  userBalance,
   multiplayer,
   onFinishRound
 }) => {
@@ -583,11 +586,12 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <CasinoPotBadge
               label={isMp ? (isBn ? 'মোট পট' : 'Total Pot') : isBn ? `জয় (${botTableMult}x)` : `Win (${botTableMult}x)`}
               value={isMp ? `৳${mpRoom?.totalPot.toFixed(0)}` : `৳${(stake * botTableMult).toFixed(0)}`}
             />
+            <GameBalanceBadge balance={userBalance} lang={lang} />
             {isMp && (
               <button
                 type="button"
@@ -762,10 +766,13 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
           </div>
         </div>
 
-        <CasinoPotBadge
-          label={isBn ? 'টেবিল স্টেক' : 'Table Stake'}
-          value={`৳${stake}`}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <CasinoPotBadge
+            label={isBn ? 'টেবিল স্টেক' : 'Table Stake'}
+            value={`৳${stake}`}
+          />
+          <GameBalanceBadge balance={userBalance} lang={lang} />
+        </div>
       </div>
 
       <div className="space-y-5">

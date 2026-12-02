@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { Crown, Sparkles, ShieldCheck, Coins, Bot, User, Compass } from 'lucide-react';
 
 export type SuitSymbol = '♠' | '♥' | '♦' | '♣';
@@ -144,6 +144,83 @@ export function compareThreeCardHands(a: ThreeCardEvaluation, b: ThreeCardEvalua
   return 0;
 }
 
+type PipCoord = [number, number, boolean?]; // [x%, y%, inverted?]
+
+const PIP_LAYOUTS: Record<string, PipCoord[]> = {
+  '2': [
+    [50, 22],
+    [50, 78, true]
+  ],
+  '3': [
+    [50, 20],
+    [50, 50],
+    [50, 80, true]
+  ],
+  '4': [
+    [32, 22],
+    [68, 22],
+    [32, 78, true],
+    [68, 78, true]
+  ],
+  '5': [
+    [32, 22],
+    [68, 22],
+    [50, 50],
+    [32, 78, true],
+    [68, 78, true]
+  ],
+  '6': [
+    [32, 21],
+    [68, 21],
+    [32, 50],
+    [68, 50],
+    [32, 79, true],
+    [68, 79, true]
+  ],
+  '7': [
+    [32, 21],
+    [68, 21],
+    [50, 35],
+    [32, 50],
+    [68, 50],
+    [32, 79, true],
+    [68, 79, true]
+  ],
+  '8': [
+    [32, 21],
+    [68, 21],
+    [50, 35],
+    [32, 50],
+    [68, 50],
+    [50, 65, true],
+    [32, 79, true],
+    [68, 79, true]
+  ],
+  '9': [
+    [32, 20],
+    [68, 20],
+    [32, 40],
+    [68, 40],
+    [50, 50],
+    [32, 60, true],
+    [68, 60, true],
+    [32, 80, true],
+    [68, 80, true]
+  ],
+  '10': [
+    [32, 20],
+    [68, 20],
+    [50, 30],
+    [32, 40],
+    [68, 40],
+    [32, 60, true],
+    [68, 60, true],
+    [50, 70, true],
+    [32, 80, true],
+    [68, 80, true]
+  ]
+};
+
 export const PlayingCard: React.FC<{
   card?: PlayingCardData;
   hidden?: boolean;
@@ -165,6 +242,7 @@ export const PlayingCard: React.FC<{
   badge,
   onClick
 }) => {
+  const patternId = useId().replace(/:/g, '');
   const sizeStyles = {
     xs: 'w-11 h-16 rounded-md text-[10px]',
     sm: 'w-[54px] h-[78px] sm:w-[60px] sm:h-[86px] rounded-lg text-xs',
@@ -173,87 +251,145 @@ export const PlayingCard: React.FC<{
   }[size];
 
   if (hidden || !card) {
-    const backBg =
+    const backPalette =
       backTheme === 'crimson'
-        ? 'from-rose-900 via-red-950 to-rose-900 border-amber-300/65'
+        ? { outer: 'from-rose-900 via-red-950 to-rose-900', accent: '#f59e0b', fill: '#4c0519' }
         : backTheme === 'emerald'
-          ? 'from-emerald-900 via-teal-950 to-emerald-900 border-amber-300/65'
-          : 'from-indigo-950 via-slate-900 to-indigo-950 border-amber-300/65';
+          ? { outer: 'from-emerald-900 via-teal-950 to-emerald-900', accent: '#fbbf24', fill: '#022c22' }
+          : { outer: 'from-indigo-950 via-slate-900 to-indigo-950', accent: '#fbbf24', fill: '#172554' };
 
     const Tag = onClick ? 'button' : 'div';
     return (
       <Tag
         {...(onClick ? { type: 'button' as const, disabled, onClick } : {})}
-        className={`${sizeStyles} relative select-none bg-gradient-to-br ${backBg} border-2 shadow-[0_6px_14px_rgba(2,6,23,0.5)] p-1 flex items-center justify-center transition-transform ${
+        className={`${sizeStyles} relative select-none bg-[#fdfaf2] p-[3px] border border-stone-300/80 shadow-[0_6px_14px_rgba(2,6,23,0.5)] flex items-center justify-center transition-transform ${
           onClick && !disabled ? 'cursor-pointer hover:-translate-y-1 active:scale-95' : ''
         } ${disabled ? 'opacity-65' : ''}`}
       >
-        <div className="w-full h-full rounded-[5px] border border-amber-300/45 bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.18)_1px,transparent_1px)] [background-size:6px_6px] flex items-center justify-center">
-          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-amber-300/50 bg-slate-950/55 flex items-center justify-center text-amber-300 text-[10px] font-bold">
-            ♠
-          </div>
+        <div
+          className={`w-full h-full rounded-[4px] bg-gradient-to-br ${backPalette.outer} border border-amber-300/60 p-[3px] flex items-center justify-center relative overflow-hidden`}
+        >
+          <svg
+            aria-hidden="true"
+            className="w-full h-full opacity-85"
+            viewBox="0 0 60 88"
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <pattern
+                id={`lattice-${patternId}`}
+                width="8"
+                height="8"
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d="M 4 0 L 8 4 L 4 8 L 0 4 Z"
+                  fill="none"
+                  stroke={backPalette.accent}
+                  strokeWidth="0.6"
+                  strokeOpacity="0.48"
+                />
+              </pattern>
+            </defs>
+            <rect x="1.5" y="1.5" width="57" height="85" rx="3" fill={`url(#lattice-${patternId})`} stroke={backPalette.accent} strokeWidth="0.9" strokeOpacity="0.6" />
+            <circle cx="30" cy="44" r="10.5" fill={backPalette.fill} stroke={backPalette.accent} strokeWidth="1" strokeOpacity="0.75" />
+            <circle cx="30" cy="44" r="7.5" fill="none" stroke={backPalette.accent} strokeWidth="0.6" strokeDasharray="1.8 1.5" strokeOpacity="0.65" />
+          </svg>
+          <span className="absolute text-amber-300 text-[10px] font-bold drop-shadow">♠</span>
         </div>
       </Tag>
     );
   }
 
   const colorCls = SUIT_COLOR[card.suit] || 'text-slate-900';
+  const isRed = card.suit === '♥' || card.suit === '♦';
   const isRoyal = card.rank === 'K' || card.rank === 'Q' || card.rank === 'J';
   const isAce = card.rank === 'A';
+  const pips = PIP_LAYOUTS[card.rank];
+  const showMultiPips = Boolean(pips) && size !== 'xs';
 
   return (
     <button
       type="button"
       disabled={disabled || !onClick}
       onClick={onClick}
-      className={`${sizeStyles} relative select-none text-left bg-gradient-to-br from-white via-[#fcfaf2] to-[#efeadd] border transition-transform duration-150 ${
+      className={`${sizeStyles} relative select-none text-left bg-gradient-to-br from-[#ffffff] via-[#fdfaf1] to-[#ede5d4] border transition-transform duration-150 ${
         selected
           ? '-translate-y-3 border-emerald-500 ring-2 ring-emerald-400 shadow-[0_14px_22px_rgba(16,185,129,0.45)] z-10'
           : highlighted
             ? 'border-amber-400 ring-2 ring-amber-300/75 shadow-[0_10px_18px_rgba(245,158,11,0.35)] hover:-translate-y-1.5'
-            : 'border-stone-300 shadow-[0_6px_14px_rgba(2,6,23,0.4)] hover:shadow-[0_10px_18px_rgba(2,6,23,0.48)]'
+            : 'border-stone-300 shadow-[0_6px_14px_rgba(2,6,23,0.42)] hover:shadow-[0_10px_18px_rgba(2,6,23,0.5)]'
       } ${onClick && !disabled ? 'cursor-pointer hover:-translate-y-1.5 active:scale-95' : 'cursor-default'} ${
         disabled ? 'opacity-55 saturate-50' : ''
       }`}
     >
-      {/* Subtle inner linen border */}
-      <div className="absolute inset-[3px] rounded-[6px] border border-stone-200/70 pointer-events-none" />
+      {/* Subtle crisp card stock inner border */}
+      <div className="absolute inset-[2.5px] rounded-[5px] border border-stone-300/55 pointer-events-none" />
 
-      {/* Top-Left Index */}
-      <div className={`absolute top-1 left-1.5 leading-none font-bold font-mono flex flex-col items-center ${colorCls}`}>
-        <span>{card.rank}</span>
-        <span className="text-[0.85em] -mt-0.5">{card.suit}</span>
+      {/* Top-Left Corner Index */}
+      <div className={`absolute top-[3px] left-[4px] sm:top-1 sm:left-1.5 leading-none font-bold font-mono flex flex-col items-center z-10 ${colorCls}`}>
+        <span className={size === 'xs' ? 'text-[10px]' : size === 'sm' ? 'text-[11px]' : 'text-xs sm:text-sm'}>{card.rank}</span>
+        <span className={`${size === 'xs' ? 'text-[9px]' : 'text-[0.8em]'} -mt-0.5`}>{card.suit}</span>
       </div>
 
-      {/* Center Pip / Court Crest */}
-      <div className={`w-full h-full flex flex-col items-center justify-center ${colorCls}`}>
+      {/* Center Pip Art / Court Portrait / Ace Emblem */}
+      <div className={`w-full h-full flex flex-col items-center justify-center relative ${colorCls}`}>
         {isRoyal ? (
-          <div className="flex flex-col items-center justify-center">
-            <Crown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 mb-0.5" />
-            <span className="font-display font-extrabold text-base sm:text-xl leading-none">
+          <div
+            className={`w-[62%] h-[68%] rounded border ${
+              isRed ? 'border-rose-300/80 bg-rose-50/45' : 'border-slate-300/80 bg-slate-100/55'
+            } flex flex-col items-center justify-center relative shadow-inner`}
+          >
+            <div className="absolute inset-[2px] border border-amber-400/55 rounded-[2px] pointer-events-none" />
+            <Crown className={`${size === 'xs' ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5 sm:w-4 sm:h-4'} text-amber-500 mb-0.5`} />
+            <span className={`font-display font-extrabold leading-none ${size === 'xs' ? 'text-xs' : 'text-base sm:text-xl'}`}>
               {card.rank}
             </span>
-            <span className="text-xs sm:text-sm leading-none opacity-85">{card.suit}</span>
+            <span className={`${size === 'xs' ? 'text-[10px]' : 'text-xs sm:text-sm'} leading-none opacity-85`}>
+              {card.suit}
+            </span>
           </div>
         ) : isAce ? (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-2xl sm:text-3xl leading-none drop-shadow-sm">{card.suit}</span>
+            {card.suit === '♠' && size !== 'xs' ? (
+              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full border border-amber-500/35 bg-amber-50/40 flex items-center justify-center shadow-inner">
+                <span className="text-2xl sm:text-3xl leading-none drop-shadow-sm">♠</span>
+              </div>
+            ) : (
+              <span className={`${size === 'xs' ? 'text-xl' : 'text-2xl sm:text-3xl'} leading-none drop-shadow-sm`}>
+                {card.suit}
+              </span>
+            )}
+          </div>
+        ) : showMultiPips ? (
+          <div className="w-[62%] h-[76%] relative pointer-events-none">
+            {pips.map(([x, y, inv], idx) => (
+              <span
+                key={idx}
+                style={{ left: `${x}%`, top: `${y}%` }}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 leading-none ${
+                  size === 'sm' ? 'text-[9px]' : size === 'md' ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'
+                } ${inv ? 'rotate-180' : ''}`}
+              >
+                {card.suit}
+              </span>
+            ))}
           </div>
         ) : (
-          <span className="text-xl sm:text-2xl leading-none opacity-90">{card.suit}</span>
+          <span className="text-lg sm:text-2xl leading-none opacity-90">{card.suit}</span>
         )}
       </div>
 
-      {/* Bottom-Right Mirrored Index */}
+      {/* Bottom-Right Mirrored Corner Index */}
       <div
-        className={`absolute bottom-1 right-1.5 leading-none font-bold font-mono flex flex-col items-center rotate-180 ${colorCls}`}
+        className={`absolute bottom-[3px] right-[4px] sm:bottom-1 sm:right-1.5 leading-none font-bold font-mono flex flex-col items-center rotate-180 z-10 ${colorCls}`}
       >
-        <span>{card.rank}</span>
-        <span className="text-[0.85em] -mt-0.5">{card.suit}</span>
+        <span className={size === 'xs' ? 'text-[10px]' : size === 'sm' ? 'text-[11px]' : 'text-xs sm:text-sm'}>{card.rank}</span>
+        <span className={`${size === 'xs' ? 'text-[9px]' : 'text-[0.8em]'} -mt-0.5`}>{card.suit}</span>
       </div>
 
       {badge && (
-        <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[9px] font-bold uppercase tracking-wider shadow whitespace-nowrap flex items-center gap-0.5 z-10">
+        <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[9px] font-bold uppercase tracking-wider shadow whitespace-nowrap flex items-center gap-0.5 z-20">
           <Sparkles className="w-2.5 h-2.5" />
           {badge}
         </span>
@@ -269,21 +405,35 @@ export const CardTableSurface: React.FC<{
 }> = ({ children, theme = 'emerald', className = '' }) => {
   const feltGradient =
     theme === 'crimson'
-      ? 'bg-[radial-gradient(ellipse_at_50%_42%,#8c1d24_0%,#5c0f15_56%,#2b0609_100%)]'
+      ? 'bg-[radial-gradient(ellipse_at_50%_40%,#991b24_0%,#5c0f15_56%,#270508_100%)]'
       : theme === 'royal_blue'
-        ? 'bg-[radial-gradient(ellipse_at_50%_42%,#115e72_0%,#0a3a4f_58%,#041a2b_100%)]'
-        : 'bg-[radial-gradient(ellipse_at_50%_42%,#0e7c58_0%,#06503b_58%,#02291f_100%)]';
+        ? 'bg-[radial-gradient(ellipse_at_50%_40%,#13687e_0%,#0a3a4f_58%,#041a2b_100%)]'
+        : 'bg-[radial-gradient(ellipse_at_50%_40%,#11855f_0%,#06503b_58%,#02291f_100%)]';
 
   return (
     <div
-      className={`rounded-[28px] sm:rounded-[38px] p-2.5 sm:p-4 bg-gradient-to-b from-[#6e401d] via-[#45240c] to-[#261104] border-2 border-[#8c582b] shadow-[0_22px_50px_rgba(2,6,23,0.55),inset_0_2px_4px_rgba(255,215,150,0.2)] ${className}`}
+      className={`rounded-[28px] sm:rounded-[38px] p-2.5 sm:p-4 bg-gradient-to-b from-[#72411d] via-[#45230b] to-[#241004] border-2 border-[#945e2e] shadow-[0_24px_54px_rgba(2,6,23,0.6),inset_0_2px_4px_rgba(255,215,150,0.24)] relative ${className}`}
     >
+      {/* Brass corner rivets on mahogany table rail */}
+      <span className="pointer-events-none hidden sm:block absolute top-3.5 left-3.5 w-2 h-2 rounded-full bg-amber-300/70 shadow-xs" />
+      <span className="pointer-events-none hidden sm:block absolute top-3.5 right-3.5 w-2 h-2 rounded-full bg-amber-300/70 shadow-xs" />
+      <span className="pointer-events-none hidden sm:block absolute bottom-3.5 left-3.5 w-2 h-2 rounded-full bg-amber-300/70 shadow-xs" />
+      <span className="pointer-events-none hidden sm:block absolute bottom-3.5 right-3.5 w-2 h-2 rounded-full bg-amber-300/70 shadow-xs" />
+
       <div
-        className={`rounded-[22px] sm:rounded-[32px] ${feltGradient} border-2 border-amber-300/35 ring-1 ring-inset ring-black/40 p-3 sm:p-5 relative overflow-hidden text-white shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]`}
+        className={`rounded-[22px] sm:rounded-[32px] ${feltGradient} border-2 border-amber-300/40 ring-1 ring-inset ring-black/45 p-3 sm:p-5 relative overflow-hidden text-white shadow-[inset_0_0_70px_rgba(0,0,0,0.48)]`}
       >
-        {/* Subtle outer casino pinstripe & inner oval table ring */}
-        <div className="pointer-events-none absolute inset-2.5 sm:inset-3.5 rounded-[16px] sm:rounded-[26px] border border-amber-200/15" />
-        <div className="pointer-events-none absolute inset-x-[12%] inset-y-[18%] rounded-full border border-dashed border-amber-200/15" />
+        {/* Subtle baize weave cross-hatch texture */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(45deg, #ffffff 0px, #ffffff 1px, transparent 1px, transparent 4px), repeating-linear-gradient(-45deg, #ffffff 0px, #ffffff 1px, transparent 1px, transparent 4px)'
+          }}
+        />
+        {/* Outer gold pinstripe & inner betting arc */}
+        <div className="pointer-events-none absolute inset-2.5 sm:inset-3.5 rounded-[16px] sm:rounded-[26px] border border-amber-200/20" />
+        <div className="pointer-events-none absolute inset-x-[12%] inset-y-[18%] rounded-full border border-dashed border-amber-200/18" />
         <div className="relative z-10">{children}</div>
       </div>
     </div>
@@ -369,13 +519,15 @@ export const TableSeatPod: React.FC<{
         </div>
       ) : cardsCount > 0 && !compact ? (
         <div className="flex items-center justify-center mt-2 gap-1">
-          <div className="flex -space-x-3">
+          <div className="flex -space-x-2.5">
             {Array.from({ length: Math.min(4, cardsCount) }).map((_, idx) => (
               <div
                 key={idx}
-                className="w-6 h-8 rounded border border-amber-300/60 bg-gradient-to-br from-indigo-950 to-slate-900 shadow-sm flex items-center justify-center text-[8px] text-amber-300/80"
+                className="w-6 h-8 rounded-[4px] p-[1.5px] bg-[#fdfaf2] border border-stone-300/80 shadow-sm flex items-center justify-center"
               >
-                ♠
+                <div className="w-full h-full rounded-[2px] bg-gradient-to-br from-indigo-950 to-slate-900 border border-amber-300/55 flex items-center justify-center text-[8px] text-amber-300">
+                  ♠
+                </div>
               </div>
             ))}
           </div>

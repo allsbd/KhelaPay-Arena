@@ -19,6 +19,7 @@ import { useT } from '../i18n/translations';
 import {
   clearStaleActiveRoom,
   completeMultiplayerRoom,
+  deductTeenPattiBet,
   forfeitActiveMatch,
   forfeitMultiplayerRoom,
   lockGameEntryStake,
@@ -27,6 +28,7 @@ import {
   submitMultiplayerMove
 } from '../services/firestoreService';
 import { soundFx } from '../utils/sound';
+import { normalizeGameRoom } from '../utils/firestoreSafe';
 import {
   calculateCommissionSplit,
   GAME_CATALOG,
@@ -60,13 +62,17 @@ import {
   Calculator,
   ChevronDown,
   Coins,
+  Dice5,
   Film,
   Flame,
+  Gamepad2,
   Info,
   Lock,
   Play,
+  Puzzle,
   RotateCcw,
   ShieldAlert,
+  Spade,
   Sparkles,
   Swords,
   Trophy,
@@ -74,7 +80,8 @@ import {
   Volume2,
   VolumeX,
   Wallet,
-  Wrench
+  Wrench,
+  Zap
 } from 'lucide-react';
 
 interface GamesHubProps {
@@ -93,7 +100,7 @@ interface GamesHubProps {
   onNotifyToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-const BASE_STAKE_PRESETS = [0, 10, 25, 50, 100, 250, 500, 1000];
+const BASE_STAKE_PRESETS = [0, 1, 5, 10, 25, 50, 100, 250, 500];
 
 export const GamesHub: React.FC<GamesHubProps> = ({
   user,
@@ -112,7 +119,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
 }) => {
   const t = useT(lang);
   const [selectedGame, setSelectedGame] = useState<GameId | null>(initialGame);
-  const [stake, setStake] = useState<number>(activeTournament ? 0 : 25);
+  const [stake, setStake] = useState<number>(activeTournament ? 0 : 1);
   const [playMode, setPlayMode] = useState<'bot' | 'friends'>('bot');
   const [botPlayerCount, setBotPlayerCount] = useState<number>(2);
   const [trackedRoomId, setTrackedRoomId] = useState<string | null>(user.activeRoomId || null);
@@ -129,13 +136,19 @@ export const GamesHub: React.FC<GamesHubProps> = ({
   const [stakeModalGame, setStakeModalGame] = useState<GameId | null>(null);
   const [activeMatchSession, setActiveMatchSession] = useState<ActiveMatchLaunchParams | null>(null);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState<boolean>(false);
+  const [replayingMatch, setReplayingMatch] = useState<boolean>(false);
   const [lastMatchResult, setLastMatchResult] = useState<{
     outcome: 'win' | 'loss' | 'draw' | 'cashed_out';
     stake: number;
+    baseStake: number;
     payout: number;
     netProfit: number;
     gameId: GameId;
     score: number;
+    isPractice: boolean;
+    mode: 'bot' | 'friends';
+    botCount: number;
+    isTournament: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -197,6 +210,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
       setStake(params.stake);
       setPlayMode(params.mode);
       setBotPlayerCount(params.botCount);
+      setLastMatchResult(null);
       setStakeModalGame(null);
     } catch (err) {
       onNotifyToast(
@@ -207,6 +221,101 @@ export const GamesHub: React.FC<GamesHubProps> = ({
     }
   };
 
+  const handleReplayFromResult = async () => {
+    if (!lastMatchResult || replayingMatch) return;
+    soundFx.click();
+
+    const resultSnapshot = lastMatchResult;
+    const cfg = gameSettings.games[resultSnapshot.gameId];
+    if (gameSettings.globalMaintenance || !cfg?.enabled || cfg?.maintenance) {
+      onNotifyToast(t.games.maintenanceNotice, 'error');
+      setLastMatchResult(null);
+      setActiveMatchSession(null);
+      setSelectedGame(null);
+      setShowActiveTutorial(false);
+      if (activeTournament) onClearTournament();
+      return;
+    }
+    if (user.status === 'blocked') {
+      onNotifyToast(t.common.blockedNotice, 'error');
+      setLastMatchResult(null);
+      setActiveMatchSession(null);
+      setSelectedGame(null);
+      setShowActiveTutorial(false);
+      if (activeTournament) onClearTournament();
+      return;
+    }
+
+    const replayStake =
+      resultSnapshot.isTournament || resultSnapshot.isPractice || cfg.practiceOnly
+        ? 0
+        : resultSnapshot.baseStake;
+
+    if (replayStake > 0 && user.balance < replayStake) {
+      onNotifyToast(
+        lang === 'bn'
+          ? `ব্যালেন্স কম (প্রয়োজন ৳${replayStake})। কম বাজি অথবা ফ্রি মোড নির্বাচন করুন।`
+          : `Insufficient balance (need ৳${replayStake}). Pick a lower stake or Free Practice.`,
+        'error'
+      );
+      setSelectedGame(resultSnapshot.gameId);
+      setLastMatchResult(null);
+      setStakeModalGame(resultSnapshot.gameId);
+      return;
+    }
+
+    setReplayingMatch(true);
+    try {
+      const { sessionId } = await lockGameEntryStake({
+        uid: user.uid,
+        username: user.username,
+        gameId: resultSnapshot.gameId,
+        stake: replayStake
+      });
+
+      if (replayStake > 0) {
+        soundFx.cash();
+        onNotifyToast(
+          lang === 'bn'
+            ? `৳${replayStake} বাজিতে নতুন ম্যাচ শুরু হচ্ছে!`
+            : `Starting new match with ৳${replayStake} stake!`,
+          'success'
+        );
+      } else {
+        soundFx.ding();
+        onNotifyToast(
+          lang === 'bn' ? 'নতুন ফ্রি ম্যাচ শুরু হয়েছে!' : 'New free match started!',
+          'info'
+        );
+      }
+
+      setSelectedGame(resultSnapshot.gameId);
+      setStake(replayStake);
+      setPlayMode(resultSnapshot.mode);
+      setBotPlayerCount(resultSnapshot.botCount);
+      setActiveMatchSession({
+        gameId: resultSnapshot.gameId,
+        stake: replayStake,
+        sessionId,
+        isPractice: replayStake === 0,
+        mode: resultSnapshot.mode,
+        botCount: resultSnapshot.botCount
+      });
+      setLastMatchResult(null);
+    } catch (err) {
+      onNotifyToast(
+        err instanceof Error
+          ? err.message
+          : lang === 'bn'
+            ? 'নতুন ম্যাচ শুরু করতে সমস্যা হয়েছে।'
+            : 'Failed to restart match.',
+        'error'
+      );
+    } finally {
+      setReplayingMatch(false);
+    }
+  };
+
   const handleConfirmForfeit = async () => {
     if (!activeMatchSession) {
       setShowForfeitConfirm(false);
@@ -214,19 +323,20 @@ export const GamesHub: React.FC<GamesHubProps> = ({
       return;
     }
     try {
-      if (activeMatchSession.stake > 0) {
+      const totalForfeitStake = activeMatchSession.stake + (activeMatchSession.extraStake || 0);
+      if (totalForfeitStake > 0) {
         await forfeitActiveMatch({
           uid: user.uid,
           username: user.username,
           gameId: activeMatchSession.gameId,
           sessionId: activeMatchSession.sessionId,
-          stake: activeMatchSession.stake
+          stake: totalForfeitStake
         });
         soundFx.lose();
         onNotifyToast(
           lang === 'bn'
-            ? `ম্যাচ ছেড়ে দেওয়া হয়েছে। ৳${activeMatchSession.stake} বাজি বাজেয়াপ্ত করা হয়েছে।`
-            : `Match forfeited. ৳${activeMatchSession.stake} stake lost.`,
+            ? `ম্যাচ ছেড়ে দেওয়া হয়েছে। ৳${totalForfeitStake} বাজি বাজেয়াপ্ত করা হয়েছে।`
+            : `Match forfeited. ৳${totalForfeitStake} stake lost.`,
           'info'
         );
       }
@@ -261,7 +371,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
           void clearStaleActiveRoom(user.uid);
           return;
         }
-        const room = snap.data() as GameRoom;
+        const room = normalizeGameRoom(snap.data() as GameRoom);
         if (room.status === 'cancelled') {
           setActiveRoom(null);
           setTrackedRoomId(null);
@@ -576,25 +686,41 @@ export const GamesHub: React.FC<GamesHubProps> = ({
 
   const handleRoundFinish = async (
     gameId: GameId,
-    result: { payout: number; score: number; outcome: 'win' | 'loss' | 'draw' | 'cashed_out' }
+    result: { payout: number; score: number; outcome: 'win' | 'loss' | 'draw' | 'cashed_out'; totalStaked?: number }
   ) => {
     const cfg = gameSettings.games[gameId];
     if (gameSettings.globalMaintenance || !cfg?.enabled || cfg?.maintenance) {
       onNotifyToast(t.games.maintenanceNotice, 'error');
+      setActiveMatchSession(null);
+      setSelectedGame(null);
+      setShowActiveTutorial(false);
+      if (activeTournament) onClearTournament();
       return;
     }
     if (user.status === 'blocked') {
       onNotifyToast(t.common.blockedNotice, 'error');
+      setActiveMatchSession(null);
+      setSelectedGame(null);
+      setShowActiveTutorial(false);
+      if (activeTournament) onClearTournament();
       return;
     }
-    if (effectiveStake > user.balance) {
+    if (!activeMatchSession && effectiveStake > user.balance) {
       onNotifyToast(t.games.insufficientBalance, 'error');
       return;
     }
 
-    const currentStake = activeMatchSession ? activeMatchSession.stake : effectiveStake;
+    const baseStake = activeMatchSession ? activeMatchSession.stake : effectiveStake;
+    const sessionTotalStake = activeMatchSession
+      ? activeMatchSession.stake + (activeMatchSession.extraStake || 0)
+      : effectiveStake;
+    const currentStake =
+      typeof result.totalStaked === 'number' && result.totalStaked >= 0 ? result.totalStaked : sessionTotalStake;
     const currentSessionId = activeMatchSession ? activeMatchSession.sessionId : `gs_${Date.now()}`;
     const isPracticeOrCup = Boolean(cfg.practiceOnly || activeTournament || (activeMatchSession && activeMatchSession.isPractice));
+    const sessionMode: 'bot' | 'friends' = activeMatchSession?.mode ?? playMode;
+    const sessionBotCount = activeMatchSession?.botCount ?? botPlayerCount;
+    const isTourney = Boolean(activeTournament);
 
     const commissionRate =
       typeof cfg.adminCommissionPercent === 'number'
@@ -634,10 +760,15 @@ export const GamesHub: React.FC<GamesHubProps> = ({
       setLastMatchResult({
         outcome: isWon ? 'win' : result.outcome,
         stake: currentStake,
+        baseStake,
         payout: isWon ? settleResult.netCredit : result.outcome === 'draw' ? currentStake : 0,
         netProfit,
         gameId,
-        score: result.score
+        score: result.score,
+        isPractice: isPracticeOrCup,
+        mode: sessionMode,
+        botCount: sessionBotCount,
+        isTournament: isTourney
       });
 
       if (isWon) {
@@ -680,7 +811,10 @@ export const GamesHub: React.FC<GamesHubProps> = ({
           'success'
         );
       }
+      // Keep the user inside the active game view so Play Again restarts directly in-place
       setActiveMatchSession(null);
+      setSelectedGame(gameId);
+      setShowActiveTutorial(false);
     } catch (err) {
       onNotifyToast(err instanceof Error ? err.message : 'Settlement error', 'error');
     }
@@ -723,8 +857,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 {lang === 'bn'
-                  ? `সতর্কতা: আপনি ইতোমধ্যে ৳${activeMatchSession?.stake || 0} বাজি ধরেছেন যা ওয়ালেট ব্যালেন্স থেকে কেটে লক করা হয়েছে। এখন ম্যাচ ছেড়ে দিলে এই অর্থ সম্পূর্ণ বাজেয়াপ্ত হবে এবং আর ফেরত দেওয়া হবে না।`
-                  : `Warning: You have committed a ৳${activeMatchSession?.stake || 0} stake which has already been deducted from your wallet. Forfeiting now will surrender your stake with no refund.`}
+                  ? `সতর্কতা: আপনি ইতোমধ্যে ৳${(activeMatchSession?.stake || 0) + (activeMatchSession?.extraStake || 0)} বাজি ধরেছেন যা ওয়ালেট ব্যালেন্স থেকে কেটে লক করা হয়েছে। এখন ম্যাচ ছেড়ে দিলে এই অর্থ সম্পূর্ণ বাজেয়াপ্ত হবে এবং আর ফেরত দেওয়া হবে না।`
+                  : `Warning: You have committed a ৳${(activeMatchSession?.stake || 0) + (activeMatchSession?.extraStake || 0)} stake which has already been deducted from your wallet. Forfeiting now will surrender your stake with no refund.`}
               </p>
             </div>
             <div className="flex items-center gap-3 pt-2">
@@ -741,8 +875,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 className="flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md shadow-rose-600/20 transition-colors cursor-pointer"
               >
                 {lang === 'bn'
-                  ? `ম্যাচ ত্যাগ (৳${activeMatchSession?.stake || 0} বাজেয়াপ্ত)`
-                  : `Forfeit (Lose ৳${activeMatchSession?.stake || 0})`}
+                  ? `ম্যাচ ত্যাগ (৳${(activeMatchSession?.stake || 0) + (activeMatchSession?.extraStake || 0)} বাজেয়াপ্ত)`
+                  : `Forfeit (Lose ৳${(activeMatchSession?.stake || 0) + (activeMatchSession?.extraStake || 0)})`}
               </button>
             </div>
           </div>
@@ -783,17 +917,21 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                       : (lang === 'bn' ? 'ম্যাচ সমাপ্ত — পরাজয়' : 'Match Defeat')}
                 </h3>
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  {lastMatchResult.outcome === 'win'
+                  {lastMatchResult.stake === 0
                     ? (lang === 'bn'
-                        ? 'পুরো জয়কৃত অর্থ আপনার মূল ওয়ালেট ব্যালেন্সে যোগ করা হয়েছে।'
-                        : 'Payout has been added directly to your main wallet balance.')
-                    : lastMatchResult.outcome === 'draw'
+                        ? 'ফ্রি প্র্যাকটিস ম্যাচ সম্পন্ন হয়েছে। এখানেই আবার খেলতে পারবেন বা চাইলে বের হতে পারবেন।'
+                        : 'Practice match completed. You can play again right here or exit to games.')
+                    : lastMatchResult.outcome === 'win'
                       ? (lang === 'bn'
-                          ? 'আপনার মূল বাজি সম্পূর্ণ ফেরত দেওয়া হয়েছে।'
-                          : 'Your entry stake was refunded back to your wallet.')
-                      : (lang === 'bn'
-                          ? 'প্রদেয় বাজি আগেই কেটে নেওয়া হয়েছিল এবং নিয়মানুযায়ী আর ফেরত দেওয়া হবে না।'
-                          : 'Your entry stake was deducted upfront and is not refunded.')}
+                          ? 'পুরো জয়কৃত অর্থ আপনার মূল ওয়ালেট ব্যালেন্সে যোগ করা হয়েছে।'
+                          : 'Payout has been added directly to your main wallet balance.')
+                      : lastMatchResult.outcome === 'draw'
+                        ? (lang === 'bn'
+                            ? 'আপনার মূল বাজি সম্পূর্ণ ফেরত দেওয়া হয়েছে।'
+                            : 'Your entry stake was refunded back to your wallet.')
+                        : (lang === 'bn'
+                            ? 'প্রদেয় বাজি আগেই কেটে নেওয়া হয়েছিল এবং নিয়মানুযায়ী আর ফেরত দেওয়া হবে না।'
+                            : 'Your entry stake was deducted upfront and is not refunded.')}
                 </div>
               </div>
             </div>
@@ -858,23 +996,44 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             <div className="space-y-2 pt-1">
               <button
                 type="button"
-                onClick={() => {
-                  soundFx.click();
-                  const gid = lastMatchResult.gameId;
-                  setLastMatchResult(null);
-                  setStakeModalGame(gid);
-                }}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                disabled={replayingMatch}
+                onClick={() => void handleReplayFromResult()}
+                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold text-xs shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className={`w-4 h-4 ${replayingMatch ? 'animate-spin' : ''}`} />
                 <span>
-                  {lang === 'bn' ? 'আবার বাজি ধরে খেলুন' : 'Play Again with Stake'}
+                  {replayingMatch
+                    ? lang === 'bn' ? 'নতুন ম্যাচ শুরু হচ্ছে...' : 'Starting New Match...'
+                    : lastMatchResult.isTournament || lastMatchResult.isPractice || lastMatchResult.baseStake === 0
+                      ? lang === 'bn' ? 'আবার খেলুন (ফ্রি)' : 'Play Again (Free)'
+                      : lang === 'bn'
+                        ? `আবার খেলুন (৳${lastMatchResult.baseStake})`
+                        : `Play Again (৳${lastMatchResult.baseStake})`}
                 </span>
               </button>
+
+              {!lastMatchResult.isTournament && (
+                <button
+                  type="button"
+                  disabled={replayingMatch}
+                  onClick={() => {
+                    soundFx.click();
+                    const gid = lastMatchResult.gameId;
+                    setSelectedGame(gid);
+                    setLastMatchResult(null);
+                    setStakeModalGame(gid);
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-50 text-emerald-700 dark:text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <Coins className="w-3.5 h-3.5" />
+                  <span>{lang === 'bn' ? 'বাজি বদলে খেলুন' : 'Change Stake & Play'}</span>
+                </button>
+              )}
 
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={replayingMatch}
                   onClick={() => {
                     soundFx.click();
                     setLastMatchResult(null);
@@ -882,19 +1041,20 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                     setSelectedGame(null);
                     if (activeTournament) onClearTournament();
                   }}
-                  className="flex-1 py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer text-center"
+                  className="flex-1 py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer text-center"
                 >
-                  {lang === 'bn' ? 'গেম তালিকা' : 'Back to Games'}
+                  {lang === 'bn' ? 'গেম থেকে বের হন' : 'Exit Game'}
                 </button>
                 {onNavigateToWallet && (
                   <button
                     type="button"
+                    disabled={replayingMatch}
                     onClick={() => {
                       soundFx.click();
                       setLastMatchResult(null);
                       onNavigateToWallet();
                     }}
-                    className="flex-1 py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer text-center flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer text-center flex items-center justify-center gap-1.5"
                   >
                     <Wallet className="w-3.5 h-3.5 text-emerald-500" />
                     <span>{lang === 'bn' ? 'ওয়ালেট দেখুন' : 'View Wallet'}</span>
@@ -991,7 +1151,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
 
     return (
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="sticky top-[57px] z-10 -mx-2 px-2 py-2 rounded-xl bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md border border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-3">
             <button
               onClick={() => {
@@ -1024,8 +1184,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
               </span>
             </button>
 
-            {activeMatchSession ? (
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {activeMatchSession && (
                 <div
                   className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 shadow-xs ${
                     activeMatchSession.stake > 0
@@ -1036,21 +1196,29 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                   <Lock className="w-3.5 h-3.5" />
                   <span>
                     {activeMatchSession.stake > 0
-                      ? `${lang === 'bn' ? 'লকড বাজি:' : 'Locked Stake:'} ৳${activeMatchSession.stake}`
+                      ? `${lang === 'bn' ? 'মোট বাজি:' : 'Committed:'} ৳${activeMatchSession.stake + (activeMatchSession.extraStake || 0)}`
                       : (lang === 'bn' ? 'ফ্রি প্র্যাকটিস' : 'Free Demo')}
                   </span>
                 </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                  {lang === 'bn' ? 'ব্যালেন্স:' : 'Balance:'}{' '}
-                  <strong className="text-slate-900 dark:text-white">৳{user.balance.toFixed(2)}</strong>
+              )}
+              {currentActiveRoom && currentActiveRoom.status === 'playing' && (
+                <div className="px-3 py-1.5 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 shadow-xs bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400">
+                  <Coins className="w-3.5 h-3.5" />
+                  <span>
+                    {lang === 'bn' ? 'টেবিল বাজি:' : 'Room Stake:'} ৳{currentActiveRoom.stake}
+                  </span>
                 </div>
+              )}
+              <div className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-xs font-mono font-bold flex items-center gap-1.5 shadow-xs tabular-nums">
+                <Wallet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="text-slate-600 dark:text-slate-300">
+                  {lang === 'bn' ? 'ব্যালেন্স:' : 'Balance:'}
+                </span>
+                <span className="text-emerald-700 dark:text-emerald-300">
+                  ৳{user.balance.toFixed(2)}
+                </span>
               </div>
-            ) : (
-              <div className="text-sm text-slate-600 dark:text-slate-400 font-mono tabular-nums">
-                {t.dashboard.availableBalance}:{' '}
-                <strong className="text-slate-900 dark:text-white">৳{user.balance.toFixed(2)}</strong>
-              </div>
-            )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1173,7 +1341,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
           </div>
         )}
 
-        {supportsFriends && !gameDisabledOrMaint && (!currentActiveRoom || currentActiveRoom.status === 'completed') && (
+        {supportsFriends && !gameDisabledOrMaint && !currentActiveRoom && (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <button
@@ -1261,6 +1429,10 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             gameName={activeGameMeta?.name || effectiveGame}
             user={user}
             stake={activeMatchSession ? activeMatchSession.stake : effectiveStake}
+            stakeOptions={allowedStakes}
+            minStake={Math.max(1, activeCfg.minStake || 1)}
+            maxStake={activeCfg.maxStake}
+            onChangeStake={isPracticeForced ? undefined : (nextStake) => setStake(nextStake)}
             commissionRate={activeCfg.practiceOnly ? 0 : effectiveCommissionRate}
             commissionMode={effectiveCommissionMode}
             lang={lang}
@@ -1275,8 +1447,34 @@ export const GamesHub: React.FC<GamesHubProps> = ({
               setActiveRoom(null);
               void clearStaleActiveRoom(user.uid);
             }}
+            onExitGame={() => {
+              setTrackedRoomId(null);
+              setActiveRoom(null);
+              void clearStaleActiveRoom(user.uid);
+              setSelectedGame(null);
+              setActiveMatchSession(null);
+              setShowActiveTutorial(false);
+              if (activeTournament) onClearTournament();
+            }}
             onNotifyToast={onNotifyToast}
           />
+        ) : lastMatchResult && lastMatchResult.gameId === effectiveGame && !activeMatchSession ? (
+          /* Settled match surface kept inside the game view behind the Match Result modal */
+          <div className="bg-slate-900/95 border border-emerald-500/30 rounded-2xl p-8 sm:p-12 text-center space-y-4 min-h-[320px] flex flex-col items-center justify-center">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <Trophy className="w-7 h-7" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="font-display font-bold text-lg text-white">
+                {activeGameMeta?.name || effectiveGame}
+              </h3>
+              <p className="text-xs text-slate-400">
+                {lang === 'bn'
+                  ? 'ম্যাচ সম্পন্ন হয়েছে — ফলাফল দেখানো হচ্ছে...'
+                  : 'Match completed — viewing results...'}
+              </p>
+            </div>
+          </div>
         ) : !activeMatchSession && !activeTournament && (!currentActiveRoom || currentActiveRoom.status !== 'playing') ? (
           /* Match Launch Prompt: Must select stake before starting */
           <div className="bg-white dark:bg-slate-900 border-2 border-dashed border-emerald-500/40 rounded-2xl p-8 sm:p-12 text-center space-y-5">
@@ -1318,15 +1516,48 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 {lang === 'bn' ? 'গেম তালিকায় ফিরুন' : 'Back to Games'}
               </button>
             </div>
+
+            {activeGameMeta?.tutorial && (
+              <div className="max-w-lg mx-auto text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800 pb-2">
+                  <div className="flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>{lang === 'bn' ? 'খেলার নিয়ম ও নির্দেশনা' : 'How to Play & Rules'}</span>
+                  </div>
+                  <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">
+                    {activeGameMeta.meta}
+                  </span>
+                </div>
+                <ol className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+                  {activeGameMeta.tutorial.steps.map((st, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <span>{st}</span>
+                    </li>
+                  ))}
+                </ol>
+                {activeGameMeta.tutorial.tip && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                    <strong className="text-slate-700 dark:text-slate-300">
+                      {lang === 'bn' ? 'কৌশল টিপ:' : 'Tip:'}
+                    </strong>{' '}
+                    {activeGameMeta.tutorial.tip}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : (
-          <>
+          <div key={activeMatchSession?.sessionId || currentActiveRoom?.id || effectiveGame}>
             {effectiveGame === 'cards21' && (
               <Cards21Game
                 stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('cards21', res)}
               />
@@ -1336,6 +1567,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : effectiveStake}
                 lang={lang}
                 payoutScale={payoutScale}
+                userBalance={user.balance}
                 onFinishRound={(res) => handleRoundFinish('treasure_grid', res)}
               />
             )}
@@ -1344,6 +1576,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : effectiveStake}
                 lang={lang}
                 payoutScale={payoutScale}
+                userBalance={user.balance}
                 onFinishRound={(res) => handleRoundFinish('mosaic_2048', res)}
               />
             )}
@@ -1352,6 +1585,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : effectiveStake}
                 lang={lang}
                 payoutScale={payoutScale}
+                userBalance={user.balance}
                 onFinishRound={(res) => handleRoundFinish('speed_blitz', res)}
               />
             )}
@@ -1360,6 +1594,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : effectiveStake}
                 lang={lang}
                 payoutScale={payoutScale}
+                userBalance={user.balance}
                 onFinishRound={(res) => handleRoundFinish('memory_flip', res)}
               />
             )}
@@ -1369,6 +1604,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('dice_duel', res)}
               />
@@ -1378,6 +1614,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : effectiveStake}
                 lang={lang}
                 payoutScale={payoutScale}
+                userBalance={user.balance}
                 onFinishRound={(res) => handleRoundFinish('color_reflex', res)}
               />
             )}
@@ -1387,6 +1624,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('ludo_arena', res)}
               />
@@ -1396,6 +1634,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
                 lang={lang}
                 payoutScale={payoutScale}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('sholo_guti', res)}
               />
@@ -1406,6 +1645,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('carrom_clash', res)}
               />
@@ -1416,6 +1656,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('snakes_ladders', res)}
               />
@@ -1426,6 +1667,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('rummy', res)}
               />
@@ -1436,7 +1678,21 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
+                onDeductBet={async (amount, label) => {
+                  if (!activeMatchSession || activeMatchSession.isPractice || amount <= 0) return;
+                  await deductTeenPattiBet({
+                    uid: user.uid,
+                    username: user.username,
+                    sessionId: activeMatchSession.sessionId,
+                    amount,
+                    label
+                  });
+                  setActiveMatchSession((prev) =>
+                    prev ? { ...prev, extraStake: Number(((prev.extraStake || 0) + amount).toFixed(2)) } : prev
+                  );
+                }}
                 onFinishRound={(res) => handleRoundFinish('teen_patti', res)}
               />
             )}
@@ -1446,6 +1702,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('hazari', res)}
               />
@@ -1455,6 +1712,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
                 lang={lang}
                 payoutScale={payoutScale}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('twenty_nine', res)}
               />
@@ -1464,11 +1722,12 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
                 lang={lang}
                 payoutScale={payoutScale}
+                userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('call_bridge', res)}
               />
             )}
-          </>
+          </div>
         )}
         {activeReelGame && (
           <GameTutorialReels
@@ -1498,20 +1757,33 @@ export const GamesHub: React.FC<GamesHubProps> = ({
       </div>
 
       {/* Game Category Selector Bar */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        onWheel={(e) => {
+          if (
+            e.currentTarget.scrollWidth > e.currentTarget.clientWidth &&
+            Math.abs(e.deltaY) > Math.abs(e.deltaX)
+          ) {
+            e.currentTarget.scrollLeft += e.deltaY;
+          }
+        }}
+        className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 scroll-smooth snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         <button
           type="button"
           onClick={() => {
             soundFx.click();
             setSelectedCategory('all');
           }}
-          className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+          className={`shrink-0 whitespace-nowrap snap-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
             selectedCategory === 'all'
               ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
               : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
-          {lang === 'bn' ? 'সব গেম' : 'All Games'} ({gamesList.filter((g) => gameSettings.games[g.id]?.enabled !== false).length})
+          <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            {lang === 'bn' ? 'সব গেম' : 'All Games'} ({gamesList.filter((g) => gameSettings.games[g.id]?.enabled !== false).length})
+          </span>
         </button>
         {ALL_GAME_CATEGORIES.map((cat) => {
           const count = gamesList.filter(
@@ -1519,6 +1791,16 @@ export const GamesHub: React.FC<GamesHubProps> = ({
           ).length;
           if (count === 0) return null;
           const lbl = GAME_CATEGORY_LABELS[cat];
+          const CatIcon =
+            cat === 'partnership'
+              ? Users
+              : cat === 'card'
+                ? Spade
+                : cat === 'board'
+                  ? Dice5
+                  : cat === 'puzzle'
+                    ? Puzzle
+                    : Zap;
           return (
             <button
               key={cat}
@@ -1527,13 +1809,16 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 soundFx.click();
                 setSelectedCategory(cat);
               }}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap snap-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                 selectedCategory === cat
                   ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              {lang === 'bn' ? lbl.bn : lbl.en} ({count})
+              <CatIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {lang === 'bn' ? lbl.bn : lbl.en} ({count})
+              </span>
             </button>
           );
         })}
@@ -1596,17 +1881,26 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             return (
               <div
                 key={g.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col justify-between"
+                className="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/45 dark:hover:border-emerald-500/40 rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-xl transition-all duration-200"
               >
                 {g.img && !failedImages[g.id] ? (
-                  <div className="aspect-[16/9] bg-slate-800 overflow-hidden relative">
+                  <div className="aspect-[16/9] bg-slate-900 overflow-hidden relative">
                     <img
                       src={g.img}
                       alt={g.name}
                       referrerPolicy="no-referrer"
                       onError={() => setFailedImages((p) => ({ ...p, [g.id]: true }))}
-                      className={`w-full h-full object-cover ${inMaint ? 'opacity-50 grayscale' : ''}`}
+                      className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${inMaint ? 'opacity-50 grayscale' : ''}`}
                     />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/80 via-slate-950/25 to-transparent" />
+                    <div className="pointer-events-none absolute bottom-2.5 left-3.5 right-3.5 flex items-center justify-between gap-2 text-[11px] font-mono text-amber-200/95 tabular-nums">
+                      <span className="truncate font-semibold drop-shadow">{g.meta}</span>
+                      {cfg.payoutMultiplierScale !== 1 && (
+                        <span className="text-emerald-300 font-bold drop-shadow">
+                          {cfg.payoutMultiplierScale.toFixed(2)}x
+                        </span>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <div className="aspect-[16/9] bg-slate-900 flex items-center justify-center p-6 border-b border-slate-800">
@@ -1622,17 +1916,20 @@ export const GamesHub: React.FC<GamesHubProps> = ({
 
                 <div className="p-5 space-y-3 flex-1 flex flex-col justify-between">
                   <div className="space-y-1.5">
-                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                      {g.meta}
-                      {caps.supportsFriends &&
-                        (lang === 'bn'
-                          ? ` · ১–${caps.maxPlayers} জন (বন্ধু/বট)`
-                          : ` · 1–${caps.maxPlayers}P Friend/Bot`)}
+                    <div className="text-xs text-emerald-700 dark:text-emerald-400 font-mono tabular-nums font-medium">
+                      {caps.supportsFriends
+                        ? lang === 'bn'
+                          ? `১–${caps.maxPlayers} জন (বন্ধু/বট)`
+                          : `1–${caps.maxPlayers}P Friend/Bot`
+                        : lang === 'bn'
+                          ? 'একক চ্যালেঞ্জ'
+                          : 'Solo Arena'}
                       {cfg.featured && (lang === 'bn' ? ' · জনপ্রিয়' : ' · Featured')}
                       {cfg.practiceOnly && (lang === 'bn' ? ' · ফ্রি প্র্যাকটিস' : ' · Practice Only')}
-                      {cfg.payoutMultiplierScale !== 1 && ` · ${cfg.payoutMultiplierScale.toFixed(2)}x`}
                     </div>
-                    <h3 className="font-display text-lg font-semibold">{g.name}</h3>
+                    <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                      {g.name}
+                    </h3>
                     <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                       {g.desc}
                     </p>
@@ -1732,7 +2029,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                         setShowActiveTutorial(false);
                       }}
                       disabled={inMaint}
-                      className="w-full min-h-[42px] py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-600 dark:disabled:text-slate-400 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm"
+                      className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 border-b-2 border-emerald-700 text-white text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:border-transparent disabled:text-slate-600 dark:disabled:text-slate-400 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm"
                     >
                       {inMaint ? (
                         <>
@@ -1741,7 +2038,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                         </>
                       ) : (
                         <>
-                          <Coins className="w-4 h-4 text-amber-300" />
+                          <Coins className="w-4 h-4 text-amber-200" />
                           <span>{lang === 'bn' ? 'বাজি সিলেক্ট করে খেলুন' : 'Select Stake & Play'}</span>
                         </>
                       )}

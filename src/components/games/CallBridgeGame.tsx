@@ -14,11 +14,13 @@ import {
   SuitSymbol,
   TableSeatPod
 } from './PlayingCard';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface Props {
   stake: number;
   lang: Language;
   payoutScale?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (res: {
     payout: number;
@@ -87,6 +89,7 @@ export const CallBridgeGame: React.FC<Props> = ({
   stake,
   lang,
   payoutScale = 1,
+  userBalance,
   multiplayer,
   onFinishRound
 }) => {
@@ -106,6 +109,7 @@ export const CallBridgeGame: React.FC<Props> = ({
   const [trickNumber, setTrickNumber] = useState<number>(1);
   const [turnSeat, setTurnSeat] = useState<number>(0);
   const [statusMsg, setStatusMsg] = useState<string>('');
+  const [settling, setSettling] = useState<boolean>(false);
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -173,10 +177,13 @@ export const CallBridgeGame: React.FC<Props> = ({
               ? `২v২ পার্টনারশিপ জয়! (${scoreA} বনাম ${scoreB} স্কোর) — ৳${payout.toFixed(0)} জয়!`
               : `2v2 Partnership Win! (${scoreA} vs ${scoreB}) — Won ৳${payout.toFixed(0)}!`
           );
+          setSettling(true);
           void onFinishRound({
             payout,
             score: Math.max(50, Math.round(scoreA * 25)),
             outcome: 'win'
+          }).finally(() => {
+            if (mountedRef.current) setSettling(false);
           });
         } else {
           soundFx.lose();
@@ -185,7 +192,10 @@ export const CallBridgeGame: React.FC<Props> = ({
               ? `প্রতিপক্ষ টিম জিতেছে (${scoreB} বনাম ${scoreA})।`
               : `Opponents won (${scoreB} vs ${scoreA}).`
           );
-          void onFinishRound({ payout: 0, score: Math.max(0, Math.round(scoreA * 10)), outcome: 'loss' });
+          setSettling(true);
+          void onFinishRound({ payout: 0, score: Math.max(0, Math.round(scoreA * 10)), outcome: 'loss' }).finally(() => {
+            if (mountedRef.current) setSettling(false);
+          });
         }
       } else {
         const scores = [0, 1, 2, 3].map((i) => calcScore(finalBids[i], finalTricks[i]));
@@ -199,13 +209,19 @@ export const CallBridgeGame: React.FC<Props> = ({
               ? `আপনি সেরা স্কোর (${scores[0]}) নিয়ে জিতেছেন! ৳${payout.toFixed(0)}`
               : `You topped the 4P table (${scores[0]})! Won ৳${payout.toFixed(0)}`
           );
-          void onFinishRound({ payout, score: Math.max(50, Math.round(scores[0] * 30)), outcome: 'win' });
+          setSettling(true);
+          void onFinishRound({ payout, score: Math.max(50, Math.round(scores[0] * 30)), outcome: 'win' }).finally(() => {
+            if (mountedRef.current) setSettling(false);
+          });
         } else {
           soundFx.lose();
           setStatusMsg(
             isBn ? `টেবিলের সেরা স্কোর ${bestScore} (আপনি ${scores[0]})।` : `Rival topped with ${bestScore} (yours ${scores[0]}).`
           );
-          void onFinishRound({ payout: 0, score: Math.max(0, Math.round(scores[0] * 10)), outcome: 'loss' });
+          setSettling(true);
+          void onFinishRound({ payout: 0, score: Math.max(0, Math.round(scores[0] * 10)), outcome: 'loss' }).finally(() => {
+            if (mountedRef.current) setSettling(false);
+          });
         }
       }
     },
@@ -437,6 +453,7 @@ export const CallBridgeGame: React.FC<Props> = ({
           )}
 
           <CasinoPotBadge label={isBn ? `জয় (${mult}x)` : `Win (${mult}x)`} value={`৳${(stake * mult).toFixed(0)}`} />
+          <GameBalanceBadge balance={userBalance} lang={lang} />
 
           {activePartnership ? (
             <>
@@ -584,8 +601,9 @@ export const CallBridgeGame: React.FC<Props> = ({
           <div className="flex justify-center pt-1">
             <button
               type="button"
+              disabled={settling}
               onClick={startBotMatch}
-              className="min-h-[44px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               {isBn ? 'আবার ফ্রি খেলুন' : 'Play Free Round'}

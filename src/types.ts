@@ -187,6 +187,7 @@ export interface MultiplayerMatchBridge {
 export interface ActiveMatchLaunchParams {
   gameId: GameId;
   stake: number;
+  extraStake?: number;
   sessionId: string;
   isPractice: boolean;
   mode: 'bot' | 'friends';

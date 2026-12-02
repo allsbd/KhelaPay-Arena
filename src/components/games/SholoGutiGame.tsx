@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
 import { Bot, Flag, RotateCcw, Shield, Users } from 'lucide-react';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface SholoGutiGameProps {
   stake: number;
   lang: Language;
   payoutScale?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: {
     payout: number;
@@ -145,6 +147,7 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
   stake,
   lang,
   payoutScale = 1,
+  userBalance,
   multiplayer,
   onFinishRound
 }) => {
@@ -592,6 +595,18 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
   const getDisplayXY = (node: NodeDef) =>
     mySeat === 1 ? { x: 420 - node.x, y: 560 - node.y } : { x: node.x, y: node.y };
 
+  const beadsWithCapture = useMemo(() => {
+    const set = new Set<number>();
+    if (!isMyTurn || gameOver) return set;
+    NODES.forEach((node) => {
+      if (activeBoard[node.id] === mySeat) {
+        const caps = getCapturesFrom(activeBoard, node.id, mySeat);
+        if (caps.length > 0) set.add(node.id);
+      }
+    });
+    return set;
+  }, [activeBoard, gameOver, isMyTurn, mySeat]);
+
   const oppName = isMp && mpRoom
     ? `@${mpRoom.seats[oppSeat]?.username || 'Opponent'}`
     : isBn ? 'বট' : 'Bot';
@@ -613,7 +628,8 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
               : `${winMult.toFixed(2)}x ${isBn ? 'জয়' : 'Win'}`}
           </span>
         </div>
-        <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums">
+          <GameBalanceBadge balance={userBalance} lang={lang} />
           <span className={mySeat === 0 ? 'text-emerald-300' : 'text-amber-300'}>
             {isBn ? 'আপনার গুটি:' : 'Your Beads:'} <strong>{myCount}</strong>
           </span>
@@ -625,41 +641,67 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
 
       <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <div className="lg:col-span-7 flex justify-center">
-          <div className="w-full max-w-[390px] rounded-2xl bg-gradient-to-b from-[#492713] to-[#2e170a] border-[5px] border-[#7b4623] ring-2 ring-amber-400/25 p-3 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_0_24px_rgba(0,0,0,0.5)]">
+          <div className="w-full max-w-[395px] rounded-2xl bg-gradient-to-b from-[#552d15] to-[#2e170a] border-[6px] border-[#7b4623] ring-2 ring-amber-400/25 p-3 shadow-[0_22px_54px_rgba(0,0,0,0.7),inset_0_0_24px_rgba(0,0,0,0.5)] relative">
+            <span className="pointer-events-none absolute top-1.5 left-1.5 w-2 h-2 rounded-full bg-amber-300/60" />
+            <span className="pointer-events-none absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-300/60" />
+            <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-2 h-2 rounded-full bg-amber-300/60" />
+            <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-300/60" />
             <svg viewBox="0 0 420 560" className="w-full h-auto select-none">
               <defs>
-                <radialGradient id="gutiEmerald" cx="35%" cy="30%" r="70%">
-                  <stop offset="0%" stopColor="#6ee7b7" />
-                  <stop offset="55%" stopColor="#059669" />
-                  <stop offset="100%" stopColor="#064e3b" />
+                <radialGradient id="teakBoardGrad" cx="50%" cy="48%" r="72%">
+                  <stop offset="0%" stopColor="#482512" />
+                  <stop offset="65%" stopColor="#31180b" />
+                  <stop offset="100%" stopColor="#200f06" />
                 </radialGradient>
-                <radialGradient id="gutiAmber" cx="35%" cy="30%" r="70%">
-                  <stop offset="0%" stopColor="#fef08a" />
-                  <stop offset="55%" stopColor="#d97706" />
-                  <stop offset="100%" stopColor="#78350f" />
+                <pattern id="woodGrainPattern" width="420" height="24" patternUnits="userSpaceOnUse">
+                  <path d="M0 6 Q140 2 280 7 T420 5" fill="none" stroke="#c89254" strokeOpacity="0.06" strokeWidth="1" />
+                  <path d="M0 16 Q180 20 320 14 T420 17" fill="none" stroke="#000000" strokeOpacity="0.16" strokeWidth="1.2" />
+                </pattern>
+                <radialGradient id="gutiEmerald" cx="32%" cy="28%" r="70%">
+                  <stop offset="0%" stopColor="#a7f3d0" />
+                  <stop offset="45%" stopColor="#059669" />
+                  <stop offset="100%" stopColor="#022c22" />
+                </radialGradient>
+                <radialGradient id="gutiAmber" cx="32%" cy="28%" r="70%">
+                  <stop offset="0%" stopColor="#fef9c3" />
+                  <stop offset="48%" stopColor="#d97706" />
+                  <stop offset="100%" stopColor="#451a03" />
                 </radialGradient>
                 <filter id="beadShadow" x="-30%" y="-30%" width="160%" height="160%">
-                  <feDropShadow dx="0" dy="3" stdDeviation="2.5" floodColor="#000000" floodOpacity="0.55" />
+                  <feDropShadow dx="0" dy="3.5" stdDeviation="2.5" floodColor="#000000" floodOpacity="0.65" />
                 </filter>
               </defs>
 
-              <rect x="8" y="8" width="404" height="544" rx="16" fill="#2c170b" stroke="#c89254" strokeOpacity="0.35" strokeWidth="1.5" />
+              <rect x="8" y="8" width="404" height="544" rx="16" fill="url(#teakBoardGrad)" stroke="#d49b57" strokeOpacity="0.45" strokeWidth="2" />
+              <rect x="8" y="8" width="404" height="544" rx="16" fill="url(#woodGrainPattern)" />
+              <rect x="14" y="14" width="392" height="532" rx="12" fill="none" stroke="#eab676" strokeOpacity="0.2" strokeWidth="1" />
 
               {EDGES.map(([a, b], idx) => {
                 const pa = getDisplayXY(NODES[a]);
                 const pb = getDisplayXY(NODES[b]);
                 return (
-                  <line
-                    key={idx}
-                    x1={pa.x}
-                    y1={pa.y}
-                    x2={pb.x}
-                    y2={pb.y}
-                    stroke="#eab676"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                    strokeOpacity="0.72"
-                  />
+                  <g key={idx}>
+                    <line
+                      x1={pa.x}
+                      y1={pa.y + 1.4}
+                      x2={pb.x}
+                      y2={pb.y + 1.4}
+                      stroke="#140802"
+                      strokeWidth="4.2"
+                      strokeLinecap="round"
+                      strokeOpacity="0.6"
+                    />
+                    <line
+                      x1={pa.x}
+                      y1={pa.y}
+                      x2={pb.x}
+                      y2={pb.y}
+                      stroke="#eab676"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                      strokeOpacity="0.78"
+                    />
+                  </g>
                 );
               })}
 
@@ -696,6 +738,17 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
 
                     {occ !== -1 && (
                       <g filter="url(#beadShadow)">
+                        {beadsWithCapture.has(node.id) && (
+                          <circle
+                            cx={x}
+                            cy={y}
+                            r="17"
+                            fill="none"
+                            stroke="#f59e0b"
+                            strokeWidth="2.5"
+                            strokeDasharray="4 2"
+                          />
+                        )}
                         <circle
                           cx={x}
                           cy={y}
@@ -724,10 +777,10 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
         </div>
 
         <div className="lg:col-span-5 space-y-4">
-          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="p-4 rounded-xl bg-[#180c06]/85 border border-amber-500/25 space-y-2 shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
+            <div className="flex items-center justify-between text-xs text-amber-200/75">
               <span>{isBn ? 'অবস্থা' : 'Turn Status'}</span>
-              <span className={isMyTurn ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+              <span className={isMyTurn ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-semibold'}>
                 {isMyTurn
                   ? isBn
                     ? `আপনার চাল (${mySeat === 0 ? 'সবুজ' : 'হলুদ'})`
@@ -737,7 +790,17 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
                     : `${oppName}'s Turn...`}
               </span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            {beadsWithCapture.size > 0 && selected === null && isMyTurn && (
+              <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5 p-2 rounded-lg bg-amber-500/15 border border-amber-400/35">
+                <span>⚡</span>
+                <span>
+                  {isBn
+                    ? 'ক্যাপচার সুযোগ! সোনালী রিং চিহ্নিত গুটিতে চাপ দিয়ে লাফিয়ে খান।'
+                    : 'Jump available! Tap golden-ringed bead to capture opponent.'}
+                </span>
+              </div>
+            )}
+            <p className="text-xs text-amber-50/90 leading-relaxed">
               {chainNode !== null
                 ? isBn
                   ? 'চেইন জাম্প সক্রিয়! আরেকটি গুটি খান অথবা চাল শেষ করুন।'
@@ -760,8 +823,8 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
             )}
           </div>
 
-          <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-400 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-slate-200 font-semibold">
+          <div className="p-4 rounded-xl bg-[#180c06]/70 border border-amber-500/20 text-xs text-amber-100/75 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-amber-100 font-semibold">
               <Shield className="w-3.5 h-3.5 text-emerald-400" />
               <span>{isBn ? 'নিয়মাবলি' : 'Strategy Rules'}</span>
             </div>

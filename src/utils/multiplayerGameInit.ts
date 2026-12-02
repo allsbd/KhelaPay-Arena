@@ -184,8 +184,12 @@ export function buildInitialMultiplayerState(
       seenSeats: seats.map(() => false),
       packedSeats: seats.map(() => false),
       potUnits: seats.length,
-      currentBetUnit: 1,
+      currentStake: 1,
+      currentBetUnit: 2,
+      potLimit: seats.length * 32,
       roundsPlayed: 0,
+      lastMoverSeat: null,
+      pendingSideShow: null,
       lastEvent: '',
       forfeitedUids: []
     };

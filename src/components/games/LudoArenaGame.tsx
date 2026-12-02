@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
 import { Bot, Crown, Dices, Flag, RotateCcw, Shield, Star, Users } from 'lucide-react';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface LudoArenaGameProps {
   stake: number;
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: {
     payout: number;
@@ -162,6 +164,7 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  userBalance,
   multiplayer,
   onFinishRound
 }) => {
@@ -170,9 +173,13 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
   const [localPlayerCount, setLocalPlayerCount] = useState<number>(
     Math.max(2, Math.min(4, botPlayerCount))
   );
-  const [phase, setPhase] = useState<'MENU' | 'PLAYING' | 'GAME_OVER'>('MENU');
-  const [tokensBySeat, setTokensBySeat] = useState<number[][]>([[-1, -1], [-1, -1]]);
-  const [capturesBySeat, setCapturesBySeat] = useState<number[]>([0, 0]);
+  const [phase, setPhase] = useState<'MENU' | 'PLAYING' | 'GAME_OVER'>('PLAYING');
+  const [tokensBySeat, setTokensBySeat] = useState<number[][]>(() =>
+    Array.from({ length: Math.max(2, Math.min(4, botPlayerCount)) }, () => [-1, -1])
+  );
+  const [capturesBySeat, setCapturesBySeat] = useState<number[]>(() =>
+    Array.from({ length: Math.max(2, Math.min(4, botPlayerCount)) }, () => 0)
+  );
   const [turnSeat, setTurnSeat] = useState<number>(0);
   const [dice, setDice] = useState<number | null>(null);
   const [rolling, setRolling] = useState(false);
@@ -190,9 +197,17 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
 
   useEffect(() => {
     if (!multiplayer) {
-      setLocalPlayerCount(Math.max(2, Math.min(4, botPlayerCount)));
+      const p = Math.max(2, Math.min(4, botPlayerCount));
+      setLocalPlayerCount(p);
+      setTokensBySeat(Array.from({ length: p }, () => Array.from({ length: tokenMode }, () => -1)));
+      setCapturesBySeat(Array.from({ length: p }, () => 0));
+      setTurnSeat(0);
+      setDice(null);
+      setWinnerSeat(null);
+      setPhase('PLAYING');
+      setStatusMsg(isBn ? 'আপনার চাল! ডাইস রোল বাটনে চাপুন।' : 'Your turn! Tap Roll Die.');
     }
-  }, [botPlayerCount, multiplayer]);
+  }, [botPlayerCount, multiplayer, isBn, tokenMode]);
 
   const schedule = (fn: () => void, ms: number) => {
     const id = window.setTimeout(fn, ms);
@@ -677,111 +692,6 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
     return map;
   }, []);
 
-  if (!isMp && phase === 'MENU') {
-    return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 p-6 sm:p-8 space-y-6">
-        <div className="max-w-xl mx-auto text-center space-y-3">
-          <div className="inline-flex items-center gap-2 text-xs font-mono text-emerald-400">
-            <Crown className="w-4 h-4" />
-            <span>
-              {isBn
-                ? `রয়্যাল লুডু · ১ বনাম ${localPlayerCount - 1} বট (${localPlayerCount}P)`
-                : `Royal Ludo · 1 vs ${localPlayerCount - 1} Bots (${localPlayerCount}P)`}
-            </span>
-          </div>
-          <h2 className="font-display text-2xl font-bold text-white">
-            {isBn ? 'লুডু বোর্ড চ্যালেঞ্জ' : 'Ludo Royal Arena'}
-          </h2>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            {isBn
-              ? '৬ তুলে ঘর থেকে গুটি বের করুন, স্টার ঘরে নিরাপদ থাকুন, প্রতিপক্ষের গুটি কাটুন এবং সবার আগে সেন্টার হোমে পৌঁছান।'
-              : 'Roll a 6 to deploy tokens, use safe star tiles, capture opponent pawns, and reach the center crown home first.'}
-          </p>
-        </div>
-
-        <div className="max-w-md mx-auto space-y-4">
-          <div className="space-y-2">
-            <div className="text-xs font-semibold text-slate-400 text-center">
-              {isBn ? 'খেলোয়াড় সংখ্যা (১–৪ জন):' : 'Match Size (2–4 Players):'}
-            </div>
-            <div className="grid grid-cols-3 gap-2.5">
-              {[2, 3, 4].map((cnt) => (
-                <button
-                  key={cnt}
-                  type="button"
-                  onClick={() => setLocalPlayerCount(cnt)}
-                  className={`py-2.5 px-3 rounded-xl border text-xs font-mono font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
-                    localPlayerCount === cnt
-                      ? 'bg-emerald-600/20 border-emerald-500 text-white'
-                      : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600'
-                  }`}
-                >
-                  <Bot className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{cnt}P</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            {([2, 4] as const).map((m) => {
-              const base =
-                localPlayerCount === 4
-                  ? m === 4
-                    ? 4.0
-                    : 3.4
-                  : localPlayerCount === 3
-                  ? m === 4
-                    ? 3.4
-                    : 2.8
-                  : m === 4
-                  ? 2.8
-                  : 2.2;
-              const mult = Number((base * payoutScale).toFixed(2));
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setTokenMode(m)}
-                  className={`p-4 rounded-xl border text-left transition-colors cursor-pointer ${
-                    tokenMode === m
-                      ? 'bg-emerald-600/20 border-emerald-500 text-white'
-                      : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600'
-                  }`}
-                >
-                  <div className="font-display font-semibold text-sm">
-                    {m === 2
-                      ? isBn
-                        ? 'দ্রুত ডুয়েল (২ গুটি)'
-                        : 'Quick Duel (2 Tokens)'
-                      : isBn
-                      ? 'ক্লাসিক ম্যাচ (৪ গুটি)'
-                      : 'Classic Match (4 Tokens)'}
-                  </div>
-                  <div className="font-mono text-xs text-emerald-400 mt-1 tabular-nums">
-                    {mult.toFixed(2)}x {isBn ? 'পেআউট' : 'Payout'}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="text-center">
-          <button
-            type="button"
-            onClick={() => startLocalGame(tokenMode, localPlayerCount)}
-            className="px-6 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors cursor-pointer"
-          >
-            {isBn
-              ? `${localPlayerCount} জন ম্যাচ শুরু (স্টেক ৳${stake})`
-              : `Start ${localPlayerCount}P Match (Stake ৳${stake})`}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const activeSeatLabel = seatDisplayNames[activeTurnSeat] || '';
   const activeSeatGeom = SEAT_GEOMETRY[activeTurnSeat % SEAT_GEOMETRY.length];
   const displayStatus = isMp
@@ -794,6 +704,11 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
         ? `${activeSeatLabel}-এর চালের অপেক্ষায়...`
         : `Waiting for ${activeSeatLabel}...`)
     : statusMsg;
+
+  const canSwitchMode =
+    !isMp &&
+    turnSeat === 0 &&
+    tokensBySeat.every((arr) => arr.every((v) => v === -1));
 
   return (
     <div className="rounded-2xl border-2 border-[#6a3c1d] bg-gradient-to-br from-[#2b170b] via-[#1c0f08] to-[#120904] text-slate-100 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
@@ -816,6 +731,29 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums text-amber-100/80">
+          <GameBalanceBadge balance={userBalance} lang={lang} />
+          {canSwitchMode && (
+            <div className="inline-flex rounded-lg bg-black/50 border border-white/15 p-0.5 gap-0.5">
+              <button
+                type="button"
+                onClick={() => setTokenMode(2)}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                  tokenMode === 2 ? 'bg-amber-400 text-slate-950' : 'text-white/70'
+                }`}
+              >
+                {isBn ? '২ গুটি (দ্রুত)' : '2 Tokens'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTokenMode(4)}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                  tokenMode === 4 ? 'bg-amber-400 text-slate-950' : 'text-white/70'
+                }`}
+              >
+                {isBn ? '৪ গুটি (ক্লাসিক)' : '4 Tokens'}
+              </button>
+            </div>
+          )}
           {Array.from({ length: activeSeatCount }).map((_, idx) => {
             const geom = SEAT_GEOMETRY[idx % SEAT_GEOMETRY.length];
             const homeCount = (activeTokensBySeat[idx] || []).filter((v) => v >= 56).length;
@@ -834,7 +772,11 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
       <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         {/* 15x15 Carved Wood-Framed Ludo Board */}
         <div className="lg:col-span-7 flex justify-center">
-          <div className="relative w-full max-w-[440px] aspect-square bg-[#fbf5e8] rounded-2xl border-[6px] border-[#6d3e1e] ring-2 ring-amber-400/30 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_0_12px_rgba(90,50,20,0.2)] overflow-hidden select-none">
+          <div className="relative w-full max-w-[445px] aspect-square bg-[#fcf6e8] rounded-2xl border-[7px] border-[#6b3a1a] ring-2 ring-amber-400/35 shadow-[0_24px_54px_rgba(0,0,0,0.7),inset_0_0_14px_rgba(90,50,20,0.22)] overflow-hidden select-none">
+            <span className="pointer-events-none absolute top-1 left-1 w-2 h-2 rounded-full bg-amber-300/65 z-20" />
+            <span className="pointer-events-none absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-300/65 z-20" />
+            <span className="pointer-events-none absolute bottom-1 left-1 w-2 h-2 rounded-full bg-amber-300/65 z-20" />
+            <span className="pointer-events-none absolute bottom-1 right-1 w-2 h-2 rounded-full bg-amber-300/65 z-20" />
             <div
               className="grid w-full h-full"
               style={{
@@ -1006,13 +948,15 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
                         }
                       }}
                       style={{ top: `${topPct}%`, left: `${leftPct}%` }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-[5.8%] h-[5.8%] rounded-full ${geom.bgClass} border-2 text-[9px] font-mono font-extrabold shadow-[inset_0_2px_3px_rgba(255,255,255,0.6),0_3px_6px_rgba(0,0,0,0.45)] flex items-center justify-center transition-all duration-200 ${
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-[5.9%] h-[5.9%] rounded-full ${geom.bgClass} border-2 text-[8px] font-mono font-extrabold shadow-[inset_0_2px_4px_rgba(255,255,255,0.7),0_4px_7px_rgba(0,0,0,0.5)] flex items-center justify-center transition-all duration-200 ${
                         canMove
-                          ? 'pointer-events-auto border-yellow-200 ring-4 ring-yellow-300/75 scale-125 cursor-pointer z-20 animate-bounce'
-                          : 'border-white/90 z-10'
+                          ? 'pointer-events-auto border-yellow-200 ring-4 ring-yellow-300 scale-125 cursor-pointer z-20 shadow-[0_0_14px_rgba(253,224,71,0.85)]'
+                          : 'border-white/95 z-10'
                       }`}
                     >
-                      {sIdx === mySeatIdx ? tIdx + 1 : `P${sIdx + 1}`}
+                      <span className="w-[74%] h-[74%] rounded-full border border-white/55 flex items-center justify-center leading-none">
+                        {sIdx === mySeatIdx ? tIdx + 1 : `P${sIdx + 1}`}
+                      </span>
                     </button>
                   );
                 });
@@ -1023,8 +967,8 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
 
         {/* Turn Controls & Tactile Dice Tray */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="p-4 rounded-2xl bg-black/40 border border-amber-500/20 space-y-3 shadow-inner">
-            <div className="flex items-center justify-between text-xs text-amber-200/80">
+          <div className="p-4 rounded-2xl bg-[#180c06]/85 border border-amber-500/25 space-y-3 shadow-[inset_0_2px_12px_rgba(0,0,0,0.55)]">
+            <div className="flex items-center justify-between text-xs text-amber-200/85">
               <span className="flex items-center gap-1.5">
                 {isMp && <Users className="w-3.5 h-3.5 text-emerald-400" />}
                 {isBn ? 'বর্তমান চাল' : 'Active Turn'}
@@ -1034,24 +978,51 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
               </span>
             </div>
 
-            <div className="text-sm font-medium text-white min-h-[40px] flex items-center">
+            <div className="text-sm font-medium text-amber-50 min-h-[40px] flex items-center">
               {displayStatus}
             </div>
 
-            <div className="flex items-center justify-between gap-4 pt-2 border-t border-white/10">
-              <div
-                className={`w-16 h-16 rounded-2xl bg-gradient-to-br from-[#fffdf7] to-[#dfd5c0] border-2 border-amber-200 shadow-[inset_0_-4px_8px_rgba(120,100,70,0.35),0_8px_16px_rgba(0,0,0,0.45)] flex items-center justify-center font-mono text-2xl font-black text-slate-900 transition-transform ${
-                  rolling ? 'animate-spin' : ''
+            <div className="flex items-center justify-between gap-4 pt-2.5 border-t border-amber-500/15">
+              <button
+                type="button"
+                onClick={handlePlayerRoll}
+                disabled={!isMyTurn || rolling || activeAwaitingMove || busy}
+                aria-label="Roll Dice"
+                className={`w-16 h-16 rounded-2xl bg-gradient-to-br from-[#fffefb] via-[#f6f0e2] to-[#dfd3bb] border-2 border-amber-200/90 shadow-[inset_0_-4px_8px_rgba(120,100,70,0.35),inset_0_2px_4px_rgba(255,255,255,0.9),0_8px_18px_rgba(0,0,0,0.5)] flex items-center justify-center transition-transform p-1.5 ${
+                  rolling ? 'animate-spin' : isMyTurn && !activeAwaitingMove ? 'cursor-pointer hover:scale-105 ring-2 ring-amber-300' : ''
                 }`}
               >
-                {rolling ? '✦' : activeDice ?? '🎲'}
-              </div>
+                {rolling ? (
+                  <Dices className="w-7 h-7 text-amber-700" />
+                ) : activeDice ? (
+                  <svg viewBox="0 0 100 100" className="w-full h-full">
+                    {({
+                      1: [[50, 50]],
+                      2: [[28, 28], [72, 72]],
+                      3: [[28, 28], [50, 50], [72, 72]],
+                      4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+                      5: [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]],
+                      6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]]
+                    }[activeDice] || [[50, 50]]).map(([cx, cy], pIdx) => (
+                      <circle
+                        key={pIdx}
+                        cx={cx}
+                        cy={cy}
+                        r={activeDice === 1 ? 13 : 9.5}
+                        fill={activeDice === 1 || activeDice === 6 ? '#be123c' : '#0f172a'}
+                      />
+                    ))}
+                  </svg>
+                ) : (
+                  <Dices className="w-7 h-7 text-slate-800" />
+                )}
+              </button>
 
               <button
                 type="button"
                 onClick={handlePlayerRoll}
                 disabled={!isMyTurn || rolling || activeAwaitingMove || busy}
-                className="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-slate-950 text-sm font-extrabold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-b-[3px] border-emerald-800 hover:brightness-110 active:translate-y-0.5 text-slate-950 text-sm font-extrabold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Dices className="w-4 h-4" />
                 {rolling
@@ -1072,9 +1043,15 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
           <div className="grid grid-cols-2 gap-2.5 text-xs">
             {Array.from({ length: activeSeatCount }).map((_, idx) => {
               const geom = SEAT_GEOMETRY[idx % SEAT_GEOMETRY.length];
+              const isSeatTurn = activeTurnSeat === idx && phase !== 'GAME_OVER';
               return (
-                <div key={idx} className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                  <div className="text-slate-400 truncate">
+                <div
+                  key={idx}
+                  className={`p-3 rounded-xl bg-[#180c06]/80 border transition-colors ${
+                    isSeatTurn ? 'border-amber-400/60 ring-1 ring-amber-400/40' : 'border-amber-500/20'
+                  }`}
+                >
+                  <div className="text-amber-100/70 truncate">
                     {seatDisplayNames[idx]} {isBn ? 'ক্যাপচার' : 'Captures'}
                   </div>
                   <div className={`font-mono text-base font-bold mt-0.5 tabular-nums ${geom.textClass}`}>

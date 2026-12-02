@@ -6,11 +6,14 @@ import {
   MULTIPLAYER_GAME_CAPS,
   UserProfile
 } from '../types';
-import { GAME_CATALOG, parseCustomStakePresets } from '../utils/gameCatalog';
+import { GAME_CATALOG, GAME_CATEGORY_LABELS, parseCustomStakePresets } from '../utils/gameCatalog';
+import { useT } from '../i18n/translations';
 import { soundFx } from '../utils/sound';
 import {
   AlertCircle,
+  BookOpen,
   Bot,
+  ChevronDown,
   Coins,
   DollarSign,
   Gamepad2,
@@ -42,7 +45,7 @@ interface MatchStakeModalProps {
   onNavigateToWallet: () => void;
 }
 
-const DEFAULT_STAKE_PRESETS = [10, 25, 50, 100, 250, 500];
+const DEFAULT_STAKE_PRESETS = [1, 5, 10, 25, 50, 100];
 
 export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
   isOpen,
@@ -54,6 +57,7 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
   onStartMatch,
   onNavigateToWallet
 }) => {
+  const t = useT(lang);
   const isBn = lang === 'bn';
   const cfg = gameId ? gameSettings.games[gameId] : undefined;
   const gameMeta = gameId ? GAME_CATALOG[gameId] : undefined;
@@ -67,9 +71,33 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
   const [botCount, setBotCount] = useState<number>(2);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [showRules, setShowRules] = useState<boolean>(false);
 
-  const minStake = cfg?.minStake ?? 10;
-  const maxStake = cfg?.maxStake ?? 500;
+  const gameTutorial = useMemo(() => {
+    if (!gameId) return null;
+    const map: Record<GameId, { steps: string[]; tip: string }> = {
+      cards21: t.games.cards21.tutorial,
+      treasure_grid: t.games.treasureGrid.tutorial,
+      mosaic_2048: t.games.mosaic2048.tutorial,
+      memory_flip: t.games.memoryFlip.tutorial,
+      dice_duel: t.games.diceDuel.tutorial,
+      color_reflex: t.games.colorReflex.tutorial,
+      speed_blitz: t.games.speedBlitz.tutorial,
+      ludo_arena: t.games.ludoArena.tutorial,
+      sholo_guti: t.games.sholoGuti.tutorial,
+      carrom_clash: t.games.carromClash.tutorial,
+      snakes_ladders: t.games.snakesLadders.tutorial,
+      rummy: t.games.rummy.tutorial,
+      teen_patti: t.games.teenPatti.tutorial,
+      hazari: t.games.hazari.tutorial,
+      twenty_nine: t.games.twentyNine.tutorial,
+      call_bridge: t.games.callBridge.tutorial
+    };
+    return map[gameId] || null;
+  }, [gameId, t]);
+
+  const minStake = Math.max(1, cfg?.minStake ?? 1);
+  const maxStake = Math.max(minStake, cfg?.maxStake ?? 500);
   const payoutMultiplier = cfg?.payoutMultiplierScale ?? 1;
 
   // Stake chip presets
@@ -81,13 +109,14 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
       maxStake,
       DEFAULT_STAKE_PRESETS
     ).filter((s) => s > 0);
-    return list.length > 0 ? list : [minStake, 25, 50, 100, maxStake].filter((s, i, a) => a.indexOf(s) === i && s > 0);
+    return list.length > 0 ? list : [minStake, 5, 10, 25, 50, 100].filter((s, i, a) => a.indexOf(s) === i && s >= minStake && s <= maxStake);
   }, [cfg, minStake, maxStake]);
 
   useEffect(() => {
     if (isOpen) {
       setErrorMsg('');
       setSubmitting(false);
+      setShowRules(false);
       if (isPracticeOnly) {
         setIsPractice(true);
         setSelectedStake(0);
@@ -275,9 +304,14 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
 
           {/* Banner text */}
           <div className="relative z-10 space-y-0.5">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/90 text-slate-950 font-mono">
                 {isBn ? 'ম্যাচ সেটআপ' : 'Match Setup'}
+              </span>
+              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white/20 text-white border border-white/25 font-mono">
+                {isBn
+                  ? GAME_CATEGORY_LABELS[cfg.category || gameMeta.defaultCategory]?.bn
+                  : GAME_CATEGORY_LABELS[cfg.category || gameMeta.defaultCategory]?.en}
               </span>
               <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">
                 {totalMult}x {isBn ? 'সর্বোচ্চ পেআউট' : 'Max Win'}
@@ -329,7 +363,7 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
                 onClick={() => {
                   soundFx.click();
                   setIsPractice(false);
-                  if (selectedStake <= 0) setSelectedStake(25);
+                  if (selectedStake <= 0) setSelectedStake(stakePresets[0] || minStake);
                 }}
                 className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   !isPractice
@@ -407,7 +441,21 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
                   <span className="font-medium text-slate-600 dark:text-slate-400">
                     {isBn ? 'অথবা কাস্টম বাজি লিখুন:' : 'Or custom stake:'}
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleAddCustom(1)}
+                      className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-mono hover:bg-slate-100 text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      +৳1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddCustom(5)}
+                      className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-mono hover:bg-slate-100 text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      +৳5
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleAddCustom(10)}
@@ -440,7 +488,7 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
                     type="number"
                     min={minStake}
                     max={maxStake}
-                    step={5}
+                    step={1}
                     value={customInput || selectedStake}
                     onChange={(e) => handleCustomChange(e.target.value)}
                     placeholder={String(minStake)}
@@ -577,6 +625,56 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
             </div>
           )}
 
+          {/* Game Rules & Tutorial Accordion */}
+          {gameTutorial && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  soundFx.click();
+                  setShowRules((prev) => !prev);
+                }}
+                className="w-full p-3 flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>{isBn ? 'খেলার সম্পূর্ণ নিয়ম ও কৌশল জানুন' : 'Game Rules & How to Play'}</span>
+                </div>
+                <div className="flex items-center gap-1 text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                  <span>{showRules ? (isBn ? 'লুকান' : 'Hide') : (isBn ? 'দেখুন' : 'View')}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                      showRules ? 'rotate-180' : ''
+                    }`}
+                  />
+                </div>
+              </button>
+
+              {showRules && (
+                <div className="p-4 pt-1 space-y-3 border-t border-slate-200 dark:border-slate-800 animate-in fade-in duration-150">
+                  <ol className="space-y-2">
+                    {gameTutorial.steps.map((step, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                          0{idx + 1}.
+                        </span>
+                        <span>{step}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  {gameTutorial.tip && (
+                    <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      <strong className="text-slate-700 dark:text-slate-300 font-semibold">
+                        {isBn ? 'প্রো টিপ / কৌশল:' : 'Pro Strategy Tip:'}
+                      </strong>{' '}
+                      {gameTutorial.tip}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Transparent Gaming Policy Disclosure */}
           <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 space-y-1.5">
             <div className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
@@ -584,21 +682,43 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
               <span>{isBn ? 'স্বচ্ছ গেমিং ও ব্যালেন্স পলিসি:' : 'Fair Play & Wallet Policy:'}</span>
             </div>
             <ul className="space-y-1 pl-4 list-disc text-slate-600 dark:text-slate-400 leading-relaxed">
-              <li>
-                {isBn
-                  ? `ম্যাচ শুরু করতে ক্লিক করলেই ব্যালেন্স থেকে ৳${effectiveStake} এন্ট্রি ফি কেটে নেওয়া হবে।`
-                  : `Starting the match immediately deducts ৳${effectiveStake} from your balance.`}
-              </li>
-              <li>
-                {isBn
-                  ? `জিতলে সম্পূর্ণ জয়ী অর্থ (৳${potentialGross.toFixed(2)}) সাথে সাথে ওয়ালেটে যোগ হবে।`
-                  : `Victory instantly credits the full payout of ৳${potentialGross.toFixed(2)} to your wallet.`}
-              </li>
-              <li>
-                {isBn
-                  ? 'হেরে গেলে কোনো অর্থ ফেরত দেওয়া হবে না। বাজি চূড়ান্তভাবে বাজেয়াপ্ত হবে।'
-                  : 'If you lose, no money is returned. The stake is forfeited.'}
-              </li>
+              {gameId === 'teen_patti' && !isPractice ? (
+                <>
+                  <li>
+                    {isBn
+                      ? `টেবিল শুরুতে বুট হিসেবে ৳${effectiveStake} (১x) কাটা হবে এবং প্রতিটি প্রতিপক্ষ সমান ৳${effectiveStake} বুট জমা দেবে।`
+                      : `Table starts with a ৳${effectiveStake} (1x) Boot deducted from your balance; each opponent matches ৳${effectiveStake}.`}
+                  </li>
+                  <li>
+                    {isBn
+                      ? `না দেখে প্রতি Blind চাপে ৳${effectiveStake} (১x) এবং কার্ড দেখে (Seen) প্রতি Chaal চাপে দ্বিগুণ ৳${effectiveStake * 2} (২x) ওয়ালেট থেকে কাটা হবে।`
+                      : `Each Blind press deducts ৳${effectiveStake} (1x) and each Seen Chaal deducts double (৳${effectiveStake * 2}) from your wallet into the pot.`}
+                  </li>
+                  <li>
+                    {isBn
+                      ? 'জিতলে টেবিলের পুরো জমে থাকা পটের টাকা সরাসরি আপনার ওয়ালেটে যোগ হবে; হেরে গেলে বা প্যাক করলে বাজি ফেরত পাওয়া যাবে না।'
+                      : 'Winning credits the entire accumulated table pot directly to your wallet; packing or losing forfeits committed bets.'}
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    {isBn
+                      ? `ম্যাচ শুরু করতে ক্লিক করলেই ব্যালেন্স থেকে ৳${effectiveStake} এন্ট্রি ফি কেটে নেওয়া হবে।`
+                      : `Starting the match immediately deducts ৳${effectiveStake} from your balance.`}
+                  </li>
+                  <li>
+                    {isBn
+                      ? `জিতলে সম্পূর্ণ জয়ী অর্থ (৳${potentialGross.toFixed(2)}) সাথে সাথে ওয়ালেটে যোগ হবে।`
+                      : `Victory instantly credits the full payout of ৳${potentialGross.toFixed(2)} to your wallet.`}
+                  </li>
+                  <li>
+                    {isBn
+                      ? 'হেরে গেলে কোনো অর্থ ফেরত দেওয়া হবে না। বাজি চূড়ান্তভাবে বাজেয়াপ্ত হবে।'
+                      : 'If you lose, no money is returned. The stake is forfeited.'}
+                  </li>
+                </>
+              )}
             </ul>
           </div>
 

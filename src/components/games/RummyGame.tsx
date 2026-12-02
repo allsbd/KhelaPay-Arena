@@ -14,12 +14,14 @@ import {
   SuitSymbol,
   TableSeatPod
 } from './PlayingCard';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface Props {
   stake: number;
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (res: {
     payout: number;
@@ -158,6 +160,7 @@ export const RummyGame: React.FC<Props> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  userBalance,
   multiplayer,
   onFinishRound
 }) => {
@@ -175,6 +178,7 @@ export const RummyGame: React.FC<Props> = ({
   const [autoSortView, setAutoSortView] = useState<boolean>(true);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [turnSeat, setTurnSeat] = useState<number>(0);
+  const [settling, setSettling] = useState<boolean>(false);
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -316,10 +320,13 @@ export const RummyGame: React.FC<Props> = ({
             ? `বট #${turnSeat} রামি ডিক্লেয়ার করেছে! আপনার ডেডউড: ${myDeadwood} পয়েন্ট।`
             : `Bot #${turnSeat} declared Rummy! Your deadwood: ${myDeadwood} pts.`
         );
+        setSettling(true);
         void onFinishRound({
           payout: 0,
           score: Math.max(0, 100 - myDeadwood),
           outcome: 'loss'
+        }).finally(() => {
+          if (mountedRef.current) setSettling(false);
         });
         return;
       }
@@ -467,11 +474,16 @@ export const RummyGame: React.FC<Props> = ({
         ? `অভিনন্দন! নিখুঁত রামি ডিক্লেয়ার! জয়: ৳${payout.toFixed(0)} (${mult}x)`
         : `Perfect Rummy Declaration! Won ৳${payout.toFixed(0)} (${mult}x)`
     );
-    await onFinishRound({
-      payout,
-      score: Math.max(100, 320 - evalRes.deadwood * 5),
-      outcome: 'win'
-    });
+    setSettling(true);
+    try {
+      await onFinishRound({
+        payout,
+        score: Math.max(100, 320 - evalRes.deadwood * 5),
+        outcome: 'win'
+      });
+    } finally {
+      if (mountedRef.current) setSettling(false);
+    }
   };
 
   const topDiscardCard = activeDiscard[activeDiscard.length - 1];
@@ -504,8 +516,9 @@ export const RummyGame: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
           <CasinoPotBadge label={isBn ? `সম্ভাব্য জয় (${multNum}x)` : `Win (${multNum}x)`} value={`৳${(stake * multNum).toFixed(0)}`} />
+          <GameBalanceBadge balance={userBalance} lang={lang} />
           <div className="px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15">
             {isBn ? 'ডেডউড:' : 'Pts:'}{' '}
             <span className={analysis.deadwood <= 12 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
@@ -703,8 +716,9 @@ export const RummyGame: React.FC<Props> = ({
         <div className="mt-4 flex justify-center">
           <button
             type="button"
+            disabled={settling}
             onClick={startBotMatch}
-            className="min-h-[44px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
             {isBn ? 'নতুন ফ্রি রাউন্ড খেলুন' : 'Play Free Round'}

@@ -2,12 +2,14 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
 import { RotateCcw, Crosshair, Trophy, Flag, Users, Bot } from 'lucide-react';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface CarromClashGameProps {
   stake: number;
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: { payout: number; score: number; outcome: 'win' | 'loss' }) => Promise<void>;
 }
@@ -112,6 +114,7 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  userBalance,
   multiplayer,
   onFinishRound,
 }) => {
@@ -426,25 +429,62 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
     }
     ctx.restore();
 
-    // Ornate Center Star / Medallion Circle
+    // Brass corner studs on rosewood frame
+    ctx.fillStyle = '#e8bd70';
+    [
+      [17, 17],
+      [BOARD_SIZE - 17, 17],
+      [17, BOARD_SIZE - 17],
+      [BOARD_SIZE - 17, BOARD_SIZE - 17],
+    ].forEach(([sx, sy]) => {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Ornate Center Star / 8-Point Tournament Compass Rosette
     ctx.strokeStyle = '#991b1b';
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(CENTER, CENTER, 48, 0, Math.PI * 2);
+    ctx.arc(CENTER, CENTER, 49, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(180, 83, 9, 0.45)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(180, 83, 9, 0.55)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.arc(CENTER, CENTER, 42, 0, Math.PI * 2);
+    ctx.arc(CENTER, CENTER, 43, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.14)';
+    for (let i = 0; i < 8; i++) {
+      const a0 = (i * Math.PI) / 4;
+      const aLeft = a0 - 0.19;
+      const aRight = a0 + 0.19;
+      const outerR = i % 2 === 0 ? 41 : 31;
+      ctx.beginPath();
+      ctx.moveTo(CENTER, CENTER);
+      ctx.lineTo(CENTER + Math.cos(aLeft) * 14, CENTER + Math.sin(aLeft) * 14);
+      ctx.lineTo(CENTER + Math.cos(a0) * outerR, CENTER + Math.sin(a0) * outerR);
+      ctx.lineTo(CENTER + Math.cos(aRight) * 14, CENTER + Math.sin(aRight) * 14);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(153, 27, 27, 0.24)' : 'rgba(69, 26, 3, 0.2)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(124, 45, 18, 0.45)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#dc2626';
     ctx.beginPath();
-    ctx.arc(CENTER, CENTER, 16, 0, Math.PI * 2);
+    ctx.arc(CENTER, CENTER, 13.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.arc(CENTER, CENTER, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#7f1d1d';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(CENTER, CENTER, 13.5, 0, Math.PI * 2);
     ctx.stroke();
 
     const drawBaseline = (y: number) => {
@@ -1122,7 +1162,7 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto flex flex-col lg:flex-row gap-5 items-center lg:items-start justify-center p-2">
       {/* Canvas Board */}
-      <div className="relative w-full max-w-[460px] aspect-square rounded-2xl shadow-2xl border border-amber-700/40 bg-amber-950/80 p-1.5 select-none">
+      <div className="relative w-full max-w-[465px] aspect-square rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.55)] border-2 border-[#8c5229] bg-gradient-to-b from-[#5d3014] to-[#341908] p-2 select-none">
         <canvas
           ref={canvasRef}
           width={BOARD_SIZE}
@@ -1153,8 +1193,10 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
               </p>
             </div>
             <button
+              type="button"
+              disabled={submitting}
               onClick={resetGame}
-              className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-colors shadow-lg cursor-pointer flex items-center gap-2"
+              className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-sm transition-colors shadow-lg cursor-pointer flex items-center gap-2"
             >
               <RotateCcw className="w-4 h-4" />
               {isBn ? 'আবার খেলুন' : 'Play Again'}
@@ -1181,13 +1223,16 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
                 : isBn ? `বাজি: ৳${stake.toFixed(2)} · শট ${activeShotsTaken}/${maxShots}` : `Stake: ৳${stake.toFixed(2)} · Shot ${activeShotsTaken}/${maxShots}`}
             </p>
           </div>
-          <span
-            className={`px-2.5 py-1 rounded-md text-xs font-bold ${
-              isMyHumanTurn ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'
-            }`}
-          >
-            {isMyHumanTurn ? (isBn ? 'আপনার চাল' : 'Your Turn') : getSeatLabel(activeTurnSeat)}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5 justify-end">
+            <GameBalanceBadge balance={userBalance} lang={lang} tone="adaptive" />
+            <span
+              className={`px-2.5 py-1 rounded-md text-xs font-bold ${
+                isMyHumanTurn ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'
+              }`}
+            >
+              {isMyHumanTurn ? (isBn ? 'আপনার চাল' : 'Your Turn') : getSeatLabel(activeTurnSeat)}
+            </span>
+          </div>
         </div>
 
         {/* Scores / Remaining pucks */}
@@ -1294,17 +1339,75 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
               className="w-full accent-amber-500"
             />
           </div>
+
+          {/* Quick Aim & Power Presets for Effortless 1-Tap Play */}
+          {isMyHumanTurn && (
+            <div className="space-y-2 pt-1 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span>{isBn ? 'সহজ তাক বাটন:' : 'Quick Aim:'}</span>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAimAngleDeg(mySeat % 2 === 0 ? -135 : 45);
+                      drawBoard();
+                    }}
+                    className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-[10px] font-bold transition cursor-pointer"
+                  >
+                    ↖ {isBn ? 'বাম পকেট' : 'Left'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAimAngleDeg(mySeat % 2 === 0 ? -90 : 90);
+                      drawBoard();
+                    }}
+                    className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-[10px] font-bold transition cursor-pointer"
+                  >
+                    ↑ {isBn ? 'সোজা' : 'Center'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAimAngleDeg(mySeat % 2 === 0 ? -45 : 135);
+                      drawBoard();
+                    }}
+                    className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-[10px] font-bold transition cursor-pointer"
+                  >
+                    ↗ {isBn ? 'ডান পকেট' : 'Right'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex gap-1.5">
+                {[45, 75, 100].map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPowerPct(p)}
+                    className={`flex-1 py-1 rounded-lg text-[10px] font-mono font-bold transition cursor-pointer border ${
+                      powerPct === p
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-transparent hover:border-slate-400'
+                    }`}
+                  >
+                    {p}% {isBn ? 'পাওয়ার' : 'Power'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <button
           type="button"
           disabled={!isMyHumanTurn}
           onClick={() => launchShot(mySeat, strikerX, (aimAngleDeg * Math.PI) / 180, powerPct)}
-          className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+          className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 transition cursor-pointer shadow-lg active:scale-95"
         >
           <Crosshair className="w-4 h-4" />
           {isMyHumanTurn
-            ? isBn ? 'স্ট্রাইক করুন' : 'Strike Shot'
+            ? isBn ? 'স্ট্রাইক করুন (Strike)' : 'Strike Shot'
             : isBn ? `${getSeatLabel(activeTurnSeat)} খেলছে...` : `${getSeatLabel(activeTurnSeat)} shooting...`}
         </button>
 
@@ -1312,7 +1415,7 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
           {!isMp && (
             <button
               type="button"
-              disabled={phase === 'moving' || !!outcomeMsg}
+              disabled={phase === 'moving' || !!outcomeMsg || submitting}
               onClick={resetGame}
               className="flex-1 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
             >

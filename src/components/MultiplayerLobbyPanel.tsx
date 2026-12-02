@@ -29,12 +29,14 @@ import {
   KeyRound,
   LogOut,
   Play,
+  RotateCcw,
   Search,
   Send,
   ShieldCheck,
   Trophy,
   UserPlus,
   Users,
+  Wallet,
   XCircle
 } from 'lucide-react';
 
@@ -43,6 +45,10 @@ interface MultiplayerLobbyPanelProps {
   gameName: string;
   user: UserProfile;
   stake: number;
+  stakeOptions?: number[];
+  minStake?: number;
+  maxStake?: number;
+  onChangeStake?: (nextStake: number) => void;
   commissionRate: number;
   commissionMode: CommissionMode;
   lang: Language;
@@ -50,6 +56,7 @@ interface MultiplayerLobbyPanelProps {
   pendingInvites: GameRoom[];
   onRoomJoined: (roomId: string) => void;
   onRoomClosed: () => void;
+  onExitGame?: () => void;
   onNotifyToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -65,6 +72,10 @@ export const MultiplayerLobbyPanel: React.FC<MultiplayerLobbyPanelProps> = ({
   gameName,
   user,
   stake,
+  stakeOptions,
+  minStake = 1,
+  maxStake = 500,
+  onChangeStake,
   commissionRate,
   commissionMode,
   lang,
@@ -72,6 +83,7 @@ export const MultiplayerLobbyPanel: React.FC<MultiplayerLobbyPanelProps> = ({
   pendingInvites,
   onRoomJoined,
   onRoomClosed,
+  onExitGame,
   onNotifyToast
 }) => {
   const isBn = lang === 'bn';
@@ -308,13 +320,42 @@ export const MultiplayerLobbyPanel: React.FC<MultiplayerLobbyPanelProps> = ({
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={onRoomClosed}
-          className="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
-        >
-          {isBn ? 'লবিতে ফিরে যান' : 'Back to Lobby'}
-        </button>
+        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-mono font-bold tabular-nums">
+          <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-slate-600 dark:text-slate-300">
+            {isBn ? 'বর্তমান ব্যালেন্স:' : 'Wallet Balance:'}
+          </span>
+          <span className="text-emerald-700 dark:text-emerald-300">৳{user.balance.toFixed(2)}</span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              soundFx.click();
+              onRoomClosed();
+            }}
+            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-2 shadow-md shadow-emerald-600/20 cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>{isBn ? 'আবার খেলুন' : 'Play Again'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundFx.click();
+              if (onExitGame) {
+                onExitGame();
+              } else {
+                onRoomClosed();
+              }
+            }}
+            className="px-6 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center gap-2 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>{isBn ? 'গেম থেকে বের হন' : 'Exit Game'}</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -719,6 +760,51 @@ export const MultiplayerLobbyPanel: React.FC<MultiplayerLobbyPanelProps> = ({
                 : 'Create a room, search & invite friends by @username or share the code. Losers pay the winner instantly with admin commission deducted.'}
             </p>
           </div>
+
+          {onChangeStake && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <label className="font-semibold text-slate-600 dark:text-slate-300">
+                  {isBn ? 'টেবিলের বাজি নির্বাচন করুন (৳১ থেকে শুরু)' : 'Select Room Stake (Starts at ৳1)'}
+                </label>
+                <span className="font-mono text-[11px] text-slate-500">
+                  {isBn ? `সীমা: ৳${minStake}–৳${maxStake}` : `৳${minStake}–৳${maxStake}`}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(stakeOptions && stakeOptions.length > 0 ? stakeOptions : [0, 1, 5, 10, 25, 50, 100]).map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => {
+                      soundFx.chip();
+                      onChangeStake(amt);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer ${
+                      stake === amt
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-emerald-500/50'
+                    }`}
+                  >
+                    {amt === 0 ? (isBn ? 'ফ্রি' : 'Free') : `৳${amt}`}
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  min={0}
+                  max={maxStake}
+                  step={1}
+                  value={stake}
+                  onChange={(e) => {
+                    const val = Math.max(0, Math.min(maxStake, Math.round(Number(e.target.value) || 0)));
+                    onChangeStake(val);
+                  }}
+                  aria-label="Custom friend room stake"
+                  className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs font-bold tabular-nums"
+                />
+              </div>
+            </div>
+          )}
 
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">

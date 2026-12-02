@@ -14,12 +14,14 @@ import {
   shuffleCardList,
   TableSeatPod
 } from './PlayingCard';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface Props {
   stake: number;
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (res: {
     payout: number;
@@ -77,6 +79,7 @@ export const HazariGame: React.FC<Props> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  userBalance,
   multiplayer,
   onFinishRound
 }) => {
@@ -91,6 +94,7 @@ export const HazariGame: React.FC<Props> = ({
   const [swapPick, setSwapPick] = useState<{ trioIdx: number; cardIdx: number } | null>(null);
   const [roundResults, setRoundResults] = useState<{ round: number; winnerSeat: number; pts: number }[]>([]);
   const [statusMsg, setStatusMsg] = useState<string>('');
+  const [settling, setSettling] = useState<boolean>(false);
 
   const mpState = multiplayer?.room.gameState as
     | {
@@ -168,7 +172,10 @@ export const HazariGame: React.FC<Props> = ({
   };
 
   const handleSubmitSets = async () => {
-    if (isMultiplayer && multiplayer && mpState) {
+    if (settling) return;
+    setSettling(true);
+    try {
+      if (isMultiplayer && multiplayer && mpState) {
       soundFx.click();
       const nextArranged: boolean[] = [...(mpState.arrangedBySeat || Array(playerCount).fill(false))];
       const nextTriosBySeat: PlayingCardData[][][] = [
@@ -294,6 +301,9 @@ export const HazariGame: React.FC<Props> = ({
       );
       await onFinishRound({ payout: 0, score: myScore, outcome: 'loss' });
     }
+    } finally {
+      setSettling(false);
+    }
   };
 
   const trioNames = [
@@ -324,10 +334,13 @@ export const HazariGame: React.FC<Props> = ({
           </div>
         </div>
 
-        <CasinoPotBadge
-          label={isBn ? `সম্ভাব্য জয় (${winMult}x)` : `Win (${winMult}x)`}
-          value={`৳${(stake * winMult).toFixed(0)}`}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <CasinoPotBadge
+            label={isBn ? `সম্ভাব্য জয় (${winMult}x)` : `Win (${winMult}x)`}
+            value={`৳${(stake * winMult).toFixed(0)}`}
+          />
+          <GameBalanceBadge balance={userBalance} lang={lang} />
+        </div>
       </div>
 
       {/* Opponent Seats Around Top */}
@@ -454,8 +467,9 @@ export const HazariGame: React.FC<Props> = ({
             )}
             <button
               type="button"
+              disabled={settling}
               onClick={handleSubmitSets}
-              className="min-h-[44px] px-7 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-lg flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
+              className="min-h-[44px] px-7 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold text-sm shadow-lg flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
             >
               <CheckCircle2 className="w-4 h-4" />
               {isBn ? 'সেট লক ও শোডাউন করুন' : 'Lock Sets & Showdown'}
@@ -467,8 +481,9 @@ export const HazariGame: React.FC<Props> = ({
           <div className="flex justify-center pt-2">
             <button
               type="button"
+              disabled={settling}
               onClick={startBotMatch}
-              className="min-h-[44px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               {isBn ? 'আবার ফ্রি ডিল করুন' : 'Deal Free Round'}

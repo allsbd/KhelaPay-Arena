@@ -13,11 +13,13 @@ import {
   SuitSymbol,
   TableSeatPod
 } from './PlayingCard';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface Props {
   stake: number;
   lang: Language;
   payoutScale?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (res: {
     payout: number;
@@ -67,6 +69,7 @@ export const TwentyNineGame: React.FC<Props> = ({
   stake,
   lang,
   payoutScale = 1,
+  userBalance,
   multiplayer,
   onFinishRound
 }) => {
@@ -89,6 +92,7 @@ export const TwentyNineGame: React.FC<Props> = ({
   const [teamPoints, setTeamPoints] = useState<[number, number]>([0, 0]);
   const [turnSeat, setTurnSeat] = useState<number>(0);
   const [statusMsg, setStatusMsg] = useState<string>('');
+  const [settling, setSettling] = useState<boolean>(false);
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -160,10 +164,13 @@ export const TwentyNineGame: React.FC<Props> = ({
             ? `টিম পার্টনারশিপ জয়! আপনার টিম: ${finalPts[0]} পয়েন্ট বনাম ${finalPts[1]}। জয়: ৳${payout.toFixed(0)} (${mult}x)`
             : `Partnership Victory! Your Team: ${finalPts[0]} vs ${finalPts[1]} pts. Won ৳${payout.toFixed(0)} (${mult}x)`
         );
+        setSettling(true);
         void onFinishRound({
           payout,
           score: finalPts[0] * 10 + 100,
           outcome: 'win'
+        }).finally(() => {
+          if (mountedRef.current) setSettling(false);
         });
       } else {
         soundFx.lose();
@@ -172,10 +179,13 @@ export const TwentyNineGame: React.FC<Props> = ({
             ? `প্রতিপক্ষ পার্টনারশিপ জিতেছে (${finalPts[1]} বনাম ${finalPts[0]} পয়েন্ট, বিড ${winningBid})।`
             : `Opponents won contract (${finalPts[1]} vs ${finalPts[0]} pts, bid ${winningBid}).`
         );
+        setSettling(true);
         void onFinishRound({
           payout: 0,
           score: finalPts[0] * 10,
           outcome: 'loss'
+        }).finally(() => {
+          if (mountedRef.current) setSettling(false);
         });
       }
     },
@@ -554,6 +564,7 @@ export const TwentyNineGame: React.FC<Props> = ({
 
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
           <CasinoPotBadge label={isBn ? `জয় (${mult}x)` : `Win (${mult}x)`} value={`৳${(stake * mult).toFixed(0)}`} />
+          <GameBalanceBadge balance={userBalance} lang={lang} />
           <div className="px-2.5 py-1.5 rounded-xl bg-emerald-950/75 border border-emerald-400/45 text-emerald-200 font-bold">
             {isBn ? 'আমাদের:' : 'Us:'} {myTeamPts}
             {bidderTeamIdx === myTeamIdx ? `/${activeBid}` : ''}
@@ -746,8 +757,9 @@ export const TwentyNineGame: React.FC<Props> = ({
           <div className="flex justify-center pt-1">
             <button
               type="button"
+              disabled={settling}
               onClick={startBotMatch}
-              className="min-h-[44px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               {isBn ? 'নতুন ফ্রি পার্টনারশিপ রাউন্ড' : 'Play Free Partnership Hand'}

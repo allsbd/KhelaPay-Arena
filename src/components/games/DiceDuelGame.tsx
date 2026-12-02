@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
 import { Bot, Dices, Flag, RotateCcw, Trophy, Users } from 'lucide-react';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface DiceDuelGameProps {
   stake: number;
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: {
     payout: number;
@@ -61,21 +63,25 @@ const SEAT_BADGES = [
 
 const DiceFace: React.FC<{ value: number; rolling: boolean }> = ({ value, rolling }) => (
   <div
-    className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-[#fffefb] via-[#f4efe3] to-[#dcd3bf] border-2 border-amber-200/80 shadow-[inset_0_-5px_10px_rgba(120,113,108,0.35),inset_0_3px_5px_rgba(255,255,255,0.9),0_12px_22px_rgba(2,6,23,0.55)] flex items-center justify-center transition-all duration-150 ${
+    className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-[#ffffff] via-[#f6f0e1] to-[#d8ccb2] border-2 border-amber-200/90 shadow-[inset_0_-6px_10px_rgba(120,100,70,0.4),inset_0_3px_5px_rgba(255,255,255,0.95),0_14px_24px_rgba(2,6,23,0.6)] p-1.5 flex items-center justify-center transition-all duration-150 ${
       rolling ? 'scale-90 rotate-12 opacity-85' : 'scale-100 rotate-0'
     }`}
   >
-    <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-sm">
-      {(PIP_POSITIONS[value] || PIP_POSITIONS[1]).map(([cx, cy], idx) => (
-        <circle
-          key={idx}
-          cx={cx}
-          cy={cy}
-          r={value === 1 ? '12' : '9.2'}
-          fill={value === 1 ? '#be123c' : '#0f172a'}
-        />
-      ))}
-    </svg>
+    <div className="w-full h-full rounded-xl border border-stone-300/60 bg-gradient-to-br from-[#fffdf8] to-[#efe6d2] flex items-center justify-center shadow-inner">
+      <svg viewBox="0 0 100 100" className="w-full h-full">
+        {(PIP_POSITIONS[value] || PIP_POSITIONS[1]).map(([cx, cy], idx) => (
+          <g key={idx}>
+            <circle cx={cx} cy={cy - 1} r={value === 1 ? '13.5' : '10'} fill="rgba(255,255,255,0.65)" />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={value === 1 ? '12.5' : '9.4'}
+              fill={value === 1 || value === 6 ? '#be123c' : '#0f172a'}
+            />
+          </g>
+        ))}
+      </svg>
+    </div>
   </div>
 );
 
@@ -84,6 +90,7 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 1,
+  userBalance,
   multiplayer,
   onFinishRound
 }) => {
@@ -474,7 +481,8 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
               {isBn ? `রাউন্ড ${activeRound}/${activeMaxRounds}` : `Round ${activeRound}/${activeMaxRounds}`}
             </span>
           </div>
-          <div className="flex items-center gap-3 text-xs font-mono text-emerald-100/80 tabular-nums">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-emerald-100/80 tabular-nums">
+            <GameBalanceBadge balance={userBalance} lang={lang} />
             <span>
               {isMp
                 ? isBn ? `পট: ৳${mpRoom?.totalPot.toFixed(2)}` : `Pot: ৳${mpRoom?.totalPot.toFixed(2)}`
@@ -500,20 +508,21 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
         </div>
 
         <div className="p-6 sm:p-8 space-y-6">
-          {/* Dice Stage */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-6 p-6 rounded-2xl bg-black/30 border border-amber-300/20 shadow-inner">
-            <div className="flex items-center gap-5">
+          {/* Stitched Felt & Leather Dice Pit */}
+          <div className="relative flex flex-col sm:flex-row items-center justify-between gap-6 p-6 rounded-2xl bg-[radial-gradient(ellipse_at_center,#0b5d44_0%,#043627_100%)] border-2 border-amber-300/35 shadow-[inset_0_8px_28px_rgba(0,0,0,0.6)]">
+            <div className="pointer-events-none absolute inset-2 rounded-xl border border-dashed border-amber-200/25" />
+            <div className="flex items-center gap-5 relative z-10">
               <DiceFace value={activeDice[0]} rolling={rolling} />
               <DiceFace value={activeDice[1]} rolling={rolling} />
             </div>
-            <div className="text-center sm:text-right space-y-1">
-              <div className="text-xs text-slate-400">
+            <div className="text-center sm:text-right space-y-1 relative z-10">
+              <div className="text-xs text-amber-200/80 uppercase tracking-wider font-semibold">
                 {isBn ? 'দুই ছক্কার যোগফল' : 'Current Roll Sum'}
               </div>
-              <div className="text-4xl font-mono font-bold tabular-nums text-white">
+              <div className="text-4xl font-mono font-bold tabular-nums text-white drop-shadow">
                 {activeDice[0] + activeDice[1]}
               </div>
-              <div className="text-xs text-emerald-400 font-medium">{statusLine}</div>
+              <div className="text-xs text-emerald-300 font-medium">{statusLine}</div>
             </div>
           </div>
 
@@ -607,28 +616,30 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
             {activeZone.mult.toFixed(2)}x
           </span>
         </div>
-        <div className="text-xs font-mono text-emerald-100/80 tabular-nums">
-          {isBn ? `স্টেক: ৳${stake}` : `Stake: ৳${stake}`}
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-emerald-100/80 tabular-nums">
+          <GameBalanceBadge balance={userBalance} lang={lang} />
+          <span>{isBn ? `স্টেক: ৳${stake}` : `Stake: ৳${stake}`}</span>
         </div>
       </div>
 
       <div className="p-6 sm:p-8 space-y-6">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-6 p-6 rounded-2xl bg-black/30 border border-amber-300/20 shadow-inner">
-          <div className="flex items-center gap-5">
+        <div className="relative flex flex-col sm:flex-row items-center justify-between gap-6 p-6 rounded-2xl bg-[radial-gradient(ellipse_at_center,#0b5d44_0%,#043627_100%)] border-2 border-amber-300/35 shadow-[inset_0_8px_28px_rgba(0,0,0,0.6)]">
+          <div className="pointer-events-none absolute inset-2 rounded-xl border border-dashed border-amber-200/25" />
+          <div className="flex items-center gap-5 relative z-10">
             <DiceFace value={dice[0]} rolling={rolling} />
             <DiceFace value={dice[1]} rolling={rolling} />
           </div>
-          <div className="text-center sm:text-right space-y-1">
-            <div className="text-xs text-slate-400">
+          <div className="text-center sm:text-right space-y-1 relative z-10">
+            <div className="text-xs text-amber-200/80 uppercase tracking-wider font-semibold">
               {isBn ? 'দুই ছক্কার যোগফল' : 'Total Dice Sum'}
             </div>
-            <div className="text-4xl font-mono font-bold tabular-nums text-white">
+            <div className="text-4xl font-mono font-bold tabular-nums text-white drop-shadow">
               {dice[0] + dice[1]}
             </div>
             {lastResult && (
               <div
                 className={`text-sm font-mono font-semibold tabular-nums ${
-                  lastResult.won ? 'text-emerald-400' : 'text-rose-400'
+                  lastResult.won ? 'text-emerald-300' : 'text-rose-300'
                 }`}
               >
                 {lastResult.won
@@ -644,7 +655,7 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
         </div>
 
         <div className="space-y-2">
-          <div className="text-xs font-medium text-slate-400">
+          <div className="text-xs font-semibold uppercase tracking-wider text-amber-200/80">
             {isBn ? 'টার্গেট জোন নির্বাচন করুন:' : 'Select Prediction Zone:'}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -654,14 +665,14 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
                 type="button"
                 disabled={rolling || busy}
                 onClick={() => setZone(z.id)}
-                className={`p-3 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer disabled:opacity-50 ${
                   zone === z.id
-                    ? 'bg-emerald-600/20 border-emerald-500 text-white'
-                    : 'bg-slate-950/50 border-slate-800 text-slate-300 hover:border-slate-600'
+                    ? 'bg-amber-400/20 border-amber-300 text-white shadow-[0_6px_16px_rgba(251,191,36,0.2)]'
+                    : 'bg-black/30 border-amber-200/20 text-emerald-50/85 hover:border-amber-300/50'
                 }`}
               >
-                <div className="text-xs font-semibold">{isBn ? z.labelBn : z.label}</div>
-                <div className="font-mono text-xs text-emerald-400 mt-1 tabular-nums">
+                <div className="text-xs font-bold">{isBn ? z.labelBn : z.label}</div>
+                <div className="font-mono text-xs text-amber-300 font-bold mt-1 tabular-nums">
                   {z.mult.toFixed(2)}x · {z.sub}
                 </div>
               </button>

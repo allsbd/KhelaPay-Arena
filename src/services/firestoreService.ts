@@ -19,6 +19,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { extractTimestampMillis } from '../utils/offlineCache';
+import { encodeFirestoreGameState, normalizeGameRoom } from '../utils/firestoreSafe';
 import {
   calculateCommissionSplit,
   GAME_CATALOG,
@@ -990,6 +991,67 @@ export async function lockGameEntryStake(params: {
     }
 
     return { sessionId, balanceAfter };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+    throw error;
+  }
+}
+
+export async function deductTeenPattiBet(params: {
+  uid: string;
+  username: string;
+  sessionId: string;
+  amount: number;
+  label: string;
+}): Promise<{ balanceAfter: number }> {
+  const { uid, username, sessionId, amount, label } = params;
+  const cleanAmount = Number(Math.max(0, Math.min(50000, amount)).toFixed(2));
+  if (cleanAmount <= 0) {
+    const uSnap = await getDoc(doc(db, 'users', uid));
+    const u = uSnap.exists() ? (uSnap.data() as UserProfile) : null;
+    return { balanceAfter: u?.balance || 0 };
+  }
+
+  const userRef = doc(db, 'users', uid);
+  const txId = makeId('tpb');
+
+  try {
+    let balanceAfter = 0;
+    await runTransaction(db, async (trx) => {
+      const uSnap = await trx.get(userRef);
+      if (!uSnap.exists()) throw new Error('User profile not found');
+      const u = uSnap.data() as UserProfile;
+      if (u.status !== 'active') throw new Error('Account is blocked');
+      if (u.balance < cleanAmount) {
+        throw new Error(`পর্যাপ্ত ব্যালেন্স নেই (প্রয়োজন ৳${cleanAmount}, আছে ৳${u.balance.toFixed(2)})`);
+      }
+
+      const balanceBefore = u.balance;
+      balanceAfter = Number((u.balance - cleanAmount).toFixed(2));
+
+      trx.update(userRef, {
+        balance: balanceAfter,
+        updatedAt: serverTimestamp()
+      });
+
+      trx.set(doc(db, 'transactions', txId), {
+        txId,
+        userId: uid,
+        username: username.slice(0, 30),
+        type: 'game_entry',
+        amount: cleanAmount,
+        gateway: 'wallet',
+        referenceId: sessionId,
+        status: 'completed',
+        balanceBefore,
+        balanceAfter,
+        note: `Teen Patti Classic · ${label} (-৳${cleanAmount})`.slice(0, 240),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+
+    return { balanceAfter };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
     throw error;
@@ -2444,7 +2506,7 @@ export function subscribeAllGameRooms(onUpdate: (rooms: GameRoom[]) => void): ()
   return onSnapshot(
     q,
     (snap) => {
-      onUpdate(snap.docs.map((d) => d.data() as GameRoom));
+      onUpdate(snap.docs.map((d) => normalizeGameRoom(d.data() as GameRoom)));
     },
     (err) => {
       handleFirestoreError(err, OperationType.LIST, 'gameRooms');
@@ -2734,7 +2796,7 @@ export async function joinMultiplayerRoomById(roomId: string, player: UserProfil
       if (!rSnap.exists()) throw new Error('Match room not found.');
       if (!uSnap.exists()) throw new Error('User profile not found.');
 
-      const room = rSnap.data() as GameRoom;
+      const room = normalizeGameRoom(rSnap.data() as GameRoom);
       const uData = uSnap.data() as UserProfile;
 
       if (room.playerUids.includes(uData.uid)) {
@@ -2936,7 +2998,7 @@ export async function startMultiplayerRoom(
         throw new Error('At least 2 players are needed to start. Invite a friend or fill empty seats with Bots.');
       }
 
-      const initialGameState = initialGameStateBuilder(seats);
+      const initialGameState = encodeFirestoreGameState(initialGameStateBuilder(seats));
       const totalPot = Number((room.stake * room.playerUids.length).toFixed(2));
 
       trx.update(roomRef, {
@@ -2977,7 +3039,7 @@ export async function submitMultiplayerMove(
       if (room.turnSeq !== expectedTurnSeq) return;
 
       trx.update(roomRef, {
-        gameState: nextGameState,
+        gameState: encodeFirestoreGameState(nextGameState),
         turnSeat: nextTurnSeat,
         turnSeq: expectedTurnSeq + 1,
         updatedAt: serverTimestamp()
@@ -3048,7 +3110,7 @@ export async function completeMultiplayerRoom(params: {
         winnerSeatIndex: winnerSeat.seatIndex,
         winnerPayout,
         turnSeq: room.turnSeq + 1,
-        gameState: finalGameState,
+        gameState: encodeFirestoreGameState(finalGameState),
         updatedAt: serverTimestamp()
       });
 
@@ -3181,7 +3243,7 @@ export async function completeMultiplayerRoom(params: {
 export async function forfeitMultiplayerRoom(roomId: string, actorUid: string): Promise<void> {
   const roomSnap = await getDoc(doc(db, 'gameRooms', roomId));
   if (!roomSnap.exists()) return;
-  const room = roomSnap.data() as GameRoom;
+  const room = normalizeGameRoom(roomSnap.data() as GameRoom);
   if (room.status !== 'playing') return;
 
   const existingForfeits = Array.isArray(room.gameState?.forfeitedUids)

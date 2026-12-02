@@ -127,210 +127,210 @@ export const translations = {
       voiceNarrating: 'ভয়েস গাইড',
       cards21: {
         name: 'রয়্যাল ২১ কার্ড ডুয়েল',
-        desc: 'ডিলারের বিরুদ্ধে কৌশলগত ২১ পয়েন্টের কার্ড গেম। জিতলে ২x এবং ন্যাচারাল ২১-এ ২.৫x পেআউট।',
+        desc: 'ক্যাসিনো টেবিলে ডিলারের বিরুদ্ধে ২১ পয়েন্টের কার্ড লড়াই। জিতলে ২x এবং ন্যাচারাল ২১-এ ২.৫x পেআউট।',
         tutorial: {
           steps: [
-            'স্টেক নির্বাচন করে "Deal Cards" বাটনে ক্লিক করুন—আপনি ও ডিলার ২টি করে কার্ড পাবেন।',
-            'মোট পয়েন্ট ২১-এর কাছাকাছি রাখতে "Hit" দিয়ে নতুন কার্ড নিন অথবা "Stand" দিয়ে থামুন।',
-            'Ace (A) ১ বা ১১ পয়েন্ট, J/Q/K ১০ পয়েন্ট হিসেবে গণনা হয়; ২১ ছাড়ালে রাউন্ড হারবেন।',
-            'ডিলার অন্তত ১৭ পয়েন্ট পর্যন্ত কার্ড টানবে—ডিলারের চেয়ে বেশি পয়েন্ট বা ন্যাচারাল ২১ পেলে জিতবেন।'
+            'টেবিলে প্রবেশ করলেই স্বয়ংক্রিয়ভাবে আপনি ও ডিলার ২টি করে কার্ড পেয়ে যাবেন।',
+            'হাতের মোট পয়েন্ট ২১-এর কাছাকাছি রাখতে "Hit" দিয়ে নতুন কার্ড নিন অথবা "Stand" চেপে থামুন।',
+            'Ace (A) ১ বা ১১ পয়েন্ট, J/Q/K ১০ পয়েন্ট এবং ২–১০ স্বাভাবিক মান; ২১ অতিক্রম করলেই বাস্ট হয়ে রাউন্ড হারবেন।',
+            'ডিলার অন্তত ১৭ পয়েন্ট পর্যন্ত কার্ড টানবে—ডিলারের চেয়ে বেশি পয়েন্ট পেলে ২x এবং ন্যাচারাল ২১ পেলে ২.৫x পেআউট পাবেন।'
           ],
           tip: 'প্রথম ২ কার্ডেই ২১ হলে ২.৫x ন্যাচারাল বোনাস পাবেন; ডিলারের খোলা কার্ড ছোট (৪–৬) হলে ১৭+ এ স্ট্যান্ড করা নিরাপদ।'
         }
       },
       treasureGrid: {
         name: 'এমারেল্ড ভল্ট গ্রিড',
-        desc: '৫x৫ গ্রিড থেকে বিপদ এড়িয়ে এমারেল্ড খুঁজুন। প্রতি পদক্ষেপে মাল্টিপ্লায়ার বাড়বে ও ক্যাশআউট করতে পারবেন।',
+        desc: '৫x৫ গ্রিড থেকে মাইন এড়িয়ে এমারেল্ড ক্রিস্টাল খুঁজুন। প্রতি ক্লিকে মাল্টিপ্লায়ার বাড়ে ও যেকোনো সময় ক্যাশআউট করুন।',
         tutorial: {
           steps: [
-            'রাউন্ড শুরুর আগে গ্রিডে কতটি মাইন (বিপদ) থাকবে তা নির্বাচন করে "Start" চাপুন।',
-            '৫x৫ গ্রিডের নিরাপদ ঘরে ক্লিক করে এমারেল্ড রত্ন সংগ্রহ করুন—প্রতিটি রত্নে মাল্টিপ্লায়ার বাড়বে।',
-            'যেকোনো সময় "Cash Out" বাটনে ক্লিক করে বর্তমান মাল্টিপ্লায়ার অনুযায়ী পুরস্কার নিয়ে নিতে পারবেন।',
-            'ভুলবশত মাইন ঘরে ক্লিক করলে রাউন্ড সাথে সাথেই শেষ হয়ে যাবে।'
+            'উপরে হ্যাজার্ড কাউন্ট (৩, ৪ বা ৬ মাইন) বেছে নিন এবং সরাসরি গ্রিডের যেকোনো টাইল ক্লিক করে খেলা শুরু করুন।',
+            'প্রতিটি নিরাপদ এমারেল্ড ক্রিস্টালে মাল্টিপ্লায়ার বৃদ্ধি পাবে এবং ক্যাশআউটের মান বাড়বে।',
+            'যেকোনো সময় "ক্যাশআউট" বাটনে ক্লিক করে বর্তমান মাল্টিপ্লায়ার অনুযায়ী জয়ী অর্থ নিরাপদে সংগ্রহ করুন।',
+            'লুকানো মাইনে ক্লিক করলে তাৎক্ষণিকভাবে রাউন্ড সমাপ্ত হবে এবং বাজি বাজেয়াপ্ত হবে।'
           ],
-          tip: 'কম মাইন নিলে ঝুঁকি কমে, আর বেশি মাইন নিলে প্রতিটি নিরাপদ ঘরে দ্রুত মাল্টিপ্লায়ার বাড়ে।'
+          tip: 'কম মাইনে ঝুঁকি কম থাকে, আর বেশি মাইনে প্রতি ক্লিকে মাল্টিপ্লায়ার অত্যন্ত দ্রুত গতিতে বৃদ্ধি পায়।'
         }
       },
       mosaic2048: {
         name: 'টাইল ২০৪৮ ক্ল্যাশ',
-        desc: 'টাইল মিলিয়ে স্কোর বাড়ান। ৫১২+ স্কোরে ১.২x, ১২০০+ স্কোরে ১.৬x এবং ২৫০০+ স্কোরে ২.২x পুরস্কার।',
+        desc: 'টাইল মিলিয়ে ২০৪৮ স্কোর গড়ুন। ৫১২+ স্কোরে ১.২x, ১২০০+ স্কোরে ১.৬x এবং ২৫০০+ স্কোরে ২.২x পুরস্কার।',
         tutorial: {
           steps: [
-            'কিবোর্ডের Arrow কী বা অন-স্ক্রিন দিকনির্দেশক বাটন দিয়ে সব টাইল একসাথে স্লাইড করুন।',
+            'মোবাইল স্ক্রিনে সোয়াইপ (Swipe) করে অথবা কিবোর্ডের Arrow কী / অন-স্ক্রিন বাটন দিয়ে টাইলগুলো একসাথে স্লাইড করুন।',
             'সমান সংখ্যার দুটি টাইল ধাক্কা খেলে যুক্ত হয়ে দ্বিগুণ মানের টাইল ও স্কোর তৈরি করে।',
             '৫১২+ স্কোরে ১.২x, ১২০০+ স্কোরে ১.৬x এবং ২৫০০+ স্কোরে ২.২x পেআউট টায়ার আনলক হয়।',
-            'টার্গেট স্কোরে পৌঁছে ক্যাশআউট করুন অথবা বোর্ডে আর কোনো চাল না থাকা পর্যন্ত খেলুন।'
+            'টার্গেট স্কোরে পৌঁছানোর পর "স্কোর সাবমিট ও সেটল" চাপুন অথবা আর কোনো চাল না থাকা পর্যন্ত বড় স্কোরের চেষ্টা করুন।'
           ],
-          tip: 'সবচেয়ে বড় টাইলটি বোর্ডের যেকোনো এক কোণে ধরে রাখলে বড় সংখ্যা মেলানো অনেক সহজ হয়।'
+          tip: 'বড় টাইলটি বোর্ডের যেকোনো এক কোণে ধরে রেখে প্রান্ত বরাবর সংখ্যা সাজালে বড় স্কোরে পৌঁছানো সহজ হয়।'
         }
       },
       speedBlitz: {
         name: 'স্পিড ম্যাথ ও লজিক ব্লিটজ',
-        desc: '৩০ সেকেন্ডে দ্রুত সঠিক উত্তর দিয়ে স্ট্রিক মাল্টিপ্লায়ার জিতুন। ৬০০+ স্কোরে ১.৮x এবং ১০০০+ এ ২.৫x।',
+        desc: '৩০ সেকেন্ডে দ্রুত গাণিতিক উত্তর দিন। কিবোর্ডের ১-৪ বা টাচ ব্যবহার করে ৬০০+ এ ১.৮x ও ১০০০+ এ ২.৫x জিতুন।',
         tutorial: {
           steps: [
-            '"Start" চাপলেই ৩০ সেকেন্ডের কাউন্টডাউন ও দ্রুত গাণিতিক প্রশ্ন শুরু হবে।',
-            'চারটি অপশন থেকে দ্রুত সঠিক উত্তরটি বেছে নিন—প্রতি সঠিক উত্তরে স্কোর ও স্ট্রিক বাড়বে।',
-            'টানা সঠিক উত্তর দিলে স্ট্রিক বোনাস যোগ হয়; ভুল উত্তরে স্ট্রিক শূন্যে নামে ও ৩০ পয়েন্ট কাটা যায়।',
-            'সময় শেষে ৬০০+ স্কোরে ১.৮x এবং ১০০০+ স্কোরে ২.৫x পুরস্কার পাবেন।'
+            'রাউন্ড শুরুর সাথে সাথেই ৩০ সেকেন্ডের দ্রুত গাণিতিক কাউন্টডাউন শুরু হয়ে যাবে।',
+            '৪টি অপশন থেকে দ্রুত সঠিক উত্তরটি স্পর্শ করুন অথবা কিবোর্ডের ১, ২, ৩, ৪ বাটন চাপুন।',
+            'টানা সঠিক উত্তরে স্ট্রিক বোনাস যুক্ত হয় (প্রতি প্রশ্নে সর্বোচ্চ ১৮০ পয়েন্ট পর্যন্ত); ভুল উত্তরে স্ট্রিক শূন্যে নামে ও ৩০ পয়েন্ট কাটা যায়।',
+            'সময় শেষে ৬০০+ স্কোরে ১.৮x এবং ১০০০+ স্কোরে ২.৫x পুরস্কার পেআউট পাবেন।'
           ],
           tip: 'তাড়াহুড়োয় ভুল না করে টানা ৫টি সঠিক উত্তরের স্ট্রিক ধরে রাখলে প্রতি প্রশ্নে ১৮০ পয়েন্ট পাওয়া যায়।'
         }
       },
       memoryFlip: {
         name: 'প্যাটার্ন মেমোরি ম্যাট্রিক্স',
-        desc: '৪x৪ বোর্ডের সবগুলো জোড়া দ্রুত মেলাতে পারলে ২.২x পর্যন্ত পুরস্কার। কম চালে বেশি স্কোর গড়ুন।',
+        desc: '৪x৪ বোর্ডের ১৬টি কার্ড থেকে ৮ জোড়া রত্ন দ্রুত মেলান। কম চালে সম্পূর্ণ বোর্ড ক্লিয়ার করে ২.২x পর্যন্ত জিতুন।',
         tutorial: {
           steps: [
-            '"Start" ক্লিক করে ৪x৪ গ্রিডের ১৬টি কার্ডের মধ্যে ৮টি আইকন জোড়া মিলানো শুরু করুন।',
+            '৪x৪ গ্রিডে ১৬টি কার্ড মুখ-ঢাকা অবস্থায় সাজানো থাকে—সরাসরি কার্ডে ক্লিক করে খেলা শুরু করুন।',
             'একবারে দুটি করে কার্ড উল্টে আইকনের অবস্থান মনে রাখুন; মিললে কার্ড দুটি খোলা থাকবে।',
-            'মোট ১২ বা কম চালে সব জোড়া মেলালে ২.২x, ১৬ চালের মধ্যে ১.৬x এবং ২০ চালের মধ্যে ১.২x পাবেন।',
-            'টানা জোড়া মেলালে অতিরিক্ত স্ট্রিক বোনাস স্কোর যোগ হয়।'
+            '১২ বা কম চালে সব জোড়া মেলালে ২.২x, ১৬ চালের মধ্যে ১.৬x এবং ২০ চালের মধ্যে ১.২x পেআউট পাবেন।',
+            'টানা নির্ভুল জোড়া মেলালে অতিরিক্ত স্ট্রিক বোনাস স্কোর জমা হয়।'
           ],
-          tip: 'প্রথম কয়েক চালে নির্দিষ্ট সারি ধরে কার্ড দেখলে পরবর্তী জোড়াগুলো দ্রুত মেলানো যায়।'
+          tip: 'প্রথম কয়েক চালে নির্দিষ্ট সারি ধরে কার্ড দেখলে পরবর্তী জোড়াগুলো দ্রুত মনে রাখা ও মেলানো যায়।'
         }
       },
       diceDuel: {
         name: 'ট্যাকটিক্যাল ডাইস ডুয়েল',
-        desc: 'দুটি ছক্কার যোগফল অনুমান করুন—নিম্ন (২-৬), লাকি ৭ (৩.৫x), উচ্চ (৮-১২) বা জোড়/বিজোড় কৌশল বেছে নিন।',
+        desc: 'সোলো মোডে জোনে বাজি ধরুন (Lucky 7-এ ৩.৫x) অথবা ২-৪ প্লেয়ার ব্যাটেল মোডে ৩ রাউন্ডের লড়াইয়ে সম্পূর্ণ পট জিতুন।',
         tutorial: {
           steps: [
-            'দুটি ছক্কার যোগফলের জন্য ৫টি জোনের যেকোনো একটি নির্বাচন করুন: Low (২–৬), Lucky 7, High (৮–১২), Even বা Odd।',
-            'প্রতিটি জোনের পাশে জয়ের সম্ভাবনা ও মাল্টিপ্লায়ার (যেমন Lucky 7-এ ৩.৫x) স্পষ্টভাবে দেখা যাবে।',
-            '"Roll Dice" বাটনে ক্লিক করে দুটি ছক্কা ঘোরান।',
-            'যোগফল আপনার নির্বাচিত জোনের মধ্যে পড়লে তাৎক্ষণিকভাবে পেআউট ওয়ালেটে যোগ হবে।'
+            'সোলো মোডে ৫টি প্রিডিকশন জোনের যেকোনো একটি বেছে নিন: Low (২–৬), Lucky 7 (৩.৫x), High (৮–১২), Even বা Odd।',
+            '"ডাইস রোল করুন" চাপলে দুটি ছক্কা ঘুরবে—যোগফল আপনার জোনে পড়লে তৎক্ষণাৎ পেআউট পাবেন।',
+            '২–৪ প্লেয়ার ব্যাটেল মোডে সবাই ক্রমানুসারে ৩ রাউন্ড ডাইস রোল করবেন।',
+            '৩ রাউন্ড শেষে যার মোট স্কোর সর্বোচ্চ হবে তিনি সম্পূর্ণ টেবিল পট ও প্রাইজমানি জিতবেন।'
           ],
-          tip: 'স্থিতিশীল জয়ের জন্য Even/Odd বা Low/High, আর বড় মাল্টিপ্লায়ারের জন্য Lucky 7 বেছে নিতে পারেন।'
+          tip: 'সোলো মোডে Even/Odd বা Low/High হলো নিরাপদ পছন্দ, আর বড় মাল্টিপ্লায়ারের জন্য Lucky 7 আদর্শ।'
         }
       },
       colorReflex: {
         name: 'ক্রোমা রিফ্লেক্স স্প্রিন্ট',
-        desc: '২৫ সেকেন্ডে লেখার রঙ (কালার ইঙ্ক) চিহ্নিত করুন। স্ট্রিক ধরে রেখে ৫৫০+ এ ১.৭x ও ৯০০+ এ ২.৪x জিতুন।',
+        desc: '২৫ সেকেন্ডে লেখার কালির রঙ (ইঙ্ক) চিহ্নিত করুন। কিবোর্ডের ১-৪ বা বাটনে ৫৫০+ এ ১.৭x ও ৯০০+ এ ২.৪x জিতুন।',
         tutorial: {
           steps: [
-            '"Start" চাপার পর ২৫ সেকেন্ডের মধ্যে স্ক্রিনে রঙের নাম ভিন্ন রঙের কালিতে দেখা যাবে।',
-            'শব্দটি কী লেখা আছে তা নয়—লেখাটি কোন রঙের কালিতে (Ink Color) আছে সেই বাটনে ক্লিক করুন।',
-            'সঠিক উত্তরে স্ট্রিক ও পয়েন্ট বাড়বে; ভুল হলে স্ট্রিক ভেঙে যাবে।',
-            'সময় শেষে ৫৫০+ স্কোরে ১.৭x এবং ৯০০+ স্কোরে ২.৪x পেআউট পাবেন।'
+            '২৫ সেকেন্ডের কাউন্টডাউনে স্ক্রিনে রঙের নাম ভিন্ন কালিতে ফুটে উঠবে।',
+            'শব্দটি কী লেখা আছে তা উপেক্ষা করুন—লেখাটির কালির রঙ (Ink Color) অনুযায়ী বাটন বা কিবোর্ডের ১–৪ চাপুন।',
+            'সঠিক রঙে স্ট্রিক ও পয়েন্ট দ্রুত বাড়বে; ভুল রঙে চাপলে স্ট্রিক শূন্য হবে এবং ৪০ পয়েন্ট কাটা যাবে।',
+            'সময় শেষে ৫৫০+ স্কোরে ১.৭x এবং ৯০০+ স্কোরে ২.৪x পেআউট পুরস্কার পাবেন।'
           ],
-          tip: 'শব্দ পড়ার বদলে শুধু বর্ণের রঙের দিকে ফোকাস করলে ভুল হওয়ার ঝুঁকি কমে।'
+          tip: 'শব্দ পড়ার বদলে কেবল বর্ণের রঙের দিকে দৃষ্টি নিবদ্ধ রাখলে ব্রেন কনফিউশন এড়িয়ে দ্রুত সঠিক উত্তর দেওয়া যায়।'
         }
       },
       ludoArena: {
         name: 'রয়্যাল লুডু ক্লাসিক',
-        desc: 'ক্লাসিক ১৫x১৫ লুডু বোর্ডে বট প্রতিপক্ষের বিরুদ্ধে গুটি চালান, বিপক্ষের গুটি কাটুন এবং জিতলে ২.২x–২.৮x পেআউট পান।',
+        desc: 'ক্লাসিক ১৫x১৫ বোর্ডে ২-গুটি (২.২x) বা ৪-গুটি (২.৮x) মোডে খেলুন। বিপক্ষের গুটি কাটুন ও কেন্দ্রে পৌঁছে জয়ী হন।',
         tutorial: {
           steps: [
-            '২-গুটি (২.২x) অথবা ৪-গুটি (২.৮x) মোড বেছে নিয়ে "Start" চাপুন।',
-            'বেজ থেকে গুটি বের করতে ছক্কায় ৬ তুলুন এবং হাইলাইট করা গুটিতে ক্লিক করে এগিয়ে যান।',
-            'তারকাচিহ্নিত নিরাপদ ঘর ছাড়া অন্য ঘরে বটের গুটির ওপর পড়লে সেটি কেটে বেজে ফেরত পাঠাতে ও বোনাস চাল পেতে পারেন।',
-            'বটের আগে নিজের সব গুটি কেন্দ্রের হোমে পৌঁছে দিতে পারলেই ম্যাচ জিতবেন।'
+            'উপরে ২-গুটি (২.২x ফাস্ট) অথবা ৪-গুটি (২.৮x ক্লাসিক) মোড বেছে নিয়ে সরাসরি ডাইসে ক্লিক করে খেলা শুরু করুন।',
+            'বেজ থেকে গুটি বের করতে ছক্কায় ৬ তুলতে হবে; চাল অনুযায়ী হাইলাইট করা উজ্জ্বল গুটিতে ট্যাপ করুন।',
+            'তারকাচিহ্নিত নিরাপদ ঘর ছাড়া অন্য ঘরে বটের গুটির ওপর পড়লে তা কেটে বেজে ফেরত যাবে ও বোনাস চাল পাবেন।',
+            'বট প্রতিপক্ষের আগে নিজের সব গুটি কেন্দ্রের হোমে পৌঁছাতে পারলেই ম্যাচ ও সম্পূর্ণ পেআউট জিতবেন।'
           ],
-          tip: 'তারকাচিহ্নিত নিরাপদ ঘরে গুটি রাখলে প্রতিপক্ষের কাটার ভয় থাকে না।'
+          tip: 'তারকাচিহ্নিত নিরাপদ ঘরে গুটি রাখলে প্রতিপক্ষ কাটতে পারে না; ঝুঁকিপূর্ণ স্থানে গুটি একা ফেলে রাখবেন না।'
         }
       },
       sholoGuti: {
         name: '১৬ গুটি (ষোল গুটি) স্ট্র্যাটেজি',
-        desc: 'বাংলার ঐতিহ্যবাহী ৩৭-পয়েন্টের ১৬ গুটি বোর্ড। চেইন জাম্পে প্রতিপক্ষের গুটি খেয়ে জিতলে ২.৪x পুরস্কার।',
+        desc: 'বাংলার ঐতিহ্যবাহী ৩৭-পয়েন্টের ১৬ গুটি বোর্ড। রেখা বরাবর চাল ও চেইন জাম্পে প্রতিপক্ষের গুটি খেয়ে ২.৪x জিতুন।',
         tutorial: {
           steps: [
             'বোর্ডের নিচের ১৬টি সবুজ গুটি আপনার; একটি গুটি সিলেক্ট করে রেখা বরাবর পাশের খালি বিন্দুতে সরান।',
-            'প্রতিপক্ষের গুটির ঠিক পরের বিন্দু খালি থাকলে সরাসরি লাফ (Jump) দিয়ে গুটিটি কেটে ফেলতে পারবেন।',
-            'একটি গুটি দিয়ে পরপর একাধিক কাটার সুযোগ থাকলে এক চালেই চেইন জাম্প চালিয়ে যান।',
-            'প্রতিপক্ষের সব গুটি শেষ করলে বা তাদের কোনো বৈধ চাল না থাকলে আপনি ২.৪x পুরস্কার জিতবেন।'
+            'প্রতিপক্ষের গুটির ঠিক পেছনের বিন্দু খালি থাকলে লাফ (Jump) দিয়ে গুটিটি কেটে ফেলতে পারবেন।',
+            'কাটার সুযোগ থাকলে গুটির চারপাশে সোনালী রিং নির্দেশিত হবে; পরপর কাটার সুযোগ থাকলে এক চালেই চেইন জাম্প চলবে।',
+            'প্রতিপক্ষের সব ১৬টি গুটি নিঃশেষ করলে অথবা প্রতিপক্ষকে চালহীন (Block) করতে পারলে ২.৪x পুরস্কার জিতবেন।'
           ],
-          tip: 'কেন্দ্রের ৫x৫ গ্রিডের নিয়ন্ত্রণ ধরে রাখলে একাধিক দিকে চেইন জাম্পের সুযোগ তৈরি হয়।'
+          tip: 'কেন্দ্রের ৫x৫ পয়েন্টের নিয়ন্ত্রণ ধরে রাখলে চতুর্দিকে একাধিক চেইন জাম্পের চমৎকার সুযোগ তৈরি হয়।'
         }
       },
       carromClash: {
         name: 'ক্যারম স্ট্রাইক ক্ল্যাশ',
-        desc: 'রিয়েল ফিজিক্স ক্যারম বোর্ডে স্ট্রাইকার দিয়ে সাদা গুটি ও কুইন পকেট করুন। ম্যাচ জিতলে ২.৩x পেআউট।',
+        desc: 'রিয়েল ফিজিক্স বোর্ডে প্রি-সেট এইম বা ড্র্যাগ করে স্ট্রাইক করুন। ৫টি সাদা গুটি ও কুইন পকেট করে ২.৩x জিতুন।',
         tutorial: {
           steps: [
-            'প্রতিটি চালে ২০ সেকেন্ড সময় পাবেন—বেজলাইনে স্লাইডার বা বোর্ডে ক্লিক করে স্ট্রাইকারের অবস্থান ঠিক করুন।',
-            'বোর্ডে স্ট্রাইকার টেনে (Drag) অথবা নিচের কোণ ও পাওয়ার কন্ট্রোল দিয়ে লক্ষ্য ও শক্তি নির্ধারণ করে শট নিন।',
-            'আপনার লক্ষ্য সব সাদা গুটি পকেট করা; লাল কুইন পকেট করলে পরের বা একই শটে একটি সাদা গুটি দিয়ে কভার করতে হবে।',
-            'বটের সব কালো গুটি শেষ হওয়ার আগেই সব সাদা গুটি ও কভার করা কুইন পকেট করলে ২.৩x জয়।'
+            'বেজলাইনে স্ট্রাইকার বসিয়ে দ্রুত কোণ নির্বাচন (বাম, কেন্দ্র, ডান পকেট) ও পাওয়ার সেট করে স্ট্রাইক করুন।',
+            'বোর্ডে স্ট্রাইকার সরাসরি ড্র্যাগ করেও যেকোনো কোণে নিখুঁত শট নেওয়া যায়।',
+            'আপনার লক্ষ্য সব ৫টি সাদা গুটি পকেট করা; লাল কুইন পকেট করলে একই বা পরবর্তী শটে একটি সাদা গুটি দিয়ে কভার করতে হবে।',
+            'বটের সব কালো গুটি শেষ হওয়ার আগেই সব সাদা গুটি ও কভার করা কুইন পকেট করলে ২.৩x পেআউট জিতবেন।'
           ],
-          tip: 'একটি সাদা গুটি পকেট করলে বোনাস শট পাওয়া যায়—কুইন পকেট করার আগে সহজ সাদা গুটি কাছে রাখুন।'
+          tip: 'একটি সাদা গুটি পকেট করলে অতিরিক্ত বোনাস শট পাওয়া যায়—কুইন পকেটের আগে সহজ সাদা গুটি কাছে রাখুন।'
         }
       },
       snakesLadders: {
         name: 'সাপ-লুডু স্প্রিন্ট (১–১০০)',
-        desc: 'মই বেয়ে দ্রুত উপরে উঠুন আর সাপ এড়িয়ে সবার আগে ১০০ ঘরে পৌঁছান। জিতলে ২.০x পেআউট।',
+        desc: 'মই বেয়ে দ্রুত উপরে উঠুন আর সাপ এড়িয়ে সবার আগে ১০০ নম্বর ঘরে পৌঁছান। জিতলে ২.০x পেআউট।',
         tutorial: {
           steps: [
-            'আপনার চালে "Roll Dice" ক্লিক করে ছক্কার সংখ্যা অনুযায়ী বোর্ডে এগিয়ে যান।',
-            'মইয়ের গোড়ার ঘরে পৌঁছালে স্বয়ংক্রিয়ভাবে মইয়ের শীর্ষের ঘরে উঠে যাবেন।',
-            'সাপের মাথায় পড়লে লেজ বরাবর নিচের ঘরে নেমে যাবেন—সতর্ক থাকুন!',
+            'আপনার চালে "Roll Dice" বা ছক্কায় ক্লিক করে প্রাপ্ত সংখ্যা অনুযায়ী বোর্ডে এগিয়ে যান।',
+            'মইয়ের গোড়ায় পৌঁছালে স্বয়ংক্রিয়ভাবে মই বেয়ে শীর্ষে উঠে বড় দূরত্ব পার করে ফেলবেন।',
+            'সাপের মাথায় পড়লে লেজ বরাবর নিচে নেমে যেতে হবে—বিশেষ করে ৯৯ নম্বরের সাপটি এড়িয়ে চলুন।',
             'বট প্রতিপক্ষের আগে ঠিক ১০০ নম্বর ঘরে পৌঁছাতে পারলে ২.০x পেআউট জিতবেন।'
           ],
-          tip: '১০০ ঘরের কাছাকাছি পৌঁছালে বাকি দূরত্বের সমান বা তার কম সংখ্যা উঠলেই এগোনো যায়।'
+          tip: '১০০ ঘরের কাছাকাছি পৌঁছালে বাকি দূরত্বের সমান বা কম সংখ্যা উঠলেই এগোনো সম্ভব হয়।'
         }
       },
       rummy: {
         name: 'রামি রয়্যাল (১৩ কার্ড)',
-        desc: 'পিওর সিকোয়েন্স ও সেট সাজিয়ে সবার আগে ডিক্লেয়ার করুন। কম পয়েন্টের ডেডউড রেখে ২.৪x পর্যন্ত জিতুন।',
+        desc: 'ক্যাসিনো ওভাল টেবিলে ১৩টি কার্ড পিওর সিকোয়েন্স ও সেটে সাজান। ডেডউড কমিয়ে সবার আগে ডিক্লেয়ার করে ২.৪x জিতুন।',
         tutorial: {
           steps: [
-            'আপনার চালে খোলা ডিসকার্ড স্তূপ বা বদ্ধ ডেক থেকে ১টি কার্ড টানুন।',
-            'কার্ডগুলো ৩+ কার্ডের পিওর/ইমপিওর সিকোয়েন্স বা একই নম্বরের সেটে (Meld) সাজান।',
-            'হাতের অপ্রয়োজনীয় ১টি বড় পয়েন্টের কার্ড ডিসকার্ড করুন যাতে ডেডউড কমে।',
-            'সকল কার্ড বৈধ সেট/সিকোয়েন্সে (অন্তত ১টি পিওর সিকোয়েন্সসহ) মিলে গেলে "Declare" চাপুন।'
+            'টেবিলের সেন্টার স্টক বা খোলা ডিসকার্ড পাইল থেকে ১টি কার্ড টানুন এবং অপ্রয়োজনীয় ১টি কার্ড ডিসকার্ড করুন।',
+            'কার্ডগুলোকে অন্তত ১টি পিওর সিকোয়েন্স (একই স্যুটের পরপর ৩+ কার্ড, জোকার ছাড়া) এবং বৈধ সেট/সিকোয়েন্সে সাজান।',
+            'টেবিলের ওয়াইল্ড জোকার কার্ডকে যেকোনো সেটে পরিপূরক হিসেবে ব্যবহার করা যায়।',
+            'সকল কার্ড মিলে গেলে "ডিক্লেয়ার ও জয়" বাটনে ক্লিক করে টেবিল চ্যাম্পিয়ন হন এবং ২.৪x পর্যন্ত পেআউট পান।'
           ],
-          tip: 'প্রথমে একই স্যুটের ধারাবাহিক ৩টি কার্ড দিয়ে পিওর সিকোয়েন্স তৈরি করলে ডেডউড ঝুঁকি শূন্যে নামে।'
+          tip: 'শুরুতেই একই স্যুটের ৩টি কার্ড দিয়ে পিওর সিকোয়েন্স নিশ্চিত করলে প্রতিপক্ষ ডিক্লেয়ার করলেও পেনাল্টি সর্বনিম্ন থাকে।'
         }
       },
       teenPatti: {
-        name: 'তিন পাত্তি রয়্যাল',
-        desc: 'ক্লাসিক ৩-কার্ড ফ্ল্যাশ, ট্রেইল ও সিকোয়েন্স শোডাউন। Blind বা Seen চালে পট জিতে ২.৫x পর্যন্ত পান।',
+        name: 'তিন পাত্তি ক্লাসিক',
+        desc: 'বুট, ব্লাইন্ড, সীন চাল ও সাইড শো সহ আসল ৩-কার্ড তিন পাত্তি টেবিল। সেরা ৩-কার্ড হ্যান্ডে পট জিতে ২.৫x পান।',
         tutorial: {
           steps: [
-            'রাউন্ড শুরুতে প্রতিটি খেলোয়াড়ের হাতে ৩টি মুখ-ঢাকা কার্ড দেওয়া হয় এবং বুট পট জমা হয়।',
-            'কার্ড না দেখে "Blind" চাল দিতে পারেন অথবা "See Cards" চেপে কার্ড দেখে "Chaal" খেলতে পারেন।',
-            'শক্তিশালী হ্যান্ড (Trail > Pure Sequence > Sequence > Color > Pair > High) তৈরি হলে পট বাড়ান।',
-            'প্রতিপক্ষ প্যাক করলে বা "Show" ডেকে সেরা ৩-কার্ড হাতে জিতে পুরো পট সংগ্রহ করুন।'
+            'সবাই ১ চিপ বুট জমা দিয়ে ৩টি মুখ-ঢাকা কার্ড পান এবং সবাই ব্লাইন্ডে খেলা শুরু করেন।',
+            'কার্ড না দেখে ১x "Blind" চাল দিন অথবা কার্ড দেখে (Seen) দ্বিগুণ স্টেকে "Chaal" দিন।',
+            '৩+ জন থাকলে উভয় সীন খেলোয়াড় "Side Show" চাইতে পারেন (পূর্ববর্তী খেলোয়াড় Accept/Refuse করতে পারেন)।',
+            'মাত্র ২ জন বাকি থাকলে Show ডাকা যায় (তবে সীন খেলোয়াড় ব্লাইন্ড খেলোয়াড়কে Show ডাকতে পারেন না)। হ্যান্ড র‍্যাংক: ট্রেইল > পাক্কি রান > রান > রঙ > জোড়া > হাই কার্ড।'
           ],
-          tip: 'দুর্বল হাতে প্যাক করে বড় ক্ষতি এড়ান, আর পিওর সিকোয়েন্স বা ট্রেইল পেলে আত্মবিশ্বাসী চাল দিন।'
+          tip: 'হাত সমান হলে Show বা Side Show অনুরোধকারী হারে; তাই শক্তিশালী হাত বা ব্লাইন্ড সুবিধা বুঝে চাল দিন।'
         }
       },
       hazari: {
         name: 'হাজারী (৯ তাস শোডাউন)',
-        desc: '৯টি কার্ডকে ৩টি ৩-কার্ডের শক্তিশালী সেটে সাজান এবং প্রতিটি রাউন্ডে প্রতিপক্ষকে হারিয়ে ২.৪x পর্যন্ত জিতুন।',
+        desc: '৯টি কার্ডকে ৩টি শক্তিশালী সেটে ভাগ করুন অথবা অটো বেস্ট সর্ট চাপুন। ৩ রাউন্ডের শোডাউনে সর্বোচ্চ পয়েন্টে ২.৪x জিতুন।',
         tutorial: {
           steps: [
-            'শুরুতে ৯টি কার্ড পাবেন—সেগুলোকে ক্রমানুসারে Strongest (Top), Medium ও Lowest ৩টি সেটে সাজান।',
-            'টিন পাত্তি র‍্যাংক (Troy > Color Run > Run > Color > Pair > Indi) অনুযায়ী প্রতিটি সেটের মান নির্ধারিত হয়।',
-            '"Submit Sets" চেপে পরপর ৩ রাউন্ডে প্রতিপক্ষের সংশ্লিষ্ট সেটের সাথে তুলনা করুন।',
-            'তিন রাউন্ড মিলিয়ে সর্বাধিক কার্ড পয়েন্ট (A/K/Q/J/10 = ১০, ৯–২ = ৫) অর্জনকারী জয়ী হন।'
+            '৯টি কার্ড ডিল হবে—সেগুলোকে শক্তিশালী (Top), মাঝারি ও সাধারণ ৩টি সেটে সাজান বা "অটো বেস্ট সর্ট" চাপুন।',
+            'টিন পাত্তি র‍্যাংক (Troy > Color Run > Run > Color > Pair > Indi) অনুযায়ী প্রতিপক্ষের সাথে ৩ রাউন্ডের সেট তুলনা হবে।',
+            'প্রতি রাউন্ড জয়ের মাধ্যমে কার্ডের পয়েন্ট সংগ্রহ করুন (A/K/Q/J/10 = ১০ পয়েন্ট, ৯–২ = ৫ পয়েন্ট)।',
+            'তিন রাউন্ড মিলিয়ে সর্বাধিক পয়েন্ট অর্জনকারী খেলোয়াড় পুরো ম্যাচ ও ২.৪x পেআউট জিতে নেবেন।'
           ],
-          tip: '৩টি সেটে ভারসাম্য রাখুন—কেবল ১টি সেট খুব শক্তিশালী করার বদলে অন্তত ২টি সেট জেতার কৌশল নিন।'
+          tip: 'কেবল ১টি সেটে সব বড় কার্ড না দিয়ে অন্তত ২টি সেট জেতার মতো করে ভারসাম্যপূর্ণভাবে কার্ড ভাগ করুন।'
         }
       },
       twentyNine: {
         name: '২৯ তাস (২v২ পার্টনারশিপ)',
-        desc: 'পার্টনারের সাথে মিলে বিড জিতুন, গোপন ট্রাম্প নির্ধারণ করুন এবং J(৩)-9(২)-A(১)-10(১) পয়েন্ট সংগ্রহ করে ২.১x জিতুন।',
+        desc: '৪ প্লেয়ার ২v২ পার্টনারশিপ ম্যাচ। ১৬-২৮ বিড জিতুন, গোপন ট্রাম্প কাটুন এবং ২৯ ডেক পয়েন্টে ২.১x ম্যাচ জিতুন।',
         tutorial: {
           steps: [
-            '৪ জন মিলে ২v২ পার্টনারশিপ (আপনি ও বিপরীত সিটের পার্টনার বনাম অপর ২ জন)।',
-            '১৬ থেকে ২৮ পর্যন্ত বিড করুন—সর্বোচ্চ বিডার গোপন ট্রাম্প (Trump) স্যুট নির্বাচন করবেন।',
-            'চলাকালীন স্যুটের কার্ড ফলো করুন; ওই স্যুট না থাকলে হিডেন ট্রাম্প প্রকাশ করে হাত কাটতে পারবেন।',
-            'মোট ২৯ পয়েন্টের মধ্যে বিড পূরণ করলেই পার্টনারশিপ টিম ম্যাচ ও ২.১x পেআউট জিতবে।'
+            '৪ জন মিলে ২v২ পার্টনারশিপ: আপনি ও উত্তর পাশের পার্টনার বনাম পূর্ব ও পশ্চিমের প্রতিপক্ষ টিম।',
+            '১৬ থেকে ২৮ পর্যন্ত বিড হবে; সর্বোচ্চ বিডার টিম গোপনে ট্রাম্প (Trump) স্যুট নির্ধারণ করবে।',
+            'চলাকালীন স্যুটের কার্ড না থাকলে হিডেন ট্রাম্প উন্মোচন করে হাত কাটতে পারবেন।',
+            'পয়েন্ট কার্ড: গোলাম (J) = ৩, নয় (9) = ২, টেক্কা (A) = ১, দশ (10) = ১; বিড সফল হলে ২.১x পেআউট পাবেন।'
           ],
-          tip: 'হাতে একাধিক গোলাম (J = ৩ পয়েন্ট) ও নয় (৯ = ২ পয়েন্ট) থাকলে ওই স্যুটে সাহসী বিড নিন।'
+          tip: 'হাতে একাধিক গোলাম ও নয় থাকলে সাহসী বিড নিন; পার্টনার হাত জিতলে ছোট কার্ড দিয়ে পার্টনারকে সমর্থন দিন।'
         }
       },
       callBridge: {
         name: 'কল ব্রিজ পার্টনারশিপ',
-        desc: '২v২ পার্টনারশিপ অথবা ৪ প্লেয়ার সোলো মোডে কল (Bid) পূরণ করুন—♠ (Spades) স্থায়ী ট্রাম্প! জিতলে ২.২x পর্যন্ত।',
+        desc: '২v২ টিম অথবা ৪-প্লেয়ার সোলো ট্রিক-টেকিং গেম। ♠ (Spades) স্থায়ী ট্রাম্প! নিজের কল পূরণ করে ২.২x জিতুন।',
         tutorial: {
           steps: [
-            'রাউন্ডের শুরুতে ২v২ পার্টনারশিপ বা ৪-প্লেয়ার সোলো মোড বেছে নিয়ে আপনার কলের (Bid) সংখ্যা দিন।',
-            'পার্টনারশিপ মোডে আপনার ও পার্টনারের কলের যোগফল এবং জেতা হাতের যোগফল একসাথে গণনা হয়।',
-            'চলমান স্যুটের বড় কার্ড দিয়ে জিততে হবে; স্যুট না থাকলে ♠ (Spades) ট্রাম্প দিয়ে হাত কাটুন।',
-            'নির্ধারিত কল সফলভাবে পূরণ করে সর্বোচ্চ স্কোর অর্জন করলেই ২.২x পেআউট পাবেন।'
+            'রাউন্ডের শুরুতে ২v২ পার্টনারশিপ বা ৪P সোলো মোড বেছে নিয়ে আপনার প্রত্যাশিত হাতের সংখ্যা (Call) দিন।',
+            'চলমান স্যুটের সবচেয়ে বড় কার্ড দিয়ে হাত জিততে হবে; স্যুট না থাকলে স্থায়ী ট্রাম্প ♠ (Spades) দিয়ে হাত কাটুন।',
+            'পার্টনারশিপ মোডে আপনার ও পার্টনারের কলের যোগফল এবং জেতা হাতের সংখ্যা যৌথভাবে হিসাব হবে।',
+            'কলের সমান বা তার বেশি হাত জিতলে সম্পূর্ণ পয়েন্ট ও ২.২x পেআউট পাবেন; কল মিস করলে পেনাল্টি হবে।'
           ],
-          tip: 'পার্টনার যদি হাত জিততে চলে, ছোট কার্ড দিয়ে পার্টনারের হাত নিরাপদ রাখুন এবং নিজের ট্রাম্প বাঁচান।'
+          tip: 'পার্টনার যদি হাত জিততে চলেছে তবে ছোট কার্ড ফেলে ট্রাম্প বাঁচিয়ে রাখুন পরবর্তী কঠিন রাউন্ডের জন্য।'
         }
       },
       maintenanceNotice: 'এই গেমটি বর্তমানে অ্যাডমিন কর্তৃক মেইনটেন্যান্সে রয়েছে।',
@@ -625,10 +625,10 @@ export const translations = {
         desc: 'Strategic 21 card table against the dealer. Earn 2.0x on win and 2.5x on natural 21.',
         tutorial: {
           steps: [
-            'Pick your stake and click Deal to receive 2 cards while the dealer reveals 1 card.',
+            'Entering the game automatically deals 2 cards to you and 2 cards to the dealer.',
             'Choose Hit to draw another card toward 21, or Stand to lock in your current total.',
             'Aces count as 11 or 1 and face cards (J, Q, K) count as 10; going over 21 busts immediately.',
-            'The dealer draws until reaching at least 17—beat the dealer total or hit Natural 21 to win.'
+            'The dealer draws until reaching at least 17—beat the dealer total for 2.0x or hit Natural 21 for 2.5x.'
           ],
           tip: 'A two-card 21 pays 2.5x; standing on 17+ when the dealer shows 4–6 reduces bust risk.'
         }
@@ -638,12 +638,12 @@ export const translations = {
         desc: 'Uncover emerald crystals across a 5x5 tactical grid. Cash out anytime before hitting a hazard.',
         tutorial: {
           steps: [
-            'Choose how many hidden mines to place on the 5x5 grid and press Start.',
-            'Click tiles to uncover emerald crystals—each safe crystal raises your payout multiplier.',
-            'Press Cash Out after any safe pick to lock in your current multiplier payout immediately.',
-            'Uncovering a hidden mine ends the round and forfeits the stake.'
+            'Select your hazard count (3, 4, or 6 mines) and click any grid crystal tile to start.',
+            'Uncover safe emerald crystals—each safe crystal immediately raises your payout multiplier.',
+            'Press Cash Out anytime to lock in your current multiplier payout and transfer winnings to your wallet.',
+            'Uncovering a hidden mine triggers a hazard explosion and forfeits the match stake.'
           ],
-          tip: 'Fewer mines give steadier streaks, while more mines boost the multiplier per tile faster.'
+          tip: 'Fewer mines give steadier streaks, while more mines boost the multiplier per tile much faster.'
         }
       },
       mosaic2048: {
@@ -651,10 +651,10 @@ export const translations = {
         desc: 'Merge numbered ceramic tiles strategically. Score 512+ for 1.2x, 1200+ for 1.6x, 2500+ for 2.2x.',
         tutorial: {
           steps: [
-            'Slide all tiles across the 4x4 board using arrow keys or the directional buttons.',
-            'Matching tiles that collide merge into double their value and add to your score.',
-            'Reach payout tiers at 512+ (1.2x), 1200+ (1.6x), and 2500+ (2.2x).',
-            'Cash out once you pass a target tier or keep merging until no valid moves remain.'
+            'Swipe directly across the 4x4 board on mobile, or use keyboard arrow keys and on-screen directional buttons.',
+            'Matching tiles that collide merge into double their value and accumulate score points.',
+            'Reach target tiers at 512+ (1.2x), 1200+ (1.6x), and 2500+ (2.2x).',
+            'Press Submit & Settle Score once your target multiplier is reached, or merge until no moves remain.'
           ],
           tip: 'Anchor your highest tile in one corner and build descending values along that edge.'
         }
@@ -664,9 +664,9 @@ export const translations = {
         desc: 'Solve rapid arithmetic challenges in 30 seconds. Score 600+ for 1.8x and 1000+ for 2.5x.',
         tutorial: {
           steps: [
-            'Press Start to launch the 30-second countdown and rapid arithmetic prompts.',
-            'Select the correct answer from the 4 choices—correct picks build your streak bonus.',
-            'Wrong answers reset your streak to zero and deduct 30 points from your score.',
+            'The 30-second rapid sprint begins immediately upon entering the match.',
+            'Tap the correct answer choice or press keys 1, 2, 3, or 4 on your keyboard.',
+            'Consecutive correct answers build streak bonuses (up to 180 points/question); mistakes deduct 30 points.',
             'Finish the 30s sprint with 600+ points for 1.8x or 1000+ points for 2.5x payout.'
           ],
           tip: 'A 5-answer streak boosts every correct prompt up to 180 points, so accuracy beats blind guessing.'
@@ -677,23 +677,23 @@ export const translations = {
         desc: 'Match all 8 geometric tile pairs on the 4x4 grid with minimal moves for up to 2.2x payout.',
         tutorial: {
           steps: [
-            'Click Start to begin uncovering the 16 face-down tiles containing 8 matching pairs.',
-            'Flip two tiles per move; matching symbols stay open and add consecutive streak points.',
+            '16 tiles are dealt face-down across the 4x4 grid—click any tile to begin revealing pairs.',
+            'Flip two tiles per move; matching symbols stay open and grant streak bonus points.',
             'Clear the entire board in 12 moves or fewer for 2.2x, 16 or fewer for 1.6x, or 20 or fewer for 1.2x.',
-            'Mismatched tiles flip back briefly so you can memorize their coordinates.'
+            'Mismatched tiles flip back face-down after a brief view so you can memorize their coordinates.'
           ],
           tip: 'Open tiles systematically row by row on your first turns to map out pairs quickly.'
         }
       },
       diceDuel: {
         name: 'Tactical Dice Duel',
-        desc: 'Pick a target zone on twin dice—Low (2–6), Lucky 7 (3.5x), High (8–12), or Parity—and roll for instant payouts.',
+        desc: 'Pick a target zone on twin dice (3.5x on Lucky 7) or compete in a 3-round 2-4P Battle for the full pot.',
         tutorial: {
           steps: [
-            'Select one of the 5 target zones: Low (2–6), Lucky 7, High (8–12), Even, or Odd.',
-            'Review the win probability and multiplier shown on each zone (up to 3.5x on Lucky 7).',
-            'Click Roll Dice to throw the pair of six-sided dice.',
-            'If the combined sum matches your chosen zone, your payout settles immediately.'
+            'In Solo mode, select one of 5 target zones: Low (2–6), Lucky 7 (3.5x), High (8–12), Even, or Odd.',
+            'Click Roll Twin Dice to throw the dice—matching your target zone triggers instant payout.',
+            'In 2–4 Player Battle mode, players roll across 3 competitive rounds.',
+            'The player with the highest cumulative score across all 3 rounds wins the entire table pot.'
           ],
           tip: 'Low, High, Even, and Odd offer steady hit rates, while Lucky 7 targets high-multiplier swings.'
         }
@@ -703,23 +703,23 @@ export const translations = {
         desc: 'Identify the true ink color under Stroop interference in 25 seconds. Score 550+ for 1.7x or 900+ for 2.4x.',
         tutorial: {
           steps: [
-            'Press Start to begin the 25-second Stroop reflex challenge.',
-            'Ignore what the word spells—click the button matching the ink color of the displayed text.',
-            'Each correct match extends your streak and increases points earned per click.',
+            'During the 25-second sprint, color names appear styled in conflicting ink hues.',
+            'Ignore what the word reads—tap the button matching the physical ink color or press keys 1–4.',
+            'Each correct match extends your streak and increases points earned per click; errors reset your streak.',
             'Finish with 550+ points for 1.7x or 900+ points for 2.4x payout.'
           ],
-          tip: 'Focus on the color hue rather than reading the letters to maintain an unbroken streak.'
+          tip: 'Focus on the visual color hue rather than reading the letters to maintain an unbroken streak.'
         }
       },
       ludoArena: {
         name: 'Royal Ludo Classic',
-        desc: 'Race your tokens around the classic 15x15 Ludo board against the tactical bot, capture rivals, and earn 2.2x–2.8x payout.',
+        desc: 'Race tokens on the classic 15x15 board in 2-Token (2.2x) or 4-Token (2.8x) mode. Capture rivals and reach home.',
         tutorial: {
           steps: [
-            'Choose 2-Token (2.2x) or 4-Token (2.8x) mode and press Start.',
+            'Toggle 2-Token (2.2x Fast) or 4-Token (2.8x Classic) in the header and click the dice tray to roll.',
             'Roll a 6 to deploy a token from your yard, then click any highlighted token to advance.',
             'Landing on a rival token outside star-marked safe squares sends it back and grants a bonus roll.',
-            'Move all of your tokens into the center home triangle before the bot to win.'
+            'Move all of your tokens into the center home triangle before the bot to win the full payout.'
           ],
           tip: 'Park tokens on star safe squares whenever possible to guard against captures.'
         }
@@ -731,19 +731,19 @@ export const translations = {
           steps: [
             'You control the bottom 16 emerald beads; click a bead and move one step along any connected line.',
             'Jump over an adjacent bot bead into an empty collinear node directly behind it to capture it.',
-            'When another capture is available from the landing spot, continue chaining jumps in the same turn.',
-            'Eliminate all rival beads or block every opponent move to win the 2.4x payout.'
+            'Available captures are highlighted with golden pulsing rings; chain consecutive jumps in the same turn.',
+            'Eliminate all 16 rival beads or block every opponent move to win the 2.4x payout.'
           ],
           tip: 'Control the center 5x5 intersections early to open multi-directional chain captures.'
         }
       },
       carromClash: {
         name: 'Carrom Strike Clash',
-        desc: 'Aim and strike across a real-physics Carrom board. Pocket all your white carrom men and cover the Queen for 2.3x payout.',
+        desc: 'Real-physics Carrom with 1-tap aim presets and drag aiming. Pocket 5 white pieces and cover the Queen for 2.3x.',
         tutorial: {
           steps: [
-            'Position your striker along the bottom baseline within your 20-second shot timer.',
-            'Drag back on the board (or adjust angle and power sliders) and release to strike.',
+            'Position your striker along the bottom baseline and select 1-tap Aim Presets (Left, Center, Right) or drag to aim.',
+            'Set your strike power using presets (45%, 75%, 100%) or power slider and release to strike.',
             'Pocket all 5 white carrom men; if you sink the red Queen, pocket a white piece next to cover it.',
             'Clear all white pieces and the covered Queen before the bot clears all black pieces to win 2.3x.'
           ],
@@ -755,9 +755,9 @@ export const translations = {
         desc: 'Climb wooden ladders, dodge serpents, and reach square 100 ahead of the bot opponent for 2.0x payout.',
         tutorial: {
           steps: [
-            'Click Roll Dice on your turn to advance along the numbered 1–100 path.',
+            'Click the dice on your turn to advance along the numbered 1–100 board path.',
             'Land at the base of a wooden ladder to climb straight up to its top square.',
-            'Avoid serpent heads—landing on one slides your token down to its tail.',
+            'Avoid serpent heads—landing on one slides your token down to its tail (watch out for snake 99).',
             'Reach square 100 ahead of the bot opponent to claim the 2.0x payout.'
           ],
           tip: 'Near square 100, you need the exact roll or less to land cleanly—plan around the snake on 99.'
@@ -765,59 +765,59 @@ export const translations = {
       },
       rummy: {
         name: '13-Card Rummy Royal',
-        desc: 'Form pure sequences and matching sets to declare first and beat rivals for up to 2.4x payout.',
+        desc: 'Oval casino table for 13-card rummy. Form pure sequences and sets, minimize deadwood, and declare for up to 2.4x.',
         tutorial: {
           steps: [
-            'Draw one card each turn from either the closed stock or open discard pile.',
-            'Arrange your cards into Pure Sequences, Impure Sequences, and 3/4-of-a-kind Sets.',
-            'Discard high deadwood cards you cannot meld to keep your penalty score minimal.',
-            'With at least one Pure Sequence and valid melds, hit Declare before rivals do.'
+            'Draw one card each turn from either the closed center stock or open discard pile.',
+            'Arrange your cards into at least 1 Pure Sequence (3+ consecutive cards of same suit, no joker) plus sets.',
+            'The wild joker displayed on the table can substitute for any card in sets and impure runs.',
+            'Once all cards are melded, hit Declare & Win to take the table pot for up to 2.4x.'
           ],
           tip: 'Lock in a same-suit 3-card Pure Sequence first—it protects your score even if someone declares.'
         }
       },
       teenPatti: {
-        name: 'Teen Patti Royal',
-        desc: 'Classic 3-card showdown with Blind & Seen Chaal betting rounds. Beat the table pot for up to 2.5x payout.',
+        name: 'Teen Patti Classic',
+        desc: 'Authentic 3-card table with Boot, Blind, Chaal, and Side Show. Win the pot up to 2.5x.',
         tutorial: {
           steps: [
-            'Everyone antes 1 unit into the pot and receives 3 face-down cards.',
-            'Play Blind at half stake or tap See Cards to view your hand and play Chaal.',
-            'Raise pressure with strong hands (Trail > Pure Sequence > Sequence > Color > Pair).',
-            'Win the table pot when rivals Pack or by holding the strongest hand at Showdown.'
+            'Everyone posts 1 Boot chip and receives 3 face-down cards, starting Blind.',
+            'Bet 1x Blind without looking, or See your cards and play 2x Chaal.',
+            'With 3+ active players, Seen players may request a Side Show from the previous Seen player (who can Accept or Refuse).',
+            'Call Show only when 2 players remain (a Seen player cannot call Show against a Blind player). Ranks: Trail > Pure Seq > Seq > Color > Pair > High Card.'
           ],
-          tip: 'Fold weak off-suit hands early to save chips and press hard when holding Color or higher.'
+          tip: 'On an exact tie in Show or Side Show, the caller/requester loses—use Blind pressure wisely!'
         }
       },
       hazari: {
         name: 'Hazari 9-Card Showdown',
-        desc: 'Split 9 dealt cards into 3 ordered 3-card hands and outscore rivals across 3 rounds for up to 2.4x payout.',
+        desc: 'Split 9 dealt cards into 3 ordered trios or tap Auto Best Sort. Win 3-round showdown comparisons for up to 2.4x.',
         tutorial: {
           steps: [
-            'Sort your 9 cards into three 3-card trios ranked from strongest to weakest.',
-            'Hand strength follows Teen Patti tiers (Troy > Color Run > Run > Color > Pair > High).',
-            'Submit your sets and compare trio-by-trio across 3 showdown rounds.',
-            'Win round comparisons to collect Hazari card points (A/K/Q/J/10 = 10, 9–2 = 5).'
+            '9 cards are dealt—organize them into Top (strongest), Middle, and Lowest trios, or tap Auto Best Sort.',
+            'Hand strength follows Teen Patti tiers (Troy > Color Run > Run > Color > Pair > Indi).',
+            'Submit sets to compare trio-by-trio across 3 showdown rounds against table opponents.',
+            'Collect Hazari card points (A/K/Q/J/10 = 10, 9–2 = 5); highest aggregate score wins 2.4x.'
           ],
           tip: 'Balance at least two solid trios instead of stacking one unbeatable hand and losing two.'
         }
       },
       twentyNine: {
         name: '29 Card Partnership (2v2)',
-        desc: 'Team up across the table, win the hidden-trump bid, and capture 29 deck points (J=3, 9=2, A=1, 10=1) for 2.1x.',
+        desc: '2v2 Partnership match. Win the 16–28 auction, choose the secret trump, and capture 29 deck points for 2.1x.',
         tutorial: {
           steps: [
-            'Play 2v2 Partnership: You & Partner (across table) vs East & West rivals.',
+            '4-player 2v2 Partnership: You & North partner vs East & West rival team.',
             'Bid 16–28 in the auction; the highest bidder secretly sets the hidden Trump suit.',
-            'Follow led suit whenever possible; reveal the hidden Trump only when void in suit.',
-            'Meet or exceed your team contract (out of 29 total points) to win the 2.1x payout.'
+            'Follow led suit; if void, reveal the hidden Trump to cut the trick.',
+            'Point cards: Jack (3), Nine (2), Ace (1), Ten (1); making your team bid wins the 2.1x payout.'
           ],
           tip: 'Count Jacks (3 pts) and Nines (2 pts) carefully—together they make up 20 of the 29 points.'
         }
       },
       callBridge: {
         name: 'Call Bridge Partnership',
-        desc: 'Play 2v2 Partnership or 4P Solo trick-taking with permanent Spades (♠) trump. Fulfill your bid for up to 2.2x.',
+        desc: '2v2 Team or 4P Solo trick-taking with permanent Spades (♠) trump. Fulfill your bid for up to 2.2x.',
         tutorial: {
           steps: [
             'Choose 2v2 Partnership (combined team bid) or 4P Solo and call your expected tricks.',

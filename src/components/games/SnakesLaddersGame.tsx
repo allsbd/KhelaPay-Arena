@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
 import { Dices, Trophy, Flag, ArrowUpRight, AlertTriangle, RotateCcw, Users, Bot } from 'lucide-react';
+import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface SnakesLaddersGameProps {
   stake: number;
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: { payout: number; score: number; outcome: 'win' | 'loss' }) => Promise<void>;
 }
@@ -88,6 +90,7 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  userBalance,
   multiplayer,
   onFinishRound,
 }) => {
@@ -436,32 +439,41 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto flex flex-col lg:flex-row gap-5 items-center lg:items-start justify-center p-2">
       {/* Classic Tabletop Wood-Framed 10x10 Board */}
-      <div className="relative w-full max-w-[465px] aspect-square rounded-2xl overflow-hidden border-[6px] border-[#6b3d1e] ring-2 ring-amber-400/30 shadow-[0_24px_60px_rgba(0,0,0,0.6)] bg-[#fdf6e7] select-none">
+      <div className="relative w-full max-w-[465px] aspect-square rounded-2xl overflow-hidden border-[7px] border-[#6b3d1e] ring-2 ring-amber-400/35 shadow-[0_24px_60px_rgba(0,0,0,0.6)] bg-[#fdf6e7] select-none">
+        <span className="pointer-events-none absolute top-1 left-1 w-2 h-2 rounded-full bg-amber-300/70 z-30" />
+        <span className="pointer-events-none absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-300/70 z-30" />
+        <span className="pointer-events-none absolute bottom-1 left-1 w-2 h-2 rounded-full bg-amber-300/70 z-30" />
+        <span className="pointer-events-none absolute bottom-1 right-1 w-2 h-2 rounded-full bg-amber-300/70 z-30" />
         <div className="grid grid-cols-10 grid-rows-10 w-full h-full">
           {boardCells.map((sq) => {
             const isLadderStart = Boolean(LADDERS[sq]);
             const isSnakeStart = Boolean(SNAKES[sq]);
-            const isAlt = (Math.floor((sq - 1) / 10) + ((sq - 1) % 10)) % 2 === 0;
+            const colorCycle = sq % 4;
             const occupants = activePositions
               .map((pos, sIdx) => ({ pos, sIdx }))
               .filter((item) => item.pos === sq);
 
+            const classicSquareBg =
+              sq === 100
+                ? 'bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-slate-950 font-black'
+                : isLadderStart
+                  ? 'bg-[#d9f4e6] text-emerald-950'
+                  : isSnakeStart
+                    ? 'bg-[#ffe1e4] text-rose-950'
+                    : colorCycle === 0
+                      ? 'bg-[#fff3d6] text-amber-950/80'
+                      : colorCycle === 1
+                        ? 'bg-[#e6f3fb] text-sky-950/75'
+                        : colorCycle === 2
+                          ? 'bg-[#fffaf0] text-amber-950/75'
+                          : 'bg-[#fde9d9] text-orange-950/75';
+
             return (
               <div
                 key={sq}
-                className={`relative border border-amber-900/15 flex flex-col items-center justify-center text-[10px] font-bold ${
-                  sq === 100
-                    ? 'bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-slate-950 font-black'
-                    : isLadderStart
-                      ? 'bg-emerald-100/90 text-emerald-900'
-                      : isSnakeStart
-                        ? 'bg-rose-100/90 text-rose-900'
-                        : isAlt
-                          ? 'bg-[#f6ebd2] text-amber-950/75'
-                          : 'bg-[#fffdf7] text-amber-950/65'
-                }`}
+                className={`relative border border-amber-900/15 flex flex-col items-center justify-center text-[10px] font-bold ${classicSquareBg}`}
               >
-                <span className="leading-none tabular-nums z-10">{sq}</span>
+                <span className="leading-none tabular-nums z-10">{sq === 100 ? '★100' : sq}</span>
                 {isLadderStart && <ArrowUpRight className="w-2.5 h-2.5 text-emerald-700 opacity-85" />}
                 {isSnakeStart && <AlertTriangle className="w-2.5 h-2.5 text-rose-700 opacity-85" />}
 
@@ -473,10 +485,12 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
                       return (
                         <span
                           key={sIdx}
-                          className={`${occupants.length > 2 ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} rounded-full ${theme.dot} border-2 border-white shadow-[0_2px_4px_rgba(0,0,0,0.45),inset_0_1px_2px_rgba(255,255,255,0.6)] ${
-                            isActiveMover ? 'animate-pulse scale-110' : ''
+                          className={`${occupants.length > 2 ? 'w-3 h-3' : 'w-4 h-4'} rounded-full ${theme.dot} border-2 border-white shadow-[0_2px_5px_rgba(0,0,0,0.55),inset_0_1px_2px_rgba(255,255,255,0.7)] flex items-center justify-center ${
+                            isActiveMover ? 'ring-2 ring-amber-300 scale-125 z-30' : ''
                           }`}
-                        />
+                        >
+                          <span className="w-1 h-1 rounded-full bg-white/70" />
+                        </span>
                       );
                     })}
                   </div>
@@ -572,8 +586,10 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
               </p>
             </div>
             <button
+              type="button"
+              disabled={submitting}
               onClick={resetGame}
-              className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-colors shadow-lg cursor-pointer flex items-center gap-2"
+              className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-sm transition-colors shadow-lg cursor-pointer flex items-center gap-2"
             >
               <RotateCcw className="w-4 h-4" />
               {isBn ? 'আবার খেলুন' : 'Play Again'}
@@ -600,13 +616,16 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
                 : isBn ? `বাজি: ৳${stake.toFixed(2)}` : `Stake: ৳${stake.toFixed(2)}`}
             </p>
           </div>
-          <span
-            className={`px-2.5 py-1 rounded-md text-xs font-bold border ${
-              SEAT_THEMES[activeTurnSeat % SEAT_THEMES.length].badge
-            }`}
-          >
-            {isMyTurn ? (isBn ? 'আপনার চাল' : 'Your Turn') : getSeatLabel(activeTurnSeat)}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5 justify-end">
+            <GameBalanceBadge balance={userBalance} lang={lang} tone="adaptive" />
+            <span
+              className={`px-2.5 py-1 rounded-md text-xs font-bold border ${
+                SEAT_THEMES[activeTurnSeat % SEAT_THEMES.length].badge
+              }`}
+            >
+              {isMyTurn ? (isBn ? 'আপনার চাল' : 'Your Turn') : getSeatLabel(activeTurnSeat)}
+            </span>
+          </div>
         </div>
 
         {/* 2-4 Player Square Positions */}
@@ -635,14 +654,38 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
           })}
         </div>
 
-        {/* Dice display */}
-        <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-800/80 rounded-xl px-4 py-3">
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+        {/* Dice display with real SVG die face */}
+        <div className="flex items-center justify-between bg-amber-50/80 dark:bg-slate-800/85 border border-amber-200 dark:border-slate-700 rounded-xl px-4 py-2.5">
+          <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
             {isBn ? 'শেষ ছক্কা:' : 'Last Roll:'}
           </span>
-          <span className="text-2xl font-black text-amber-500 tabular-nums">
-            {rolling ? '...' : displayDice ?? '—'}
-          </span>
+          <div className="flex items-center gap-2.5">
+            {displayDice && !rolling && (
+              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-[#fffefb] to-[#e7decb] border border-amber-300 shadow-sm p-1">
+                <svg viewBox="0 0 100 100" className="w-full h-full">
+                  {({
+                    1: [[50, 50]],
+                    2: [[28, 28], [72, 72]],
+                    3: [[28, 28], [50, 50], [72, 72]],
+                    4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+                    5: [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]],
+                    6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]]
+                  }[displayDice] || [[50, 50]]).map(([cx, cy], idx) => (
+                    <circle
+                      key={idx}
+                      cx={cx}
+                      cy={cy}
+                      r={displayDice === 1 ? 13 : 9.5}
+                      fill={displayDice === 1 || displayDice === 6 ? '#be123c' : '#0f172a'}
+                    />
+                  ))}
+                </svg>
+              </div>
+            )}
+            <span className="text-2xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
+              {rolling ? '...' : displayDice ?? '—'}
+            </span>
+          </div>
         </div>
 
         <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/60 rounded-xl px-3 py-2 min-h-[40px]">

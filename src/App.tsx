@@ -34,6 +34,7 @@ import {
   seedInitialPlatformData,
   updateUserPreferences
 } from './services/firestoreService';
+import { normalizeGameRoom } from './utils/firestoreSafe';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingView } from './components/LandingView';
 import { DashboardHome } from './components/DashboardHome';
@@ -481,7 +482,7 @@ function AppContent() {
           query(collection(db, 'gameRooms'), where('invitedUids', 'array-contains', fbUser.uid), limit(15)),
           (snap) => {
             const rooms = snap.docs
-              .map((d) => d.data() as GameRoom)
+              .map((d) => normalizeGameRoom(d.data() as GameRoom))
               .filter(
                 (r) =>
                   r.status === 'waiting' &&
