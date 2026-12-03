@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { clampBotWinRate, pickCalibratedDeal } from '../../utils/botWinRate';
 import {
   Eye,
   EyeOff,
@@ -35,6 +36,7 @@ interface Props {
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onDeductBet?: (amount: number, label: string) => Promise<void>;
@@ -59,6 +61,7 @@ export const TeenPattiGame: React.FC<Props> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 3,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onDeductBet,
@@ -94,6 +97,9 @@ export const TeenPattiGame: React.FC<Props> = ({
   const [betError, setBetError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
+  const botWinRateRef = useRef(clampBotWinRate(botWinRatePercent));
+  botWinRateRef.current = clampBotWinRate(botWinRatePercent);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -445,11 +451,29 @@ export const TeenPattiGame: React.FC<Props> = ({
   // Initialize fresh round with Boot collection
   const startBotMatch = useCallback(() => {
     soundFx.card();
-    const deck = shuffleCardList(createStandardDeck(true, 'tp'));
-    const dealt: PlayingCardData[][] = [];
-    for (let i = 0; i < playerCount; i++) {
-      dealt.push(deck.slice(i * 3, i * 3 + 3));
-    }
+    const scoreThreeCardHand = (cards: PlayingCardData[]) => {
+      const ev = evaluateThreeCardHand(cards);
+      return (
+        ev.tier * 100000 +
+        (ev.tiebreakers[0] || 0) * 400 +
+        (ev.tiebreakers[1] || 0) * 20 +
+        (ev.tiebreakers[2] || 0)
+      );
+    };
+    const dealt = pickCalibratedDeal(botWinRateRef.current, () => {
+      const deck = shuffleCardList(createStandardDeck(true, 'tp'));
+      const candidate: PlayingCardData[][] = [];
+      for (let i = 0; i < playerCount; i++) {
+        candidate.push(deck.slice(i * 3, i * 3 + 3));
+      }
+      const userScore = scoreThreeCardHand(candidate[0]);
+      let bestBotScore = -Infinity;
+      for (let i = 1; i < candidate.length; i++) {
+        const s = scoreThreeCardHand(candidate[i]);
+        if (s > bestBotScore) bestBotScore = s;
+      }
+      return { deal: candidate, userEdgeScore: userScore - bestBotScore };
+    });
     setHands(dealt);
     setSeenSeats(Array(playerCount).fill(false));
     setPackedSeats(Array(playerCount).fill(false));
@@ -522,15 +546,21 @@ export const TeenPattiGame: React.FC<Props> = ({
       const canBotShow = activeContenders.length === 2 && (!effectiveSeen || isOtherSeen);
 
       let decision: 'pack' | 'chaal' | 'raise' | 'show' | 'sideshow' = 'chaal';
+      const winRate = botWinRateRef.current;
 
       if (effectiveSeen) {
         if (botEval.tier >= 5) {
-          decision = currentStake < MAX_STAKE && Math.random() < 0.55 ? 'raise' : 'chaal';
+          decision = currentStake < MAX_STAKE && Math.random() < (winRate >= 75 ? 0.3 : 0.55) ? 'raise' : 'chaal';
         } else if (botEval.tier >= 3) {
-          decision = currentStake < MAX_STAKE && Math.random() < 0.3 ? 'raise' : 'chaal';
+          if (winRate >= 85 && currentStake >= 4 && Math.random() < 0.25) {
+            decision = 'pack';
+          } else {
+            decision = currentStake < MAX_STAKE && Math.random() < (winRate >= 70 ? 0.15 : 0.3) ? 'raise' : 'chaal';
+          }
         } else if (botEval.tier === 2) {
           const isHighPair = botEval.tiebreakers[0] >= 9;
-          if (!isHighPair && currentStake >= 4 && Math.random() < 0.5) {
+          const packProb = winRate >= 70 ? 0.68 : winRate <= 30 ? 0.25 : 0.5;
+          if (!isHighPair && currentStake >= (winRate >= 75 ? 2 : 4) && Math.random() < packProb) {
             decision = 'pack';
           } else if (canBotSideShow && Math.random() < 0.25) {
             decision = 'sideshow';
@@ -539,16 +569,18 @@ export const TeenPattiGame: React.FC<Props> = ({
           }
         } else {
           const isAceHigh = botEval.tiebreakers[0] >= 13;
+          const basePackHigh = winRate >= 70 ? 0.92 : winRate <= 25 ? 0.45 : 0.85;
+          const basePackLow = winRate >= 70 ? 0.8 : winRate <= 25 ? 0.35 : 0.65;
           if (!isAceHigh && (roundsPlayed >= 1 || currentStake >= 2)) {
-            decision = Math.random() < 0.85 ? 'pack' : 'chaal';
-          } else if (Math.random() < 0.65) {
+            decision = Math.random() < basePackHigh ? 'pack' : 'chaal';
+          } else if (Math.random() < basePackLow) {
             decision = 'pack';
           } else {
             decision = 'chaal';
           }
         }
       } else {
-        decision = currentStake < MAX_STAKE && Math.random() < 0.2 ? 'raise' : 'chaal';
+        decision = currentStake < MAX_STAKE && Math.random() < (winRate <= 30 ? 0.35 : 0.2) ? 'raise' : 'chaal';
       }
 
       if (canBotShow && decision !== 'pack' && roundsPlayed >= 2 && Math.random() < 0.45) {

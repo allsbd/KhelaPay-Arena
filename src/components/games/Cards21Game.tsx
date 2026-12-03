@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { clampBotWinRate, decideUserFavor, getWinRateBias, pickCalibratedDeal } from '../../utils/botWinRate';
 import { Bot, Flag, RotateCcw, Sparkles, Trophy, Users } from 'lucide-react';
 import { calcHandTotal, createShuffledDeck, MultiplayerCard } from '../../utils/multiplayerGameInit';
 import {
@@ -27,6 +28,7 @@ interface Cards21GameProps {
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: {
@@ -73,6 +75,7 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 1,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound
@@ -102,6 +105,8 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
   const [busy, setBusy] = useState(false);
   const timerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
+  const botWinRateRef = useRef(clampBotWinRate(botWinRatePercent));
+  botWinRateRef.current = clampBotWinRate(botWinRatePercent);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -195,10 +200,24 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
 
   const startSoloDeal = useCallback(() => {
     soundFx.card();
-    const fresh = createShuffledDeck();
-    const pHand = [fresh[0], fresh[2]];
-    const dHand = [fresh[1], fresh[3]];
-    const rest = fresh.slice(4);
+    const score21Opening = (total: number) => {
+      if (total === 21) return 32;
+      if (total === 20) return 27;
+      if (total === 19) return 23;
+      if (total === 18) return 19;
+      if (total === 11 || total === 10) return 18;
+      if (total === 17) return 15;
+      if (total <= 9) return 14;
+      return 10 - (16 - total) * 0.6;
+    };
+    const { pHand, dHand, rest } = pickCalibratedDeal(botWinRateRef.current, () => {
+      const fresh = createShuffledDeck();
+      const ph = [fresh[0], fresh[2]];
+      const dh = [fresh[1], fresh[3]];
+      const rem = fresh.slice(4);
+      const pEdge = score21Opening(calcHandTotal(ph)) - score21Opening(calcHandTotal(dh));
+      return { deal: { pHand: ph, dHand: dh, rest: rem }, userEdgeScore: pEdge };
+    });
     setDeck(rest);
     setPlayerHand(pHand);
     setDealerHand(dHand);
@@ -239,13 +258,36 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
 
       let tempDealer = [...dHand];
       let tempDeck = [...currentDeck];
+      const favorUser = decideUserFavor(botWinRateRef.current);
+      const biasMag = Math.abs(getWinRateBias(botWinRateRef.current));
 
       const step = () => {
         if (!mountedRef.current) return;
         if (calcHandTotal(tempDealer) < 17 && tempDeck.length > 0) {
           soundFx.card();
-          tempDealer = [...tempDealer, tempDeck[0]];
-          tempDeck = tempDeck.slice(1);
+          let pickIdx = 0;
+          if (biasMag >= 0.3 && tempDeck.length > 1) {
+            const pTotal = calcHandTotal(pHand);
+            const lookahead = Math.min(biasMag >= 0.75 ? 4 : 2, tempDeck.length);
+            let bestIdx = 0;
+            let bestFit = -Infinity;
+            for (let i = 0; i < lookahead; i++) {
+              const projected = calcHandTotal([...tempDealer, tempDeck[i]]);
+              const dealerWinsIfStand = projected >= 17 && projected <= 21 && projected > pTotal;
+              const dealerBusts = projected > 21;
+              const fit = favorUser
+                ? (dealerBusts ? 30 : projected < pTotal && projected >= 17 ? 20 : -projected)
+                : (dealerWinsIfStand ? 30 : projected <= 21 && projected === pTotal ? 10 : -Math.abs(20 - projected));
+              if (fit > bestFit) {
+                bestFit = fit;
+                bestIdx = i;
+              }
+            }
+            pickIdx = bestIdx;
+          }
+          const drawnCard = tempDeck[pickIdx];
+          tempDealer = [...tempDealer, drawnCard];
+          tempDeck = tempDeck.filter((_, idx) => idx !== pickIdx);
           setDealerHand(tempDealer);
           setDeck(tempDeck);
           timerRef.current = window.setTimeout(step, 520);
@@ -270,9 +312,28 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
   const handleSoloHit = () => {
     if (phase !== 'PLAYER_TURN' || deck.length === 0) return;
     soundFx.card();
-    const nextCard = deck[0];
+    const rate = botWinRateRef.current;
+    let pickIdx = 0;
+    if (Math.abs(rate - 50) >= 20 && deck.length > 1) {
+      const favorUser = decideUserFavor(rate);
+      const lookahead = Math.min(Math.abs(rate - 50) >= 40 ? 4 : 2, deck.length);
+      let bestIdx = 0;
+      let bestScore = -Infinity;
+      for (let i = 0; i < lookahead; i++) {
+        const t = calcHandTotal([...playerHand, deck[i]]);
+        const s = favorUser
+          ? t === 21 ? 40 : t <= 21 ? t : -20
+          : t > 21 ? 30 : t <= 16 ? 10 : -t;
+        if (s > bestScore) {
+          bestScore = s;
+          bestIdx = i;
+        }
+      }
+      pickIdx = bestIdx;
+    }
+    const nextCard = deck[pickIdx];
     const nextHand = [...playerHand, nextCard];
-    const nextDeck = deck.slice(1);
+    const nextDeck = deck.filter((_, idx) => idx !== pickIdx);
     setPlayerHand(nextHand);
     setDeck(nextDeck);
 
@@ -345,19 +406,28 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
 
   const startBotTableDeal = useCallback(() => {
     soundFx.card();
-    const fresh = createShuffledDeck();
-    let cursor = 0;
-    const initialHands: SeatHand[] = Array.from({ length: seatCount }, (_, idx) => {
-      const cards = [fresh[cursor++], fresh[cursor++]];
-      const total = calcHandTotal(cards);
+    const scoreOpening = (total: number) =>
+      total === 21 ? 32 : total >= 19 ? total + 5 : total === 10 || total === 11 ? 18 : total >= 17 ? 15 : 9;
+    const { initialHands, restDeck } = pickCalibratedDeal(botWinRateRef.current, () => {
+      const fresh = createShuffledDeck();
+      let cursor = 0;
+      const candHands: SeatHand[] = Array.from({ length: seatCount }, (_, idx) => {
+        const cards = [fresh[cursor++], fresh[cursor++]];
+        const total = calcHandTotal(cards);
+        return {
+          seatIndex: idx,
+          cards,
+          total,
+          status: total === 21 ? 'blackjack' : 'active'
+        };
+      });
+      const userScore = scoreOpening(candHands[0].total);
+      const bestBotScore = Math.max(...candHands.slice(1).map((h) => scoreOpening(h.total)));
       return {
-        seatIndex: idx,
-        cards,
-        total,
-        status: total === 21 ? 'blackjack' : 'active'
+        deal: { initialHands: candHands, restDeck: fresh.slice(cursor) },
+        userEdgeScore: userScore - bestBotScore
       };
     });
-    const restDeck = fresh.slice(cursor);
     setTableDeck(restDeck);
     setTableHands(initialHands);
     setTableWinnerSeat(null);
@@ -527,7 +597,15 @@ export const Cards21Game: React.FC<Cards21GameProps> = ({
 
     timerRef.current = window.setTimeout(() => {
       if (!mountedRef.current) return;
-      const decision: 'hit' | 'stand' = activeHand.total < 17 ? 'hit' : 'stand';
+      let decision: 'hit' | 'stand' = activeHand.total < 17 ? 'hit' : 'stand';
+      if (!isMp) {
+        const rate = botWinRateRef.current;
+        if (rate >= 70 && activeHand.total >= 15 && activeHand.total <= 16 && Math.random() < (rate - 60) / 80) {
+          decision = 'stand';
+        } else if (rate >= 85 && (activeHand.total === 17 || activeHand.total === 18) && Math.random() < 0.35) {
+          decision = 'hit';
+        }
+      }
       void applyTableAction(activeTableTurn, decision);
     }, 620);
 

@@ -28,6 +28,7 @@ import {
   submitMultiplayerMove
 } from '../services/firestoreService';
 import { soundFx } from '../utils/sound';
+import { resolveEffectiveBotWinRate } from '../utils/botWinRate';
 import { normalizeGameRoom } from '../utils/firestoreSafe';
 import {
   calculateCommissionSplit,
@@ -1082,6 +1083,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
       user.status === 'active' &&
       (stakeCoveredByRoom || effectiveStake <= user.balance);
     const payoutScale = activeCfg.payoutMultiplierScale || 1;
+    const effectiveBotWinRate = resolveEffectiveBotWinRate(gameSettings, effectiveGame);
     const effectiveCommissionRate =
       typeof activeCfg.adminCommissionPercent === 'number'
         ? activeCfg.adminCommissionPercent
@@ -1557,6 +1559,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('cards21', res)}
@@ -1604,6 +1607,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('dice_duel', res)}
@@ -1624,6 +1628,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('ludo_arena', res)}
@@ -1634,6 +1639,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
                 lang={lang}
                 payoutScale={payoutScale}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('sholo_guti', res)}
@@ -1645,6 +1651,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('carrom_clash', res)}
@@ -1656,6 +1663,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('snakes_ladders', res)}
@@ -1667,6 +1675,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('rummy', res)}
@@ -1678,6 +1687,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onDeductBet={async (amount, label) => {
@@ -1702,6 +1712,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 lang={lang}
                 payoutScale={payoutScale}
                 botPlayerCount={activeMatchSession ? activeMatchSession.botCount : botPlayerCount}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('hazari', res)}
@@ -1712,6 +1723,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
                 lang={lang}
                 payoutScale={payoutScale}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('twenty_nine', res)}
@@ -1722,6 +1734,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 stake={activeMatchSession ? activeMatchSession.stake : (mpBridge ? mpBridge.room.stake : effectiveStake)}
                 lang={lang}
                 payoutScale={payoutScale}
+                botWinRatePercent={effectiveBotWinRate}
                 userBalance={user.balance}
                 multiplayer={mpBridge}
                 onFinishRound={(res) => handleRoundFinish('call_bridge', res)}

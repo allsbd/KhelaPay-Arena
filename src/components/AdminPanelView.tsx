@@ -95,8 +95,13 @@ import {
   sanitizeGameControlConfig
 } from '../utils/gameCatalog';
 import {
+  clampBotWinRate,
+  isBotCapableGame
+} from '../utils/botWinRate';
+import {
   BarChart3,
   BellRing,
+  Bot,
   Check,
   ChevronDown,
   Clock,
@@ -421,6 +426,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     globalMaintenance: boolean;
     globalNotice: string;
     globalCommissionPercent: number;
+    globalBotWinRatePercent: number;
     commissionMode: CommissionMode;
     adminCommissionRecipientUid?: string;
     games: Record<GameId, GameControlConfig>;
@@ -430,6 +436,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       globalMaintenance: merged.globalMaintenance,
       globalNotice: merged.globalNotice,
       globalCommissionPercent: merged.globalCommissionPercent,
+      globalBotWinRatePercent: clampBotWinRate(merged.globalBotWinRatePercent ?? 50),
       commissionMode: merged.commissionMode,
       adminCommissionRecipientUid: merged.adminCommissionRecipientUid || '',
       games: merged.games
@@ -451,6 +458,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       globalMaintenance: merged.globalMaintenance,
       globalNotice: merged.globalNotice,
       globalCommissionPercent: merged.globalCommissionPercent,
+      globalBotWinRatePercent: clampBotWinRate(merged.globalBotWinRatePercent ?? 50),
       commissionMode: merged.commissionMode,
       adminCommissionRecipientUid: merged.adminCommissionRecipientUid || '',
       games: merged.games
@@ -742,6 +750,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               globalMaintenance: nextGameCfg.globalMaintenance,
               globalNotice: nextGameCfg.globalNotice,
               globalCommissionPercent: nextGameCfg.globalCommissionPercent,
+              globalBotWinRatePercent: clampBotWinRate(nextGameCfg.globalBotWinRatePercent ?? 50),
               commissionMode: nextGameCfg.commissionMode,
               adminCommissionRecipientUid: nextGameCfg.adminCommissionRecipientUid || '',
               games: nextGameCfg.games
@@ -1159,6 +1168,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       0,
       Math.min(50, Number(Number(draft.globalCommissionPercent || 0).toFixed(2)))
     );
+    const safeGlobalBotWinRate = clampBotWinRate(draft.globalBotWinRatePercent ?? 50);
     const safeCommissionMode: CommissionMode =
       draft.commissionMode === 'on_win_payout' || draft.commissionMode === 'on_stake'
         ? draft.commissionMode
@@ -1167,6 +1177,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       globalMaintenance: Boolean(draft.globalMaintenance),
       globalNotice: (draft.globalNotice || '').trim().slice(0, 200),
       globalCommissionPercent: safeGlobalCommission,
+      globalBotWinRatePercent: safeGlobalBotWinRate,
       commissionMode: safeCommissionMode,
       adminCommissionRecipientUid: (draft.adminCommissionRecipientUid || '').trim().slice(0, 50),
       games: sanitizedGames,
@@ -1663,6 +1674,36 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         lang === 'bn'
           ? `সকল গেমে ${rate}% এডমিন কমিশন তাৎক্ষণিক কার্যকর হয়েছে!`
           : `Applied ${rate}% admin commission to all games immediately!`
+    });
+  };
+
+  const handleApplyBotWinRateToAll = (mode: 'fixed' | 'follow_global', overrideRate?: number) => {
+    const prev = gameLatestRef.current;
+    const targetRate = clampBotWinRate(
+      typeof overrideRate === 'number' ? overrideRate : prev.globalBotWinRatePercent
+    );
+    const nextGames = { ...prev.games };
+    ALL_GAME_IDS.forEach((gId) => {
+      if (isBotCapableGame(gId)) {
+        nextGames[gId] = {
+          ...nextGames[gId],
+          botWinRatePercent: mode === 'follow_global' ? -1 : targetRate
+        };
+      }
+    });
+    const next = { ...prev, globalBotWinRatePercent: targetRate, games: nextGames };
+    gameLatestRef.current = next;
+    setGameForm(next);
+    persistGameForm(next, {
+      immediate: true,
+      toastMsg:
+        mode === 'follow_global'
+          ? lang === 'bn'
+            ? `সব বট গেমে গ্লোবাল উইন রেট (${targetRate}%) সক্রিয় করা হয়েছে!`
+            : `All bot games set to follow Global Win Rate (${targetRate}%)!`
+          : lang === 'bn'
+            ? `সব বট গেমে ইউজারের জেতার হার ${targetRate}% নির্ধারিত হয়েছে!`
+            : `Set ${targetRate}% user win rate vs bots across all bot games!`
     });
   };
 
@@ -2446,7 +2487,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       globalMaintenance: DEFAULT_GAME_SETTINGS.globalMaintenance,
                       globalNotice: DEFAULT_GAME_SETTINGS.globalNotice,
                       globalCommissionPercent: DEFAULT_GAME_SETTINGS.globalCommissionPercent,
+                      globalBotWinRatePercent: DEFAULT_GAME_SETTINGS.globalBotWinRatePercent ?? 50,
                       commissionMode: DEFAULT_GAME_SETTINGS.commissionMode,
+                      adminCommissionRecipientUid: DEFAULT_GAME_SETTINGS.adminCommissionRecipientUid || '',
                       games: DEFAULT_GAME_SETTINGS.games
                     };
                     setGameForm(next);
@@ -2721,6 +2764,127 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 />
               </div>
             </div>
+
+            {/* Bot Match User Win Rate Control System */}
+            <div className="p-4 rounded-xl border border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-950/25 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                    <Bot className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="font-display font-semibold text-sm text-slate-900 dark:text-white">
+                      {lang === 'bn'
+                        ? 'বট ম্যাচ উইন রেট কন্ট্রোল (ইউজারের জেতার হার %)'
+                        : 'Bot Match Win Rate Control (User Win Probability %)'}
+                    </h4>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      {lang === 'bn'
+                        ? 'ইউজাররা যখন বটের সাথে খেলবে তখন কত শতাংশ ম্যাচে জেতার সুযোগ পাবে তা নিয়ন্ত্রণ করুন (0% = বট জিতবে, 50% = সমান সুযোগ, 100% = ইউজার জিতবে)।'
+                        : 'Control what percentage of matches users win against bots (0% = Bot favored, 50% = Fair 50/50, 100% = User favored).'}
+                    </p>
+                  </div>
+                </div>
+                <div className="font-mono text-lg font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+                  {gameForm.globalBotWinRatePercent}%
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+                <div className="lg:col-span-5 flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={gameForm.globalBotWinRatePercent}
+                    onChange={(e) => {
+                      const val = clampBotWinRate(Number(e.target.value));
+                      const next = { ...gameLatestRef.current, globalBotWinRatePercent: val };
+                      gameLatestRef.current = next;
+                      setGameForm(next);
+                      persistGameForm(next, { immediate: false, skipAuditLog: true });
+                    }}
+                    onMouseUp={flushGamePending}
+                    onTouchEnd={flushGamePending}
+                    className="w-full accent-indigo-600 cursor-pointer"
+                  />
+                  <div className="flex items-center gap-1 shrink-0">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={gameForm.globalBotWinRatePercent}
+                      onChange={(e) => {
+                        const val = clampBotWinRate(Number(e.target.value));
+                        const next = { ...gameLatestRef.current, globalBotWinRatePercent: val };
+                        gameLatestRef.current = next;
+                        setGameForm(next);
+                        persistGameForm(next, { immediate: false, skipAuditLog: true });
+                      }}
+                      onBlur={flushGamePending}
+                      className="w-16 px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-950 font-mono text-xs font-bold text-center tabular-nums"
+                    />
+                    <span className="text-xs font-mono font-bold text-slate-500">%</span>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4 flex flex-wrap items-center gap-1.5">
+                  {[
+                    { pct: 25, labelBn: '২৫% কঠিন', labelEn: '25% Hard' },
+                    { pct: 40, labelBn: '৪০% হাউস', labelEn: '40% House' },
+                    { pct: 50, labelBn: '৫০% সমান', labelEn: '50% Fair' },
+                    { pct: 65, labelBn: '৬৫% সহজ', labelEn: '65% Boost' },
+                    { pct: 80, labelBn: '৮০% ইজি', labelEn: '80% Easy' }
+                  ].map((preset) => (
+                    <button
+                      key={preset.pct}
+                      type="button"
+                      onClick={() => {
+                        const next = {
+                          ...gameLatestRef.current,
+                          globalBotWinRatePercent: preset.pct
+                        };
+                        gameLatestRef.current = next;
+                        setGameForm(next);
+                        persistGameForm(next, {
+                          immediate: true,
+                          toastMsg:
+                            lang === 'bn'
+                              ? `গ্লোবাল বট উইন রেট ${preset.pct}% সেট হয়েছে!`
+                              : `Global bot win rate set to ${preset.pct}%!`
+                        });
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                        gameForm.globalBotWinRatePercent === preset.pct
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+                      }`}
+                    >
+                      {lang === 'bn' ? preset.labelBn : preset.labelEn}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="lg:col-span-3 flex flex-wrap items-center lg:justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleApplyBotWinRateToAll('follow_global')}
+                    className="px-3 py-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    {lang === 'bn' ? 'সব গেমে গ্লোবাল চালু' : 'Sync All to Global'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyBotWinRateToAll('fixed')}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    {lang === 'bn' ? 'সব বট গেমে ফিক্সড দিন' : 'Lock Fixed % to All'}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
@@ -2955,6 +3119,92 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         />
                       </div>
                     </div>
+
+                    {/* Per-Game Bot Win Rate Control (for Bot-playable games) */}
+                    {isBotCapableGame(gId) && (() => {
+                      const hasOverride = typeof cfg.botWinRatePercent === 'number' && cfg.botWinRatePercent >= 0;
+                      const effectiveRate = hasOverride
+                        ? clampBotWinRate(cfg.botWinRatePercent)
+                        : gameForm.globalBotWinRatePercent;
+                      return (
+                        <div className="p-3 rounded-lg border border-indigo-500/25 bg-indigo-50/60 dark:bg-indigo-950/20 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                              <Bot className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {lang === 'bn'
+                                  ? 'বটের বিপক্ষে ইউজারের জেতার হার (%)'
+                                  : 'User Win Rate vs Bot (%)'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateGameControlField(
+                                    gId,
+                                    'botWinRatePercent',
+                                    hasOverride ? -1 : gameForm.globalBotWinRatePercent,
+                                    true
+                                  )
+                                }
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                                  hasOverride
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {hasOverride
+                                  ? lang === 'bn'
+                                    ? 'কাস্টম (গ্লোবাল করুন)'
+                                    : 'Custom (Use Global)'
+                                  : lang === 'bn'
+                                    ? `গ্লোবাল (${gameForm.globalBotWinRatePercent}%)`
+                                    : `Global (${gameForm.globalBotWinRatePercent}%)`}
+                              </button>
+                              <span className="font-mono text-xs font-bold tabular-nums text-indigo-700 dark:text-indigo-300">
+                                {effectiveRate}%
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={effectiveRate}
+                              onChange={(e) =>
+                                updateGameControlField(
+                                  gId,
+                                  'botWinRatePercent',
+                                  clampBotWinRate(Number(e.target.value))
+                                )
+                              }
+                              onMouseUp={flushGamePending}
+                              onTouchEnd={flushGamePending}
+                              className="w-full accent-indigo-600 cursor-pointer"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={effectiveRate}
+                              onChange={(e) =>
+                                updateGameControlField(
+                                  gId,
+                                  'botWinRatePercent',
+                                  clampBotWinRate(Number(e.target.value))
+                                )
+                              }
+                              onBlur={flushGamePending}
+                              className="w-14 px-2 py-1 rounded border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-950 font-mono text-xs text-center tabular-nums"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Expandable Full Customization Drawer */}
                     <div className="pt-1">

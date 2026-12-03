@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { clampBotWinRate, getWinRateBias } from '../../utils/botWinRate';
 import { RotateCcw, Crosshair, Trophy, Flag, Users, Bot } from 'lucide-react';
 import { GameBalanceBadge } from './GameBalanceBadge';
 
@@ -9,6 +10,7 @@ interface CarromClashGameProps {
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: { payout: number; score: number; outcome: 'win' | 'loss' }) => Promise<void>;
@@ -114,6 +116,7 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound,
@@ -1070,8 +1073,11 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
         bestAngle = Math.atan2(t.y - botBaselineY, t.x - bestX);
       }
 
-      const jitter = (Math.random() - 0.5) * 0.08;
-      launchShot(activeTurnSeat, bestX, bestAngle + jitter, 68 + Math.random() * 20);
+      const bias = isMp ? 0 : getWinRateBias(clampBotWinRate(botWinRatePercent));
+      const jitterSpan = bias <= 0 ? Math.max(0.01, 0.08 + bias * 0.07) : 0.08 + bias * 0.36;
+      const jitter = (Math.random() - 0.5) * jitterSpan;
+      const powerBase = bias <= 0 ? 74 - bias * 10 : 68 - bias * 14;
+      launchShot(activeTurnSeat, bestX, bestAngle + jitter, Math.max(35, Math.min(96, powerBase + Math.random() * 14)));
     }, 800);
 
     return () => {
@@ -1080,7 +1086,7 @@ export const CarromClashGame: React.FC<CarromClashGameProps> = ({
         botTimerRef.current = null;
       }
     };
-  }, [activeTurnSeat, findOpenBaselineX, isFreestyle, isMp, launchShot, mpRoom, multiplayer?.isHost, outcomeMsg, phase, submitting]);
+  }, [activeTurnSeat, botWinRatePercent, findOpenBaselineX, isFreestyle, isMp, launchShot, mpRoom, multiplayer?.isHost, outcomeMsg, phase, submitting]);
 
   useEffect(() => {
     mountedRef.current = true;

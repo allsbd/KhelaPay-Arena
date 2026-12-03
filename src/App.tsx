@@ -691,7 +691,6 @@ function AppContent() {
           onToggleLang={handleToggleLang}
           onToggleTheme={handleToggleTheme}
           onSignIn={() => handleGoogleSignIn(false)}
-          onAdminSignIn={() => handleGoogleSignIn(true)}
           signingIn={signingIn}
           offlineSnapshotAvailable={Boolean(cachedSnapshot)}
           onEnterOfflineView={handleEnterOfflineView}

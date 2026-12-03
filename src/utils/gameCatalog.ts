@@ -244,6 +244,11 @@ export function sanitizeGameControlConfig(
     0,
     Math.min(50, Number(Number(raw?.adminCommissionPercent ?? DEFAULT_GAME_CONFIG.adminCommissionPercent).toFixed(2)))
   );
+  const rawBotRate = raw?.botWinRatePercent;
+  const botWinRatePercent =
+    typeof rawBotRate === 'number' && Number.isFinite(rawBotRate) && rawBotRate >= 0
+      ? Math.max(0, Math.min(100, Math.round(rawBotRate)))
+      : -1;
   const sortOrder = Math.max(
     0,
     Math.min(999, Math.round(Number(raw?.sortOrder ?? fallbackSortOrder) || 0))
@@ -262,6 +267,7 @@ export function sanitizeGameControlConfig(
     maxStake,
     payoutMultiplierScale,
     adminCommissionPercent,
+    botWinRatePercent,
     allowCustomStakeInput: Boolean(raw?.allowCustomStakeInput),
     customStakePresets: typeof raw?.customStakePresets === 'string' ? raw.customStakePresets.trim().slice(0, 80) : '',
     sortOrder,
@@ -305,10 +311,17 @@ export function mergeGameSettings(raw?: Partial<GameControlSettings> | null): Ga
     )
   );
 
+  const rawGlobalBotWinRate = raw?.globalBotWinRatePercent;
+  const globalBotWinRatePercent =
+    typeof rawGlobalBotWinRate === 'number' && Number.isFinite(rawGlobalBotWinRate)
+      ? Math.max(0, Math.min(100, Math.round(rawGlobalBotWinRate)))
+      : 50;
+
   return {
     globalMaintenance: Boolean(raw?.globalMaintenance),
     globalNotice: typeof raw?.globalNotice === 'string' ? raw.globalNotice : '',
     globalCommissionPercent,
+    globalBotWinRatePercent,
     commissionMode,
     adminCommissionRecipientUid: typeof raw?.adminCommissionRecipientUid === 'string' ? raw.adminCommissionRecipientUid.trim().slice(0, 50) : '',
     games: mergedGames,

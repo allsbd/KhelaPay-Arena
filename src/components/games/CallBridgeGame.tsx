@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { clampBotWinRate, pickCalibratedDeal } from '../../utils/botWinRate';
 import { Users, UserCheck, Trophy, RotateCcw } from 'lucide-react';
 import {
   ActionGuideBanner,
@@ -20,6 +21,7 @@ interface Props {
   stake: number;
   lang: Language;
   payoutScale?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (res: {
@@ -89,6 +91,7 @@ export const CallBridgeGame: React.FC<Props> = ({
   stake,
   lang,
   payoutScale = 1,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound
@@ -112,6 +115,11 @@ export const CallBridgeGame: React.FC<Props> = ({
   const [settling, setSettling] = useState<boolean>(false);
 
   const mountedRef = useRef(true);
+  const botWinRateRef = useRef(clampBotWinRate(botWinRatePercent));
+  botWinRateRef.current = clampBotWinRate(botWinRatePercent);
+  const partnershipModeRef = useRef(partnershipMode);
+  partnershipModeRef.current = partnershipMode;
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -230,13 +238,27 @@ export const CallBridgeGame: React.FC<Props> = ({
 
   const startBotMatch = useCallback(() => {
     soundFx.card();
-    const deck = shuffleCardList(createStandardDeck(true, 'cb'));
     const suitOrder: Record<SuitSymbol, number> = { '♠': 0, '♥': 1, '♣': 2, '♦': 3 };
-    const dealt = [0, 1, 2, 3].map((i) =>
-      deck
-        .slice(i * 13, i * 13 + 13)
-        .sort((a, b) => suitOrder[a.suit] - suitOrder[b.suit] || rankOrderHighAce(b.rank) - rankOrderHighAce(a.rank))
-    );
+    const handPower = (h: PlayingCardData[]) =>
+      h.reduce(
+        (s, c) =>
+          s +
+          (c.suit === '♠' ? 2.5 : 0) +
+          (c.rank === 'A' ? 3 : c.rank === 'K' ? 2 : c.rank === 'Q' ? 1 : 0),
+        0
+      );
+    const dealt = pickCalibratedDeal(botWinRateRef.current, () => {
+      const deck = shuffleCardList(createStandardDeck(true, 'cb'));
+      const cand = [0, 1, 2, 3].map((i) =>
+        deck
+          .slice(i * 13, i * 13 + 13)
+          .sort((a, b) => suitOrder[a.suit] - suitOrder[b.suit] || rankOrderHighAce(b.rank) - rankOrderHighAce(a.rank))
+      );
+      const userEdgeScore = partnershipModeRef.current
+        ? handPower(cand[0]) + handPower(cand[2]) - (handPower(cand[1]) + handPower(cand[3]))
+        : handPower(cand[0]) - Math.max(handPower(cand[1]), handPower(cand[2]), handPower(cand[3]));
+      return { deal: cand, userEdgeScore };
+    });
     setHands(dealt);
     setBids([-1, -1, -1, -1]);
     setTricksWon([0, 0, 0, 0]);
@@ -267,7 +289,10 @@ export const CallBridgeGame: React.FC<Props> = ({
       const currentWin = currentTrick.length > 0 ? getCallBridgeWinner(currentTrick) : -1;
       const partnerWinning = partnershipMode && currentWin === (turnSeat + 2) % 4;
       const sorted = [...legal].sort((a, b) => rankOrderHighAce(a.rank) - rankOrderHighAce(b.rank));
-      const chosen = partnerWinning ? sorted[0] : sorted[sorted.length - 1];
+      const isRivalBot = partnershipMode ? turnSeat === 1 || turnSeat === 3 : turnSeat !== 0;
+      const winRate = botWinRateRef.current;
+      const rivalSoftens = isRivalBot && winRate >= 60 && sorted.length > 1 && Math.random() < (winRate - 55) / 65;
+      const chosen = partnerWinning || rivalSoftens ? sorted[0] : sorted[sorted.length - 1];
 
       soundFx.card();
       const nextHands = hands.map((h, i) => (i === turnSeat ? h.filter((c) => c.id !== chosen.id) : h));

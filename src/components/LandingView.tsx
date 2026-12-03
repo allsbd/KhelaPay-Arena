@@ -35,7 +35,6 @@ interface LandingViewProps {
   onToggleLang: () => void;
   onToggleTheme: () => void;
   onSignIn: () => void;
-  onAdminSignIn: () => void;
   signingIn: boolean;
   offlineSnapshotAvailable?: boolean;
   onEnterOfflineView?: () => void;
@@ -49,7 +48,6 @@ export const LandingView: React.FC<LandingViewProps> = ({
   onToggleLang,
   onToggleTheme,
   onSignIn,
-  onAdminSignIn,
   signingIn,
   offlineSnapshotAvailable = false,
   onEnterOfflineView
@@ -269,15 +267,6 @@ export const LandingView: React.FC<LandingViewProps> = ({
 
           <div className="flex items-center gap-2.5 shrink-0">
             <button
-              onClick={onAdminSignIn}
-              disabled={signingIn}
-              className="px-3 py-2 text-xs font-semibold rounded-lg border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
-              title={t.landing.adminLoginTitle}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
-              <span>{t.landing.adminLogin}</span>
-            </button>
-            <button
               onClick={onSignIn}
               disabled={signingIn || !signInAllowed}
               className="px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
@@ -355,14 +344,6 @@ export const LandingView: React.FC<LandingViewProps> = ({
                       : 'Public Sign-In Temporarily Paused'
                     : primaryCtaText}
                   {signInAllowed && <ArrowRight className="w-4 h-4" />}
-                </button>
-                <button
-                  onClick={onAdminSignIn}
-                  disabled={signingIn || !isOnline}
-                  className="px-5 py-3 rounded-lg border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer"
-                >
-                  <ShieldCheck className="w-4 h-4 text-amber-600" />
-                  <span>{t.landing.adminLogin}</span>
                 </button>
                 {publicSettings.showGamesSection && (
                   <a

@@ -537,7 +537,7 @@ service cloud.firestore {
         cfg.keys().hasOnly([
           'enabled', 'maintenance', 'practiceOnly', 'featured', 'category',
           'minStake', 'maxStake', 'payoutMultiplierScale',
-          'adminCommissionPercent', 'allowCustomStakeInput', 'customStakePresets',
+          'adminCommissionPercent', 'botWinRatePercent', 'allowCustomStakeInput', 'customStakePresets',
           'sortOrder', 'customNameEn', 'customNameBn',
           'customDescEn', 'customDescBn', 'customMetaEn', 'customMetaBn',
           'customImageUrl', 'bannerNote'
@@ -551,6 +551,7 @@ service cloud.firestore {
         cfg.maxStake is number && cfg.maxStake >= cfg.minStake && cfg.maxStake <= 50000 &&
         cfg.payoutMultiplierScale is number && cfg.payoutMultiplierScale >= 0.1 && cfg.payoutMultiplierScale <= 5.0 &&
         cfg.adminCommissionPercent is number && cfg.adminCommissionPercent >= 0 && cfg.adminCommissionPercent <= 50 &&
+        (!('botWinRatePercent' in cfg) || (cfg.botWinRatePercent is number && cfg.botWinRatePercent >= -1 && cfg.botWinRatePercent <= 100)) &&
         cfg.allowCustomStakeInput is bool &&
         cfg.customStakePresets is string && cfg.customStakePresets.size() <= 80 &&
         cfg.sortOrder is int && cfg.sortOrder >= 0 && cfg.sortOrder <= 999 &&
@@ -570,12 +571,13 @@ service cloud.firestore {
           'games', 'updatedBy', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'globalMaintenance', 'globalNotice', 'globalCommissionPercent', 'commissionMode',
-          'adminCommissionRecipientUid', 'games', 'updatedBy', 'updatedAt'
+          'globalMaintenance', 'globalNotice', 'globalCommissionPercent', 'globalBotWinRatePercent',
+          'commissionMode', 'adminCommissionRecipientUid', 'games', 'updatedBy', 'updatedAt'
         ]) &&
         data.globalMaintenance is bool &&
         data.globalNotice is string && data.globalNotice.size() <= 200 &&
         data.globalCommissionPercent is number && data.globalCommissionPercent >= 0 && data.globalCommissionPercent <= 50 &&
+        (!('globalBotWinRatePercent' in data) || (data.globalBotWinRatePercent is number && data.globalBotWinRatePercent >= 0 && data.globalBotWinRatePercent <= 100)) &&
         data.commissionMode in ['on_profit', 'on_win_payout', 'on_stake'] &&
         (!('adminCommissionRecipientUid' in data) || (data.adminCommissionRecipientUid is string && data.adminCommissionRecipientUid.size() <= 50)) &&
         data.games is map &&

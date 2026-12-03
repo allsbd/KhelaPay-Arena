@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { getWinRateBias, rollWeightedDie } from '../../utils/botWinRate';
 import { Bot, Crown, Dices, Flag, RotateCcw, Shield, Star, Users } from 'lucide-react';
 import { GameBalanceBadge } from './GameBalanceBadge';
 
@@ -9,6 +10,7 @@ interface LudoArenaGameProps {
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: {
@@ -164,6 +166,7 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound
@@ -428,10 +431,46 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
     }
   };
 
+  const rollLudoDieForSeat = (seatIdx: number, allToks: number[][]): number => {
+    const bias = getWinRateBias(botWinRatePercent);
+    const dir = seatIdx === 0 ? bias : -bias;
+    if (Math.abs(dir) < 0.04) {
+      return Math.floor(Math.random() * 6) + 1;
+    }
+    const myToks = allToks[seatIdx] || [];
+    const weights: [number, number, number, number, number, number] = [1, 1, 1, 1, 1, 1];
+    for (let face = 1; face <= 6; face++) {
+      const movable = getMovableIndices(myToks, face);
+      let utility = (face - 3.5) / 3.5;
+      if (movable.length === 0) {
+        utility -= 1.0;
+      } else {
+        let bestFaceBonus = 0;
+        for (const tIdx of movable) {
+          const curP = myToks[tIdx];
+          const nextP = curP === -1 ? 0 : curP + face;
+          if (curP === -1 && face === 6) bestFaceBonus = Math.max(bestFaceBonus, 1.5);
+          if (nextP === 56) bestFaceBonus = Math.max(bestFaceBonus, 2.2);
+          const tt = getTrackIndex(seatIdx, nextP);
+          if (tt !== null && !SAFE_INDICES.has(tt)) {
+            const captures = allToks.some((oppToks, oIdx) =>
+              oIdx !== seatIdx && oppToks.some((op) => getTrackIndex(oIdx, op) === tt)
+            );
+            if (captures) bestFaceBonus = Math.max(bestFaceBonus, 2.5);
+          }
+        }
+        utility += bestFaceBonus;
+      }
+      const strength = Math.abs(dir) > 0.9 ? 2.2 : 1.25;
+      weights[face - 1] = Math.max(0.06, Math.exp(dir * utility * strength));
+    }
+    return rollWeightedDie(weights);
+  };
+
   const executeLocalBotTurn = (seatIdx: number, curToks: number[][], curCaps: number[]) => {
     setRolling(true);
     schedule(() => {
-      const roll = Math.floor(Math.random() * 6) + 1;
+      const roll = rollLudoDieForSeat(seatIdx, curToks);
       setDice(roll);
       setRolling(false);
       const movable = getMovableIndices(curToks[seatIdx], roll);
@@ -456,10 +495,14 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
         return;
       }
 
-      const bestIdx = pickBestBotMove(seatIdx, curToks, roll, movable, new Set());
+      const blunderChance = botWinRatePercent > 55 ? ((botWinRatePercent - 50) / 50) * 0.65 : 0;
+      const chosenIdx =
+        movable.length > 1 && Math.random() < blunderChance
+          ? movable[Math.floor(Math.random() * movable.length)]
+          : pickBestBotMove(seatIdx, curToks, roll, movable, new Set());
       setStatusMsg(isBn ? `${botLabel} ${roll} চালছে...` : `${botLabel} rolled ${roll}...`);
       schedule(() => {
-        applyLocalMove(seatIdx, bestIdx, roll, curToks, curCaps);
+        applyLocalMove(seatIdx, chosenIdx, roll, curToks, curCaps);
       }, 500);
     }, 340);
   };
@@ -599,7 +642,7 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
     setRolling(true);
 
     schedule(async () => {
-      const roll = Math.floor(Math.random() * 6) + 1;
+      const roll = isMp ? Math.floor(Math.random() * 6) + 1 : rollLudoDieForSeat(0, tokensBySeat);
       setDice(roll);
       setRolling(false);
 

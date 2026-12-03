@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { clampBotWinRate, pickCalibratedDeal } from '../../utils/botWinRate';
 import { Layers, Sparkles, ArrowDownToLine, RefreshCw, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
   ActionGuideBanner,
@@ -21,6 +22,7 @@ interface Props {
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (res: {
@@ -160,6 +162,7 @@ export const RummyGame: React.FC<Props> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound
@@ -181,6 +184,9 @@ export const RummyGame: React.FC<Props> = ({
   const [settling, setSettling] = useState<boolean>(false);
 
   const mountedRef = useRef(true);
+  const botWinRateRef = useRef(clampBotWinRate(botWinRatePercent));
+  botWinRateRef.current = clampBotWinRate(botWinRatePercent);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -231,22 +237,39 @@ export const RummyGame: React.FC<Props> = ({
 
   const startBotMatch = useCallback(() => {
     soundFx.card();
-    const doubleDeck = shuffleCardList([
-      ...createStandardDeck(true, 'r1'),
-      ...createStandardDeck(true, 'r2')
-    ]);
-    let cursor = 0;
-    const dealt: PlayingCardData[][] = [];
-    for (let i = 0; i < playerCount; i++) {
-      dealt.push(doubleDeck.slice(cursor, cursor + 13));
-      cursor += 13;
-    }
-    const wild = doubleDeck[cursor++].rank;
-    const firstOpen = doubleDeck[cursor++];
+    const { dealt, wild, firstOpen, remainingDeck } = pickCalibratedDeal(botWinRateRef.current, () => {
+      const doubleDeck = shuffleCardList([
+        ...createStandardDeck(true, 'r1'),
+        ...createStandardDeck(true, 'r2')
+      ]);
+      let cursor = 0;
+      const candDealt: PlayingCardData[][] = [];
+      for (let i = 0; i < playerCount; i++) {
+        candDealt.push(doubleDeck.slice(cursor, cursor + 13));
+        cursor += 13;
+      }
+      const candWild = doubleDeck[cursor++].rank;
+      const candFirstOpen = doubleDeck[cursor++];
+      const evalSeat = (h: PlayingCardData[]) => {
+        const res = analyzeRummyHand(h, candWild);
+        return res.pureCount * 140 - res.deadwood;
+      };
+      const userScore = evalSeat(candDealt[0]);
+      const bestBotScore = Math.max(...candDealt.slice(1).map(evalSeat));
+      return {
+        deal: {
+          dealt: candDealt,
+          wild: candWild,
+          firstOpen: candFirstOpen,
+          remainingDeck: doubleDeck.slice(cursor)
+        },
+        userEdgeScore: userScore - bestBotScore
+      };
+    });
     setHands(dealt);
     setWildRank(wild);
     setDiscardPile([firstOpen]);
-    setDeck(doubleDeck.slice(cursor));
+    setDeck(remainingDeck);
     setTurnSeat(0);
     setHasDrawn(false);
     setSelectedCardId(null);
@@ -277,11 +300,13 @@ export const RummyGame: React.FC<Props> = ({
 
       const topDiscard = nextDiscard[nextDiscard.length - 1];
       const curAnalysis = analyzeRummyHand(botHand, wildRank);
+      const winRate = botWinRateRef.current;
       let drawn: PlayingCardData | undefined;
 
       if (topDiscard) {
         const testWithDiscard = analyzeRummyHand([...botHand, topDiscard], wildRank);
-        if (testWithDiscard.deadwood < curAnalysis.deadwood) {
+        const allowSmartDiscardTake = winRate <= 55 || Math.random() > (winRate - 50) / 70;
+        if (allowSmartDiscardTake && testWithDiscard.deadwood < curAnalysis.deadwood) {
           drawn = nextDiscard.pop();
         }
       }
@@ -297,7 +322,8 @@ export const RummyGame: React.FC<Props> = ({
       if (drawn) botHand.push(drawn);
 
       const afterDraw = analyzeRummyHand(botHand, wildRank);
-      if (afterDraw.pureCount >= 1 && afterDraw.deadwood <= 8) {
+      const maxBotDeclareDeadwood = winRate >= 85 ? 2 : 8;
+      if (afterDraw.pureCount >= 1 && afterDraw.deadwood <= maxBotDeclareDeadwood) {
         let worstIdx = 0;
         let maxPts = -1;
         botHand.forEach((c, idx) => {
@@ -332,14 +358,18 @@ export const RummyGame: React.FC<Props> = ({
       }
 
       let dropIdx = 0;
-      let highest = -1;
-      botHand.forEach((c, idx) => {
-        const pts = cardDeadwood(c, wildRank);
-        if (pts > highest) {
-          highest = pts;
-          dropIdx = idx;
-        }
-      });
+      if (winRate >= 70 && Math.random() < (winRate - 60) / 75) {
+        dropIdx = Math.floor(Math.random() * botHand.length);
+      } else {
+        let highest = -1;
+        botHand.forEach((c, idx) => {
+          const pts = cardDeadwood(c, wildRank);
+          if (pts > highest) {
+            highest = pts;
+            dropIdx = idx;
+          }
+        });
+      }
       const dropped = botHand.splice(dropIdx, 1)[0];
       if (dropped) nextDiscard.push(dropped);
 

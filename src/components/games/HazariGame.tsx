@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { clampBotWinRate, pickCalibratedDeal } from '../../utils/botWinRate';
 import { ArrowLeftRight, Sparkles, CheckCircle2, Trophy, RotateCcw } from 'lucide-react';
 import {
   ActionGuideBanner,
@@ -21,6 +22,7 @@ interface Props {
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (res: {
@@ -79,6 +81,7 @@ export const HazariGame: React.FC<Props> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound
@@ -95,6 +98,8 @@ export const HazariGame: React.FC<Props> = ({
   const [roundResults, setRoundResults] = useState<{ round: number; winnerSeat: number; pts: number }[]>([]);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [settling, setSettling] = useState<boolean>(false);
+  const botWinRateRef = React.useRef(clampBotWinRate(botWinRatePercent));
+  botWinRateRef.current = clampBotWinRate(botWinRatePercent);
 
   const mpState = multiplayer?.room.gameState as
     | {
@@ -108,13 +113,37 @@ export const HazariGame: React.FC<Props> = ({
 
   const startBotMatch = useCallback(() => {
     soundFx.card();
-    const deck = shuffleCardList(createStandardDeck(true, 'hz'));
-    const myRaw = deck.slice(0, 9);
+    const { myRaw, bots } = pickCalibratedDeal(botWinRateRef.current, () => {
+      const deck = shuffleCardList(createStandardDeck(true, 'hz'));
+      const candMyRaw = deck.slice(0, 9);
+      const myArranged = autoArrangeBestTrios(candMyRaw);
+      const candBots: [PlayingCardData[], PlayingCardData[], PlayingCardData[]][] = [];
+      for (let p = 1; p < playerCount; p++) {
+        candBots.push(autoArrangeBestTrios(deck.slice(p * 9, p * 9 + 9)));
+      }
+      const allTrios = [myArranged, ...candBots];
+      const simTotals = Array(playerCount).fill(0);
+      for (let r = 0; r < 3; r++) {
+        let bestSeat = 0;
+        let pts = 0;
+        for (let p = 0; p < playerCount; p++) {
+          pts += allTrios[p][r].reduce((acc, c) => acc + hazariCardPoints(c), 0);
+          if (
+            p > 0 &&
+            compareThreeCardHands(
+              evaluateThreeCardHand(allTrios[p][r]),
+              evaluateThreeCardHand(allTrios[bestSeat][r])
+            ) > 0
+          ) {
+            bestSeat = p;
+          }
+        }
+        simTotals[bestSeat] += pts;
+      }
+      const topBot = Math.max(...simTotals.slice(1));
+      return { deal: { myRaw: candMyRaw, bots: candBots }, userEdgeScore: simTotals[0] - topBot };
+    });
     setMyTrios([myRaw.slice(0, 3), myRaw.slice(3, 6), myRaw.slice(6, 9)]);
-    const bots: [PlayingCardData[], PlayingCardData[], PlayingCardData[]][] = [];
-    for (let p = 1; p < playerCount; p++) {
-      bots.push(autoArrangeBestTrios(deck.slice(p * 9, p * 9 + 9)));
-    }
     setRivalTrios(bots);
     setSwapPick(null);
     setRoundResults([]);

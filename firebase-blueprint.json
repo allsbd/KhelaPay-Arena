@@ -283,6 +283,7 @@
         "globalMaintenance": { "type": "boolean" },
         "globalNotice": { "type": "string", "maxLength": 200 },
         "globalCommissionPercent": { "type": "number" },
+        "globalBotWinRatePercent": { "type": "number", "description": "Global user win rate percentage (0-100%) when playing against bots." },
         "commissionMode": { "type": "string", "enum": ["on_profit", "on_win_payout", "on_stake"] },
         "adminCommissionRecipientUid": { "type": "string", "maxLength": 50 },
         "games": { "type": "object" },

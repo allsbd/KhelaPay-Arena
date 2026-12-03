@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { clampBotWinRate } from '../../utils/botWinRate';
 import { Bot, Flag, RotateCcw, Shield, Users } from 'lucide-react';
 import { GameBalanceBadge } from './GameBalanceBadge';
 
@@ -8,6 +9,7 @@ interface SholoGutiGameProps {
   stake: number;
   lang: Language;
   payoutScale?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: {
@@ -147,6 +149,7 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
   stake,
   lang,
   payoutScale = 1,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound
@@ -329,6 +332,16 @@ export const SholoGutiGame: React.FC<SholoGutiGameProps> = ({
 
     if (allSeqs.length === 0) return null;
     allSeqs.sort((a, b) => b.score - a.score);
+    if (!isMp && allSeqs.length > 1) {
+      const rate = clampBotWinRate(botWinRatePercent);
+      if (rate > 55) {
+        const weakChance = ((rate - 50) / 50) * 0.85;
+        if (Math.random() < weakChance) {
+          const tailStart = Math.max(1, Math.floor(allSeqs.length * 0.45));
+          return allSeqs[tailStart + Math.floor(Math.random() * (allSeqs.length - tailStart))];
+        }
+      }
+    }
     return allSeqs[0];
   };
 

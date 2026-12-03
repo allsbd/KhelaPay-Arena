@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { getWinRateBias, rollWeightedDie } from '../../utils/botWinRate';
 import { Dices, Trophy, Flag, ArrowUpRight, AlertTriangle, RotateCcw, Users, Bot } from 'lucide-react';
 import { GameBalanceBadge } from './GameBalanceBadge';
 
@@ -9,6 +10,7 @@ interface SnakesLaddersGameProps {
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: { payout: number; score: number; outcome: 'win' | 'loss' }) => Promise<void>;
@@ -90,6 +92,7 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 2,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound,
@@ -265,7 +268,26 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
       if (animating || rolling || submitting || outcomeMsg) return;
       setRolling(true);
       soundFx.card();
-      const rolled = Math.floor(Math.random() * 6) + 1;
+      let rolled = Math.floor(Math.random() * 6) + 1;
+      if (!isMp) {
+        const bias = getWinRateBias(botWinRatePercent); // -1..+1
+        const dir = moverSeat === 0 ? bias : -bias;
+        if (Math.abs(dir) >= 0.04) {
+          const curSq = activePositionsRef.current[moverSeat] ?? 1;
+          const weights: [number, number, number, number, number, number] = [1, 1, 1, 1, 1, 1];
+          for (let face = 1; face <= 6; face++) {
+            const raw = curSq + face;
+            const target = raw > 100 ? 100 - (raw - 100) : raw;
+            let utility = (face - 3.5) / 3.5;
+            if (target === 100) utility += 3.0;
+            else if (LADDERS[target]) utility += 2.0;
+            else if (SNAKES[target]) utility -= 2.2;
+            const strength = Math.abs(dir) > 0.9 ? 2.4 : 1.3;
+            weights[face - 1] = Math.max(0.05, Math.exp(dir * utility * strength));
+          }
+          rolled = rollWeightedDie(weights);
+        }
+      }
       setLastDice(rolled);
 
       schedule(() => {
@@ -391,6 +413,7 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
     },
     [
       animating,
+      botWinRatePercent,
       finishBotMatch,
       getNextActiveSeat,
       getSeatLabel,

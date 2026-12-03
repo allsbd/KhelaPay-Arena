@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { clampBotWinRate, pickCalibratedDeal } from '../../utils/botWinRate';
 import { Users, Eye, Lock, RotateCcw } from 'lucide-react';
 import {
   ActionGuideBanner,
@@ -19,6 +20,7 @@ interface Props {
   stake: number;
   lang: Language;
   payoutScale?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (res: {
@@ -69,6 +71,7 @@ export const TwentyNineGame: React.FC<Props> = ({
   stake,
   lang,
   payoutScale = 1,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound
@@ -95,6 +98,9 @@ export const TwentyNineGame: React.FC<Props> = ({
   const [settling, setSettling] = useState<boolean>(false);
 
   const mountedRef = useRef(true);
+  const botWinRateRef = useRef(clampBotWinRate(botWinRatePercent));
+  botWinRateRef.current = clampBotWinRate(botWinRatePercent);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -194,13 +200,27 @@ export const TwentyNineGame: React.FC<Props> = ({
 
   const startBotMatch = useCallback(() => {
     soundFx.card();
-    const deck = build29Deck();
     const suitOrder: Record<SuitSymbol, number> = { '♠': 0, '♥': 1, '♣': 2, '♦': 3 };
-    const dealt = [0, 1, 2, 3].map((i) =>
-      deck
-        .slice(i * 8, i * 8 + 8)
-        .sort((a, b) => suitOrder[a.suit] - suitOrder[b.suit] || POWER_29[b.rank] - POWER_29[a.rank])
-    );
+    const eval29Strength = (hand: PlayingCardData[]) => {
+      const suitCounts: Record<SuitSymbol, number> = { '♠': 0, '♥': 0, '♦': 0, '♣': 0 };
+      let sum = 0;
+      hand.forEach((c) => {
+        suitCounts[c.suit]++;
+        sum += (PTS_29[c.rank] || 0) * 3 + (POWER_29[c.rank] || 0) * 0.4;
+      });
+      return sum + Math.max(...Object.values(suitCounts)) * 1.6;
+    };
+    const dealt = pickCalibratedDeal(botWinRateRef.current, () => {
+      const deck = build29Deck();
+      const cand = [0, 1, 2, 3].map((i) =>
+        deck
+          .slice(i * 8, i * 8 + 8)
+          .sort((a, b) => suitOrder[a.suit] - suitOrder[b.suit] || POWER_29[b.rank] - POWER_29[a.rank])
+      );
+      const teamA = eval29Strength(cand[0]) + eval29Strength(cand[2]);
+      const teamB = eval29Strength(cand[1]) + eval29Strength(cand[3]);
+      return { deal: cand, userEdgeScore: teamA - teamB };
+    });
     setHands(dealt);
     setHighestBid(16);
     setHighestBidderSeat(0);
@@ -294,18 +314,27 @@ export const TwentyNineGame: React.FC<Props> = ({
       const leadSuit = currentTrick[0]?.card.suit;
       const matching = leadSuit ? botHand.filter((c) => c.suit === leadSuit) : botHand;
       let nextRevealed = trumpRevealed;
+      const isRivalBot = turnSeat === 1 || turnSeat === 3;
+      const winRate = botWinRateRef.current;
 
       let chosen: PlayingCardData;
       if (matching.length > 0) {
         const sorted = [...matching].sort((a, b) => POWER_29[b.rank] - POWER_29[a.rank]);
-        chosen = currentTrick.length === 0 ? sorted[0] : sorted[sorted.length - 1];
+        if (isRivalBot && winRate >= 60 && sorted.length > 1 && Math.random() < (winRate - 55) / 60) {
+          chosen = sorted[sorted.length - 1];
+        } else if (isRivalBot && winRate <= 35) {
+          chosen = sorted[0];
+        } else {
+          chosen = currentTrick.length === 0 ? sorted[0] : sorted[sorted.length - 1];
+        }
       } else {
-        if (!nextRevealed && botHand.some((c) => c.suit === trumpSuit)) {
+        const rivalHoldsBackTrump = isRivalBot && winRate >= 75 && Math.random() < (winRate - 65) / 55;
+        if (!nextRevealed && !rivalHoldsBackTrump && botHand.some((c) => c.suit === trumpSuit)) {
           nextRevealed = true;
           setTrumpRevealed(true);
         }
-        const trumps = nextRevealed ? botHand.filter((c) => c.suit === trumpSuit) : [];
-        chosen = trumps.length > 0 ? trumps[0] : botHand[0];
+        const trumps = nextRevealed && !rivalHoldsBackTrump ? botHand.filter((c) => c.suit === trumpSuit) : [];
+        chosen = trumps.length > 0 ? trumps[0] : botHand[botHand.length - 1];
       }
 
       soundFx.card();

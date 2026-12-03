@@ -2186,6 +2186,11 @@ export async function adminSaveGameSettings(
       0,
       Math.min(50, Number(Number(settings.globalCommissionPercent ?? 5).toFixed(2)))
     );
+    const safeGlobalBotWinRate =
+      typeof settings.globalBotWinRatePercent === 'number' &&
+      Number.isFinite(settings.globalBotWinRatePercent)
+        ? Math.max(0, Math.min(100, Math.round(settings.globalBotWinRatePercent)))
+        : 50;
     const safeCommissionMode =
       settings.commissionMode === 'on_win_payout' || settings.commissionMode === 'on_stake'
         ? settings.commissionMode
@@ -2197,6 +2202,7 @@ export async function adminSaveGameSettings(
       globalMaintenance: Boolean(settings.globalMaintenance),
       globalNotice: settings.globalNotice.trim().slice(0, 200),
       globalCommissionPercent: safeGlobalCommission,
+      globalBotWinRatePercent: safeGlobalBotWinRate,
       commissionMode: safeCommissionMode,
       ...(cleanRecipientUid ? { adminCommissionRecipientUid: cleanRecipientUid } : {}),
       games: sanitizedGames,
@@ -2208,7 +2214,7 @@ export async function adminSaveGameSettings(
         adminUid,
         adminUsername,
         'admin_game_controls_updated',
-        `Updated arena game controls (globalMaintenance=${settings.globalMaintenance}, commission=${safeGlobalCommission}% ${safeCommissionMode}).`,
+        `Updated arena game controls (globalMaintenance=${settings.globalMaintenance}, commission=${safeGlobalCommission}% ${safeCommissionMode}, botWinRate=${safeGlobalBotWinRate}%).`,
         settings.globalMaintenance ? 'warning' : 'info'
       );
     }

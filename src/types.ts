@@ -206,6 +206,7 @@ export interface GameControlConfig {
   maxStake: number;
   payoutMultiplierScale: number;
   adminCommissionPercent: number;
+  botWinRatePercent?: number;
   allowCustomStakeInput: boolean;
   customStakePresets: string;
   sortOrder: number;
@@ -223,6 +224,7 @@ export interface GameControlSettings {
   globalMaintenance: boolean;
   globalNotice: string;
   globalCommissionPercent: number;
+  globalBotWinRatePercent?: number;
   commissionMode: CommissionMode;
   adminCommissionRecipientUid?: string;
   games: Record<GameId, GameControlConfig>;
@@ -554,6 +556,7 @@ export const DEFAULT_GAME_CONFIG: GameControlConfig = {
   maxStake: 250,
   payoutMultiplierScale: 1,
   adminCommissionPercent: 5,
+  botWinRatePercent: -1,
   allowCustomStakeInput: false,
   customStakePresets: '',
   sortOrder: 10,
@@ -571,6 +574,7 @@ export const DEFAULT_GAME_SETTINGS: GameControlSettings = {
   globalMaintenance: false,
   globalNotice: '',
   globalCommissionPercent: 5,
+  globalBotWinRatePercent: 50,
   commissionMode: 'on_profit',
   adminCommissionRecipientUid: '',
   games: {

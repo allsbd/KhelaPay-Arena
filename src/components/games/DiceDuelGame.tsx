@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Language, MultiplayerMatchBridge } from '../../types';
 import { soundFx } from '../../utils/sound';
+import { clampBotWinRate, decideUserFavor, rollBiasedBoardDie } from '../../utils/botWinRate';
 import { Bot, Dices, Flag, RotateCcw, Trophy, Users } from 'lucide-react';
 import { GameBalanceBadge } from './GameBalanceBadge';
 
@@ -9,6 +10,7 @@ interface DiceDuelGameProps {
   lang: Language;
   payoutScale?: number;
   botPlayerCount?: number;
+  botWinRatePercent?: number;
   userBalance?: number;
   multiplayer?: MultiplayerMatchBridge;
   onFinishRound: (result: {
@@ -90,6 +92,7 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
   lang,
   payoutScale = 1,
   botPlayerCount = 1,
+  botWinRatePercent = 50,
   userBalance,
   multiplayer,
   onFinishRound
@@ -236,8 +239,23 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
       setDice([Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1]);
       if (ticks >= 6) {
         window.clearInterval(interval);
-        const d1 = Math.floor(Math.random() * 6) + 1;
-        const d2 = Math.floor(Math.random() * 6) + 1;
+        const effWinRate = clampBotWinRate(botWinRatePercent);
+        let d1 = Math.floor(Math.random() * 6) + 1;
+        let d2 = Math.floor(Math.random() * 6) + 1;
+        if (Math.abs(effWinRate - 50) >= 3) {
+          const wantWin = decideUserFavor(effWinRate);
+          const allPairs: [number, number][] = [];
+          for (let a = 1; a <= 6; a++) {
+            for (let b = 1; b <= 6; b++) {
+              if (activeZone.check(a + b) === wantWin) allPairs.push([a, b]);
+            }
+          }
+          if (allPairs.length > 0) {
+            const pick = allPairs[Math.floor(Math.random() * allPairs.length)];
+            d1 = pick[0];
+            d2 = pick[1];
+          }
+        }
         const sum = d1 + d2;
         setDice([d1, d2]);
         setRolling(false);
@@ -276,8 +294,12 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
         if (ticks < 6) return;
 
         window.clearInterval(interval);
-        const d1 = Math.floor(Math.random() * 6) + 1;
-        const d2 = Math.floor(Math.random() * 6) + 1;
+        const d1 = isMp
+          ? Math.floor(Math.random() * 6) + 1
+          : rollBiasedBoardDie(botWinRatePercent, moverSeat === 0 ? 'user' : 'bot', [5, 6]);
+        const d2 = isMp
+          ? Math.floor(Math.random() * 6) + 1
+          : rollBiasedBoardDie(botWinRatePercent, moverSeat === 0 ? 'user' : 'bot', [5, 6]);
         const sum = d1 + d2;
         setDice([d1, d2]);
         setRolling(false);
@@ -412,6 +434,7 @@ export const DiceDuelGame: React.FC<DiceDuelGameProps> = ({
       activeTurnSeat,
       battleWinner,
       botBattleMult,
+      botWinRatePercent,
       busy,
       getSeatLabel,
       isBn,
