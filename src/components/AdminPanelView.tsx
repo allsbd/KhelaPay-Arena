@@ -1512,6 +1512,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       nextGames[gId] = { ...nextGames[gId], enabled };
     });
     const next = { ...prev, games: nextGames };
+    gameLatestRef.current = next;
     setGameForm(next);
     persistGameForm(next, {
       immediate: true,
@@ -1540,6 +1541,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         }
       }
     };
+    gameLatestRef.current = next;
     setGameForm(next);
     persistGameForm(next, {
       immediate: true,
@@ -2492,6 +2494,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       adminCommissionRecipientUid: DEFAULT_GAME_SETTINGS.adminCommissionRecipientUid || '',
                       games: DEFAULT_GAME_SETTINGS.games
                     };
+                    gameLatestRef.current = next;
                     setGameForm(next);
                     persistGameForm(next, {
                       immediate: true,
@@ -2589,6 +2592,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         ...gameLatestRef.current,
                         globalCommissionPercent: Math.max(0, Math.min(50, Number(e.target.value) || 0))
                       };
+                      gameLatestRef.current = next;
                       setGameForm(next);
                       persistGameForm(next, { immediate: false, skipAuditLog: true });
                     }}
@@ -2616,6 +2620,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       ...gameLatestRef.current,
                       commissionMode: e.target.value as CommissionMode
                     };
+                    gameLatestRef.current = next;
                     setGameForm(next);
                     persistGameForm(next, { immediate: true });
                   }}
@@ -2652,6 +2657,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         ...gameLatestRef.current,
                         adminCommissionRecipientUid: e.target.value.trim().slice(0, 50)
                       };
+                      gameLatestRef.current = next;
                       setGameForm(next);
                       persistGameForm(next, { immediate: false, skipAuditLog: true });
                     }}
@@ -2666,6 +2672,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         ...gameLatestRef.current,
                         adminCommissionRecipientUid: currentUser.uid
                       };
+                      gameLatestRef.current = next;
                       setGameForm(next);
                       persistGameForm(next, {
                         immediate: true,
@@ -2724,6 +2731,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       ...gameLatestRef.current,
                       globalMaintenance: e.target.checked
                     };
+                    gameLatestRef.current = next;
                     setGameForm(next);
                     persistGameForm(next, { immediate: true });
                   }}
@@ -2751,6 +2759,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       ...gameLatestRef.current,
                       globalNotice: e.target.value
                     };
+                    gameLatestRef.current = next;
                     setGameForm(next);
                     persistGameForm(next, { immediate: false, skipAuditLog: true });
                   }}

@@ -33,7 +33,10 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isSignedIn() && request.auth.token.email == 'allservicebd1178@gmail.com';
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() == 'allservicebd1178@gmail.com';
     }
 
     function isAdmin() {
@@ -64,6 +67,7 @@ service cloud.firestore {
     function canManageGames() {
       return isSuperAdmin() || (
         isAdmin() &&
+        'permissions' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data &&
         'manage_games' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
       );
     }
@@ -71,6 +75,7 @@ service cloud.firestore {
     function canManagePublicPanel() {
       return isSuperAdmin() || (
         isAdmin() &&
+        'permissions' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data &&
         'manage_public_panel' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
       );
     }
@@ -78,6 +83,7 @@ service cloud.firestore {
     function canManageTournaments() {
       return isModeratorOrSuperAdmin() || (
         isAdmin() &&
+        'permissions' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data &&
         'manage_tournaments' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
       );
     }
@@ -85,6 +91,7 @@ service cloud.firestore {
     function canApprovePayments() {
       return isFinanceOrSuperAdmin() || (
         isAdmin() &&
+        'permissions' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data &&
         'approve_payments' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
       );
     }
@@ -92,6 +99,7 @@ service cloud.firestore {
     function canReplySupport() {
       return isModeratorOrSuperAdmin() || (
         isAdmin() &&
+        'permissions' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data &&
         'reply_support' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
       );
     }

@@ -231,27 +231,37 @@ export function sanitizeGameControlConfig(
   fallbackSortOrder = 10,
   fallbackCategory: GameCategory = 'board'
 ): GameControlConfig {
-  const minStake = Math.max(0, Math.min(10000, Number(raw?.minStake ?? DEFAULT_GAME_CONFIG.minStake) || 0));
+  const rawMinStake = Number(raw?.minStake ?? DEFAULT_GAME_CONFIG.minStake);
+  const minStake = Math.max(0, Math.min(10000, Number.isFinite(rawMinStake) ? rawMinStake : 0));
+  const rawMaxStake = Number(raw?.maxStake ?? DEFAULT_GAME_CONFIG.maxStake);
   const maxStake = Math.max(
     minStake,
-    Math.min(50000, Number(raw?.maxStake ?? DEFAULT_GAME_CONFIG.maxStake) || 250)
+    Math.min(50000, Number.isFinite(rawMaxStake) ? rawMaxStake : 250)
   );
+  const rawScale = Number(raw?.payoutMultiplierScale ?? 1);
   const payoutMultiplierScale = Math.max(
     0.1,
-    Math.min(5.0, Number(Number(raw?.payoutMultiplierScale ?? 1).toFixed(2)))
+    Math.min(5.0, Number((Number.isFinite(rawScale) ? rawScale : 1).toFixed(2)))
   );
+  const rawCommission = Number(raw?.adminCommissionPercent ?? DEFAULT_GAME_CONFIG.adminCommissionPercent);
   const adminCommissionPercent = Math.max(
     0,
-    Math.min(50, Number(Number(raw?.adminCommissionPercent ?? DEFAULT_GAME_CONFIG.adminCommissionPercent).toFixed(2)))
+    Math.min(
+      50,
+      Number(
+        (Number.isFinite(rawCommission) ? rawCommission : DEFAULT_GAME_CONFIG.adminCommissionPercent).toFixed(2)
+      )
+    )
   );
   const rawBotRate = raw?.botWinRatePercent;
   const botWinRatePercent =
     typeof rawBotRate === 'number' && Number.isFinite(rawBotRate) && rawBotRate >= 0
       ? Math.max(0, Math.min(100, Math.round(rawBotRate)))
       : -1;
+  const rawSortOrder = Number(raw?.sortOrder ?? fallbackSortOrder);
   const sortOrder = Math.max(
     0,
-    Math.min(999, Math.round(Number(raw?.sortOrder ?? fallbackSortOrder) || 0))
+    Math.min(999, Math.round(Number.isFinite(rawSortOrder) ? rawSortOrder : fallbackSortOrder))
   );
   const category: GameCategory = ALL_GAME_CATEGORIES.includes(raw?.category as GameCategory)
     ? (raw!.category as GameCategory)
@@ -299,13 +309,17 @@ export function mergeGameSettings(raw?: Partial<GameControlSettings> | null): Ga
     ? (raw!.commissionMode as CommissionMode)
     : DEFAULT_GAME_SETTINGS.commissionMode;
 
+  const rawGlobalCommission = Number(
+    raw?.globalCommissionPercent ?? DEFAULT_GAME_SETTINGS.globalCommissionPercent
+  );
   const globalCommissionPercent = Math.max(
     0,
     Math.min(
       50,
       Number(
-        Number(
-          raw?.globalCommissionPercent ?? DEFAULT_GAME_SETTINGS.globalCommissionPercent
+        (Number.isFinite(rawGlobalCommission)
+          ? rawGlobalCommission
+          : DEFAULT_GAME_SETTINGS.globalCommissionPercent
         ).toFixed(2)
       )
     )

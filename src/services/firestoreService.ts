@@ -377,6 +377,7 @@ export async function seedInitialPlatformData(adminUid: string) {
         globalMaintenance: DEFAULT_GAME_SETTINGS.globalMaintenance,
         globalNotice: DEFAULT_GAME_SETTINGS.globalNotice,
         globalCommissionPercent: DEFAULT_GAME_SETTINGS.globalCommissionPercent,
+        globalBotWinRatePercent: DEFAULT_GAME_SETTINGS.globalBotWinRatePercent ?? 50,
         commissionMode: DEFAULT_GAME_SETTINGS.commissionMode,
         adminCommissionRecipientUid: adminUid,
         games: DEFAULT_GAME_SETTINGS.games,
@@ -388,12 +389,14 @@ export async function seedInitialPlatformData(adminUid: string) {
       const existingGames = (existingData.games || {}) as Record<string, Record<string, unknown>>;
       const needsUpgrade =
         typeof existingData.globalCommissionPercent !== 'number' ||
+        typeof existingData.globalBotWinRatePercent !== 'number' ||
         !existingData.commissionMode ||
         !existingData.adminCommissionRecipientUid ||
         ALL_GAME_IDS.some(
           (gId) =>
             !(gId in existingGames) ||
             typeof existingGames[gId]?.adminCommissionPercent !== 'number' ||
+            typeof existingGames[gId]?.botWinRatePercent !== 'number' ||
             typeof existingGames[gId]?.customNameEn !== 'string' ||
             typeof existingGames[gId]?.sortOrder !== 'number'
         );
@@ -403,6 +406,7 @@ export async function seedInitialPlatformData(adminUid: string) {
           globalMaintenance: merged.globalMaintenance,
           globalNotice: merged.globalNotice.slice(0, 200),
           globalCommissionPercent: merged.globalCommissionPercent,
+          globalBotWinRatePercent: merged.globalBotWinRatePercent ?? 50,
           commissionMode: merged.commissionMode,
           adminCommissionRecipientUid: merged.adminCommissionRecipientUid || adminUid,
           games: merged.games,
@@ -2173,34 +2177,35 @@ export async function adminSaveGameSettings(
   adminUsername: string,
   options?: { skipAuditLog?: boolean }
 ) {
-  try {
-    const sanitizedGames = { ...DEFAULT_GAME_SETTINGS.games };
-    ALL_GAME_IDS.forEach((gId) => {
-      sanitizedGames[gId] = sanitizeGameControlConfig(
-        settings.games?.[gId],
-        GAME_CATALOG[gId].defaultSortOrder,
-        GAME_CATALOG[gId].defaultCategory
-      );
-    });
-    const safeGlobalCommission = Math.max(
-      0,
-      Math.min(50, Number(Number(settings.globalCommissionPercent ?? 5).toFixed(2)))
+  const sanitizedGames = { ...DEFAULT_GAME_SETTINGS.games };
+  ALL_GAME_IDS.forEach((gId) => {
+    sanitizedGames[gId] = sanitizeGameControlConfig(
+      settings.games?.[gId],
+      GAME_CATALOG[gId].defaultSortOrder,
+      GAME_CATALOG[gId].defaultCategory
     );
-    const safeGlobalBotWinRate =
-      typeof settings.globalBotWinRatePercent === 'number' &&
-      Number.isFinite(settings.globalBotWinRatePercent)
-        ? Math.max(0, Math.min(100, Math.round(settings.globalBotWinRatePercent)))
-        : 50;
-    const safeCommissionMode =
-      settings.commissionMode === 'on_win_payout' || settings.commissionMode === 'on_stake'
-        ? settings.commissionMode
-        : 'on_profit';
+  });
+  const rawCommission = Number(settings.globalCommissionPercent);
+  const safeGlobalCommission = Math.max(
+    0,
+    Math.min(50, Number((Number.isFinite(rawCommission) ? rawCommission : 5).toFixed(2)))
+  );
+  const safeGlobalBotWinRate =
+    typeof settings.globalBotWinRatePercent === 'number' &&
+    Number.isFinite(settings.globalBotWinRatePercent)
+      ? Math.max(0, Math.min(100, Math.round(settings.globalBotWinRatePercent)))
+      : 50;
+  const safeCommissionMode =
+    settings.commissionMode === 'on_win_payout' || settings.commissionMode === 'on_stake'
+      ? settings.commissionMode
+      : 'on_profit';
 
-    const cleanRecipientUid = (settings.adminCommissionRecipientUid || '').trim().slice(0, 50);
+  const cleanRecipientUid = (settings.adminCommissionRecipientUid || '').trim().slice(0, 50);
 
+  try {
     await setDoc(doc(db, 'systemConfig', 'gameSettings'), {
       globalMaintenance: Boolean(settings.globalMaintenance),
-      globalNotice: settings.globalNotice.trim().slice(0, 200),
+      globalNotice: (settings.globalNotice || '').trim().slice(0, 200),
       globalCommissionPercent: safeGlobalCommission,
       globalBotWinRatePercent: safeGlobalBotWinRate,
       commissionMode: safeCommissionMode,
@@ -2209,17 +2214,22 @@ export async function adminSaveGameSettings(
       updatedBy: adminUid,
       updatedAt: serverTimestamp()
     });
-    if (!options?.skipAuditLog) {
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'systemConfig/gameSettings');
+  }
+
+  if (!options?.skipAuditLog) {
+    try {
       await logActivity(
         adminUid,
         adminUsername,
         'admin_game_controls_updated',
-        `Updated arena game controls (globalMaintenance=${settings.globalMaintenance}, commission=${safeGlobalCommission}% ${safeCommissionMode}, botWinRate=${safeGlobalBotWinRate}%).`,
+        `Updated arena game controls (globalMaintenance=${Boolean(settings.globalMaintenance)}, commission=${safeGlobalCommission}% ${safeCommissionMode}, botWinRate=${safeGlobalBotWinRate}%).`,
         settings.globalMaintenance ? 'warning' : 'info'
       );
+    } catch {
+      // Secondary audit log should not fail or mask an already persisted gameSettings write
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'systemConfig/gameSettings');
   }
 }
 
