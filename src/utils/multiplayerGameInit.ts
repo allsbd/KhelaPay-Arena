@@ -262,6 +262,60 @@ export function buildInitialMultiplayerState(
     };
   }
 
+  if (gameId === 'spades_partner') {
+    const deck = createShuffledDeck().map((c) => ({ ...c, id: `${c.rank}_${c.suit}` }));
+    const hands = [0, 1, 2, 3].map((idx) => deck.slice(idx * 13, idx * 13 + 13));
+    return {
+      phase: 'bidding',
+      hands,
+      bids: [null, null, null, null],
+      tricksWon: [0, 0, 0, 0],
+      spadesBroken: false,
+      currentTrick: [] as { seatIndex: number; card: MultiplayerCard & { id: string } }[],
+      trickNumber: 1,
+      lastTrick: [] as { seatIndex: number; card: MultiplayerCard & { id: string } }[],
+      lastEvent: '',
+      forfeitedUids: []
+    };
+  }
+
+  if (gameId === 'court_piece') {
+    const deck = createShuffledDeck().map((c) => ({ ...c, id: `${c.rank}_${c.suit}` }));
+    const fullHands = [0, 1, 2, 3].map((idx) => deck.slice(idx * 13, idx * 13 + 13));
+    return {
+      phase: 'trump_pick',
+      hands: fullHands.map((h) => h.slice(0, 5)),
+      reserveHands: fullHands.map((h) => h.slice(5, 13)),
+      trumpSuit: '♠',
+      teamTricks: [0, 0],
+      seatTricks: [0, 0, 0, 0],
+      streakTeam: null,
+      streakCount: 0,
+      currentTrick: [] as { seatIndex: number; card: MultiplayerCard & { id: string } }[],
+      trickNumber: 1,
+      lastTrick: [] as { seatIndex: number; card: MultiplayerCard & { id: string } }[],
+      lastEvent: '',
+      forfeitedUids: []
+    };
+  }
+
+  if (gameId === 'mendicot') {
+    const deck = createShuffledDeck().map((c) => ({ ...c, id: `${c.rank}_${c.suit}` }));
+    const hands = [0, 1, 2, 3].map((idx) => deck.slice(idx * 13, idx * 13 + 13));
+    return {
+      phase: 'playing',
+      hands,
+      trumpSuit: null,
+      teamTens: [[], []],
+      teamTricks: [0, 0],
+      currentTrick: [] as { seatIndex: number; card: MultiplayerCard & { id: string } }[],
+      trickNumber: 1,
+      lastTrick: [] as { seatIndex: number; card: MultiplayerCard & { id: string } }[],
+      lastEvent: '',
+      forfeitedUids: []
+    };
+  }
+
   // dice_duel
   return {
     round: 1,

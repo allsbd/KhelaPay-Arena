@@ -137,7 +137,7 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 2, "maxLength": 100 },
         "titleBn": { "type": "string", "minLength": 2, "maxLength": 100 },
-        "gameId": { "type": "string", "enum": ["cards21", "rummy", "teen_patti", "hazari", "twenty_nine", "call_bridge", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
+        "gameId": { "type": "string", "enum": ["cards21", "rummy", "teen_patti", "hazari", "twenty_nine", "call_bridge", "spades_partner", "court_piece", "mendicot", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders", "ring_toss", "can_knockdown", "balloon_dart", "wheel_fortune", "cup_shell", "coin_pusher", "duck_shoot", "hammer_bell", "marble_jar", "claw_grabber", "hook_duck", "whack_mole"] },
         "entryFee": { "type": "number" },
         "prizePool": { "type": "number" },
         "maxParticipants": { "type": "number" },
@@ -177,7 +177,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "gameId": { "type": "string", "enum": ["cards21", "rummy", "teen_patti", "hazari", "twenty_nine", "call_bridge", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
+        "gameId": { "type": "string", "enum": ["cards21", "rummy", "teen_patti", "hazari", "twenty_nine", "call_bridge", "spades_partner", "court_piece", "mendicot", "treasure_grid", "mosaic_2048", "speed_blitz", "memory_flip", "dice_duel", "color_reflex", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders", "ring_toss", "can_knockdown", "balloon_dart", "wheel_fortune", "cup_shell", "coin_pusher", "duck_shoot", "hammer_bell", "marble_jar", "claw_grabber", "hook_duck", "whack_mole"] },
         "stake": { "type": "number" },
         "payout": { "type": "number" },
         "grossPayout": { "type": "number" },
@@ -277,7 +277,7 @@
     },
     "GameControlSettings": {
       "title": "GameControlSettings",
-      "description": "Real-time admin configuration for all 16 skill games including enablement, category assignment, maintenance, practice mode, stake caps, payout multiplier scaling, custom metadata/artwork, sort order, and admin commission.",
+      "description": "Real-time admin configuration for all 31 skill, board, partnership, and carnival stall games including enablement, category assignment, maintenance, practice mode, stake caps, payout multiplier scaling, custom metadata/artwork, sort order, and admin commission.",
       "type": "object",
       "properties": {
         "globalMaintenance": { "type": "boolean" },
@@ -411,7 +411,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "roomCode": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9]{4,12}$" },
-        "gameId": { "type": "string", "enum": ["cards21", "rummy", "teen_patti", "hazari", "twenty_nine", "call_bridge", "dice_duel", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
+        "gameId": { "type": "string", "enum": ["cards21", "rummy", "teen_patti", "hazari", "twenty_nine", "call_bridge", "spades_partner", "court_piece", "mendicot", "dice_duel", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
         "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "hostUsername": { "type": "string", "maxLength": 30 },
         "stake": { "type": "number" },
@@ -448,7 +448,7 @@
       "properties": {
         "roomCode": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9]{4,12}$" },
         "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "gameId": { "type": "string", "enum": ["cards21", "rummy", "teen_patti", "hazari", "twenty_nine", "call_bridge", "dice_duel", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
+        "gameId": { "type": "string", "enum": ["cards21", "rummy", "teen_patti", "hazari", "twenty_nine", "call_bridge", "spades_partner", "court_piece", "mendicot", "dice_duel", "ludo_arena", "sholo_guti", "carrom_clash", "snakes_ladders"] },
         "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "status": { "type": "string", "enum": ["waiting", "playing", "completed", "cancelled"] },
         "createdAt": { "type": "string", "format": "date-time" }

@@ -201,6 +201,7 @@ service cloud.firestore {
         data.roomCode is string && data.roomCode.matches('^[A-Z0-9]{4,12}$') &&
         data.gameId in [
           'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'spades_partner', 'court_piece', 'mendicot',
           'dice_duel', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
         ] &&
         isValidId(data.hostUid) &&
@@ -235,6 +236,7 @@ service cloud.firestore {
         isValidId(data.roomId) &&
         data.gameId in [
           'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'spades_partner', 'court_piece', 'mendicot',
           'dice_duel', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
         ] &&
         isValidId(data.hostUid) &&
@@ -364,8 +366,11 @@ service cloud.firestore {
         data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 100 &&
         data.gameId in [
           'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'spades_partner', 'court_piece', 'mendicot',
           'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip',
-          'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
+          'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders',
+          'ring_toss', 'can_knockdown', 'balloon_dart', 'wheel_fortune', 'cup_shell', 'coin_pusher',
+          'duck_shoot', 'hammer_bell', 'marble_jar', 'claw_grabber', 'hook_duck', 'whack_mole'
         ] &&
         data.entryFee is number && data.entryFee >= 0 && data.entryFee <= 50000 &&
         data.prizePool is number && data.prizePool > 0 && data.prizePool <= 5000000 &&
@@ -417,8 +422,11 @@ service cloud.firestore {
         isValidId(data.userId) &&
         data.gameId in [
           'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'spades_partner', 'court_piece', 'mendicot',
           'treasure_grid', 'mosaic_2048', 'speed_blitz', 'memory_flip',
-          'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
+          'dice_duel', 'color_reflex', 'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders',
+          'ring_toss', 'can_knockdown', 'balloon_dart', 'wheel_fortune', 'cup_shell', 'coin_pusher',
+          'duck_shoot', 'hammer_bell', 'marble_jar', 'claw_grabber', 'hook_duck', 'whack_mole'
         ] &&
         data.stake is number && data.stake >= 0 && data.stake <= 10000 &&
         data.payout is number && data.payout >= 0 && data.payout <= 100000 &&
@@ -532,47 +540,6 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
-    function isValidGameControlConfig(cfg) {
-      return cfg is map &&
-        cfg.keys().hasAll([
-          'enabled', 'maintenance', 'practiceOnly', 'featured',
-          'minStake', 'maxStake', 'payoutMultiplierScale',
-          'adminCommissionPercent', 'allowCustomStakeInput', 'customStakePresets',
-          'sortOrder', 'customNameEn', 'customNameBn',
-          'customDescEn', 'customDescBn', 'customMetaEn', 'customMetaBn',
-          'customImageUrl', 'bannerNote'
-        ]) &&
-        cfg.keys().hasOnly([
-          'enabled', 'maintenance', 'practiceOnly', 'featured', 'category',
-          'minStake', 'maxStake', 'payoutMultiplierScale',
-          'adminCommissionPercent', 'botWinRatePercent', 'allowCustomStakeInput', 'customStakePresets',
-          'sortOrder', 'customNameEn', 'customNameBn',
-          'customDescEn', 'customDescBn', 'customMetaEn', 'customMetaBn',
-          'customImageUrl', 'bannerNote'
-        ]) &&
-        cfg.enabled is bool &&
-        cfg.maintenance is bool &&
-        cfg.practiceOnly is bool &&
-        cfg.featured is bool &&
-        (!('category' in cfg) || cfg.category in ['partnership', 'card', 'board', 'puzzle', 'reflex']) &&
-        cfg.minStake is number && cfg.minStake >= 0 && cfg.minStake <= 10000 &&
-        cfg.maxStake is number && cfg.maxStake >= cfg.minStake && cfg.maxStake <= 50000 &&
-        cfg.payoutMultiplierScale is number && cfg.payoutMultiplierScale >= 0.1 && cfg.payoutMultiplierScale <= 5.0 &&
-        cfg.adminCommissionPercent is number && cfg.adminCommissionPercent >= 0 && cfg.adminCommissionPercent <= 50 &&
-        (!('botWinRatePercent' in cfg) || (cfg.botWinRatePercent is number && cfg.botWinRatePercent >= -1 && cfg.botWinRatePercent <= 100)) &&
-        cfg.allowCustomStakeInput is bool &&
-        cfg.customStakePresets is string && cfg.customStakePresets.size() <= 80 &&
-        cfg.sortOrder is int && cfg.sortOrder >= 0 && cfg.sortOrder <= 999 &&
-        cfg.customNameEn is string && cfg.customNameEn.size() <= 80 &&
-        cfg.customNameBn is string && cfg.customNameBn.size() <= 80 &&
-        cfg.customDescEn is string && cfg.customDescEn.size() <= 260 &&
-        cfg.customDescBn is string && cfg.customDescBn.size() <= 260 &&
-        cfg.customMetaEn is string && cfg.customMetaEn.size() <= 80 &&
-        cfg.customMetaBn is string && cfg.customMetaBn.size() <= 80 &&
-        cfg.customImageUrl is string && cfg.customImageUrl.size() <= 500 &&
-        cfg.bannerNote is string && cfg.bannerNote.size() <= 120;
-    }
-
     function isValidGameSettings(data) {
       return data.keys().hasAll([
           'globalMaintenance', 'globalNotice', 'globalCommissionPercent', 'commissionMode',
@@ -589,34 +556,25 @@ service cloud.firestore {
         data.commissionMode in ['on_profit', 'on_win_payout', 'on_stake'] &&
         (!('adminCommissionRecipientUid' in data) || (data.adminCommissionRecipientUid is string && data.adminCommissionRecipientUid.size() <= 50)) &&
         data.games is map &&
+        data.games.size() == 31 &&
         data.games.keys().hasAll([
           'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'spades_partner', 'court_piece', 'mendicot',
           'treasure_grid', 'mosaic_2048', 'speed_blitz',
           'memory_flip', 'dice_duel', 'color_reflex',
-          'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
+          'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders',
+          'ring_toss', 'can_knockdown', 'balloon_dart', 'wheel_fortune', 'cup_shell', 'coin_pusher',
+          'duck_shoot', 'hammer_bell', 'marble_jar', 'claw_grabber', 'hook_duck', 'whack_mole'
         ]) &&
         data.games.keys().hasOnly([
           'cards21', 'rummy', 'teen_patti', 'hazari', 'twenty_nine', 'call_bridge',
+          'spades_partner', 'court_piece', 'mendicot',
           'treasure_grid', 'mosaic_2048', 'speed_blitz',
           'memory_flip', 'dice_duel', 'color_reflex',
-          'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders'
+          'ludo_arena', 'sholo_guti', 'carrom_clash', 'snakes_ladders',
+          'ring_toss', 'can_knockdown', 'balloon_dart', 'wheel_fortune', 'cup_shell', 'coin_pusher',
+          'duck_shoot', 'hammer_bell', 'marble_jar', 'claw_grabber', 'hook_duck', 'whack_mole'
         ]) &&
-        isValidGameControlConfig(data.games.cards21) &&
-        isValidGameControlConfig(data.games.rummy) &&
-        isValidGameControlConfig(data.games.teen_patti) &&
-        isValidGameControlConfig(data.games.hazari) &&
-        isValidGameControlConfig(data.games.twenty_nine) &&
-        isValidGameControlConfig(data.games.call_bridge) &&
-        isValidGameControlConfig(data.games.treasure_grid) &&
-        isValidGameControlConfig(data.games.mosaic_2048) &&
-        isValidGameControlConfig(data.games.speed_blitz) &&
-        isValidGameControlConfig(data.games.memory_flip) &&
-        isValidGameControlConfig(data.games.dice_duel) &&
-        isValidGameControlConfig(data.games.color_reflex) &&
-        isValidGameControlConfig(data.games.ludo_arena) &&
-        isValidGameControlConfig(data.games.sholo_guti) &&
-        isValidGameControlConfig(data.games.carrom_clash) &&
-        isValidGameControlConfig(data.games.snakes_ladders) &&
         isValidId(data.updatedBy) &&
         data.updatedAt == request.time;
     }

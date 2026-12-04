@@ -52,6 +52,32 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
     botCount: number;
   }) => {
     try {
+      if (params.gameId === 'coin_pusher') {
+        soundFx.ding();
+        onNotifyToast?.(
+          params.stake > 0
+            ? lang === 'bn'
+              ? `কয়েন ড্রপ প্রস্তুত! প্রতি চাপে ৳${params.stake} কাটবে — কন্টিনিউ খেলুন।`
+              : `Coin Drop ready! ৳${params.stake} per drop — play continuously.`
+            : lang === 'bn'
+              ? 'ফ্রি কয়েন ড্রপ প্র্যাকটিস শুরু হয়েছে!'
+              : 'Free Coin Drop practice started!',
+          'info'
+        );
+
+        onQuickPlay(params.gameId, {
+          gameId: params.gameId,
+          stake: 0,
+          perDropBet: params.stake,
+          isContinuousDrop: true,
+          sessionId: `cd_sess_${Date.now()}`,
+          isPractice: params.isPractice,
+          mode: params.mode,
+          botCount: params.botCount
+        });
+        return;
+      }
+
       const { sessionId } = await lockGameEntryStake({
         uid: user.uid,
         username: user.username,
@@ -191,6 +217,96 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
       title: t.games.callBridge.name,
       sub: '2v2 / 4P',
       img: GAME_CATALOG.call_bridge.image
+    },
+    {
+      id: 'spades_partner',
+      title: t.games.spadesPartner.name,
+      sub: '2v2 · Nil 2.8x',
+      img: GAME_CATALOG.spades_partner.image
+    },
+    {
+      id: 'court_piece',
+      title: t.games.courtPiece.name,
+      sub: '2v2 · Kot 2.6x',
+      img: GAME_CATALOG.court_piece.image
+    },
+    {
+      id: 'mendicot',
+      title: t.games.mendicot.name,
+      sub: '2v2 · 2.7x',
+      img: GAME_CATALOG.mendicot.image
+    },
+    {
+      id: 'ring_toss',
+      title: t.games.ringToss.name,
+      sub: 'Stall · 2.5x',
+      img: GAME_CATALOG.ring_toss.image
+    },
+    {
+      id: 'can_knockdown',
+      title: t.games.canKnockdown.name,
+      sub: 'Stall · 2.5x',
+      img: GAME_CATALOG.can_knockdown.image
+    },
+    {
+      id: 'balloon_dart',
+      title: t.games.balloonDart.name,
+      sub: 'Stall · 2.4x',
+      img: GAME_CATALOG.balloon_dart.image
+    },
+    {
+      id: 'wheel_fortune',
+      title: t.games.wheelFortune.name,
+      sub: 'Stall · 3.0x',
+      img: GAME_CATALOG.wheel_fortune.image
+    },
+    {
+      id: 'cup_shell',
+      title: t.games.cupShell.name,
+      sub: 'Stall · 2.8x',
+      img: GAME_CATALOG.cup_shell.image
+    },
+    {
+      id: 'coin_pusher',
+      title: t.games.coinPusher.name,
+      sub: '8/16/32L · 50x',
+      img: GAME_CATALOG.coin_pusher.image
+    },
+    {
+      id: 'duck_shoot',
+      title: t.games.duckShoot.name,
+      sub: 'Stall · 2.4x',
+      img: GAME_CATALOG.duck_shoot.image
+    },
+    {
+      id: 'hammer_bell',
+      title: t.games.hammerBell.name,
+      sub: 'Stall · 2.5x',
+      img: GAME_CATALOG.hammer_bell.image
+    },
+    {
+      id: 'marble_jar',
+      title: t.games.marbleJar.name,
+      sub: 'Stall · 2.4x',
+      img: GAME_CATALOG.marble_jar.image
+    },
+    {
+      id: 'claw_grabber',
+      title: t.games.clawGrabber.name,
+      sub: 'Stall · 2.5x',
+      img: GAME_CATALOG.claw_grabber.image
+    },
+    {
+      id: 'hook_duck',
+      title: t.games.hookDuck.name,
+      sub: 'Stall · 2.4x',
+      img: GAME_CATALOG.hook_duck.image
+    },
+    {
+      id: 'whack_mole',
+      title: t.games.whackMole.name,
+      sub: 'Stall · 2.3x',
+      img: GAME_CATALOG.whack_mole.image
     }
   ];
 
@@ -212,7 +328,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
   const quickGames = catalog
     .filter((g) => {
       const cfg = gameSettings.games[g.id];
-      return !gameSettings.globalMaintenance && cfg?.enabled && !cfg.maintenance;
+      return !gameSettings.globalMaintenance && !cfg?.deleted && cfg?.enabled && !cfg.maintenance;
     })
     .sort((a, b) => {
       const aCfg = gameSettings.games[a.id];
@@ -479,7 +595,10 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {tournaments.slice(0, 3).map((cup) => (
+            {tournaments
+              .filter((cup) => !gameSettings.games[cup.gameId]?.deleted)
+              .slice(0, 3)
+              .map((cup) => (
               <div key={cup.id} className="py-3 flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <div className="font-semibold text-sm truncate">

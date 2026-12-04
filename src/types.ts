@@ -26,9 +26,10 @@ export type TransactionType =
   | 'refund';
 export type TransactionStatus = 'pending' | 'approved' | 'rejected' | 'completed';
 
-export type GameCategory = 'card' | 'partnership' | 'board' | 'puzzle' | 'reflex';
+export type GameCategory = 'card' | 'partnership' | 'board' | 'puzzle' | 'reflex' | 'stall';
 
 export const ALL_GAME_CATEGORIES: GameCategory[] = [
+  'stall',
   'partnership',
   'card',
   'board',
@@ -43,6 +44,9 @@ export type GameId =
   | 'hazari'
   | 'twenty_nine'
   | 'call_bridge'
+  | 'spades_partner'
+  | 'court_piece'
+  | 'mendicot'
   | 'treasure_grid'
   | 'mosaic_2048'
   | 'speed_blitz'
@@ -52,7 +56,19 @@ export type GameId =
   | 'ludo_arena'
   | 'sholo_guti'
   | 'carrom_clash'
-  | 'snakes_ladders';
+  | 'snakes_ladders'
+  | 'ring_toss'
+  | 'can_knockdown'
+  | 'balloon_dart'
+  | 'wheel_fortune'
+  | 'cup_shell'
+  | 'coin_pusher'
+  | 'duck_shoot'
+  | 'hammer_bell'
+  | 'marble_jar'
+  | 'claw_grabber'
+  | 'hook_duck'
+  | 'whack_mole';
 
 export const ALL_GAME_IDS: GameId[] = [
   'ludo_arena',
@@ -61,6 +77,9 @@ export const ALL_GAME_IDS: GameId[] = [
   'snakes_ladders',
   'twenty_nine',
   'call_bridge',
+  'spades_partner',
+  'court_piece',
+  'mendicot',
   'rummy',
   'teen_patti',
   'hazari',
@@ -70,7 +89,19 @@ export const ALL_GAME_IDS: GameId[] = [
   'memory_flip',
   'dice_duel',
   'color_reflex',
-  'speed_blitz'
+  'speed_blitz',
+  'ring_toss',
+  'can_knockdown',
+  'balloon_dart',
+  'wheel_fortune',
+  'cup_shell',
+  'coin_pusher',
+  'duck_shoot',
+  'hammer_bell',
+  'marble_jar',
+  'claw_grabber',
+  'hook_duck',
+  'whack_mole'
 ];
 
 export type MultiplayerGameId =
@@ -83,6 +114,9 @@ export type MultiplayerGameId =
   | 'hazari'
   | 'twenty_nine'
   | 'call_bridge'
+  | 'spades_partner'
+  | 'court_piece'
+  | 'mendicot'
   | 'dice_duel'
   | 'sholo_guti';
 
@@ -99,13 +133,28 @@ export const MULTIPLAYER_GAME_CAPS: Record<
   hazari: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
   twenty_nine: { minPlayers: 4, maxPlayers: 4, supportsFriends: true },
   call_bridge: { minPlayers: 4, maxPlayers: 4, supportsFriends: true },
+  spades_partner: { minPlayers: 4, maxPlayers: 4, supportsFriends: true },
+  court_piece: { minPlayers: 4, maxPlayers: 4, supportsFriends: true },
+  mendicot: { minPlayers: 4, maxPlayers: 4, supportsFriends: true },
   dice_duel: { minPlayers: 2, maxPlayers: 4, supportsFriends: true },
   sholo_guti: { minPlayers: 2, maxPlayers: 2, supportsFriends: true },
   treasure_grid: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
   mosaic_2048: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
   speed_blitz: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
   memory_flip: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
-  color_reflex: { minPlayers: 1, maxPlayers: 1, supportsFriends: false }
+  color_reflex: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  ring_toss: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  can_knockdown: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  balloon_dart: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  wheel_fortune: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  cup_shell: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  coin_pusher: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  duck_shoot: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  hammer_bell: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  marble_jar: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  claw_grabber: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  hook_duck: { minPlayers: 1, maxPlayers: 1, supportsFriends: false },
+  whack_mole: { minPlayers: 1, maxPlayers: 1, supportsFriends: false }
 };
 
 export type SeatColor = 'emerald' | 'amber' | 'rose' | 'sky';
@@ -188,6 +237,8 @@ export interface ActiveMatchLaunchParams {
   gameId: GameId;
   stake: number;
   extraStake?: number;
+  perDropBet?: number;
+  isContinuousDrop?: boolean;
   sessionId: string;
   isPractice: boolean;
   mode: 'bot' | 'friends';
@@ -198,6 +249,7 @@ export type CommissionMode = 'on_profit' | 'on_win_payout' | 'on_stake';
 
 export interface GameControlConfig {
   enabled: boolean;
+  deleted?: boolean;
   maintenance: boolean;
   practiceOnly: boolean;
   featured: boolean;
@@ -548,6 +600,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<Exclude<UserRole, 'user'>, AdminPe
 
 export const DEFAULT_GAME_CONFIG: GameControlConfig = {
   enabled: true,
+  deleted: false,
   maintenance: false,
   practiceOnly: false,
   featured: false,
@@ -584,16 +637,31 @@ export const DEFAULT_GAME_SETTINGS: GameControlSettings = {
     snakes_ladders: { ...DEFAULT_GAME_CONFIG, category: 'board', sortOrder: 4 },
     twenty_nine: { ...DEFAULT_GAME_CONFIG, category: 'partnership', featured: true, sortOrder: 5 },
     call_bridge: { ...DEFAULT_GAME_CONFIG, category: 'partnership', featured: true, sortOrder: 6 },
-    rummy: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 7 },
-    teen_patti: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 8 },
-    hazari: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 9 },
-    cards21: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 10 },
-    treasure_grid: { ...DEFAULT_GAME_CONFIG, category: 'puzzle', featured: true, sortOrder: 11 },
-    mosaic_2048: { ...DEFAULT_GAME_CONFIG, category: 'puzzle', featured: true, sortOrder: 12 },
-    memory_flip: { ...DEFAULT_GAME_CONFIG, category: 'puzzle', featured: true, sortOrder: 13 },
-    dice_duel: { ...DEFAULT_GAME_CONFIG, category: 'board', sortOrder: 14 },
-    color_reflex: { ...DEFAULT_GAME_CONFIG, category: 'reflex', sortOrder: 15 },
-    speed_blitz: { ...DEFAULT_GAME_CONFIG, category: 'reflex', sortOrder: 16 }
+    spades_partner: { ...DEFAULT_GAME_CONFIG, category: 'partnership', featured: true, sortOrder: 7 },
+    court_piece: { ...DEFAULT_GAME_CONFIG, category: 'partnership', featured: true, sortOrder: 8 },
+    mendicot: { ...DEFAULT_GAME_CONFIG, category: 'partnership', featured: true, sortOrder: 9 },
+    rummy: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 10 },
+    teen_patti: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 11 },
+    hazari: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 12 },
+    cards21: { ...DEFAULT_GAME_CONFIG, category: 'card', featured: true, sortOrder: 13 },
+    treasure_grid: { ...DEFAULT_GAME_CONFIG, category: 'puzzle', featured: true, sortOrder: 14 },
+    mosaic_2048: { ...DEFAULT_GAME_CONFIG, category: 'puzzle', featured: true, sortOrder: 15 },
+    memory_flip: { ...DEFAULT_GAME_CONFIG, category: 'puzzle', featured: true, sortOrder: 16 },
+    dice_duel: { ...DEFAULT_GAME_CONFIG, category: 'board', sortOrder: 17 },
+    color_reflex: { ...DEFAULT_GAME_CONFIG, category: 'reflex', sortOrder: 18 },
+    speed_blitz: { ...DEFAULT_GAME_CONFIG, category: 'reflex', sortOrder: 19 },
+    ring_toss: { ...DEFAULT_GAME_CONFIG, category: 'stall', featured: true, sortOrder: 20 },
+    can_knockdown: { ...DEFAULT_GAME_CONFIG, category: 'stall', featured: true, sortOrder: 21 },
+    balloon_dart: { ...DEFAULT_GAME_CONFIG, category: 'stall', featured: true, sortOrder: 22 },
+    wheel_fortune: { ...DEFAULT_GAME_CONFIG, category: 'stall', featured: true, sortOrder: 23 },
+    cup_shell: { ...DEFAULT_GAME_CONFIG, category: 'stall', featured: true, sortOrder: 24 },
+    coin_pusher: { ...DEFAULT_GAME_CONFIG, category: 'stall', featured: true, sortOrder: 25 },
+    duck_shoot: { ...DEFAULT_GAME_CONFIG, category: 'stall', sortOrder: 26 },
+    hammer_bell: { ...DEFAULT_GAME_CONFIG, category: 'stall', sortOrder: 27 },
+    marble_jar: { ...DEFAULT_GAME_CONFIG, category: 'stall', sortOrder: 28 },
+    claw_grabber: { ...DEFAULT_GAME_CONFIG, category: 'stall', sortOrder: 29 },
+    hook_duck: { ...DEFAULT_GAME_CONFIG, category: 'stall', sortOrder: 30 },
+    whack_mole: { ...DEFAULT_GAME_CONFIG, category: 'stall', sortOrder: 31 }
   },
   updatedBy: 'system'
 };

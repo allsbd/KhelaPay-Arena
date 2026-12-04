@@ -11,6 +11,7 @@ import {
 } from '../types';
 
 export const GAME_CATEGORY_LABELS: Record<GameCategory, { en: string; bn: string }> = {
+  stall: { en: 'Stall & Carnival', bn: 'স্টল ও মেলা' },
   partnership: { en: 'Partnership Cards', bn: 'পার্টনারশিপ কার্ড' },
   card: { en: 'Classic Cards', bn: 'কার্ড গেমস' },
   board: { en: 'Board & Dice', bn: 'বোর্ড ও ডাইস' },
@@ -104,6 +105,42 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultMetaBn: '২v২ টিম / ৪ প্লেয়ার · স্পেডস ট্রাম্প · ২.২x',
     defaultSortOrder: 6
   },
+  spades_partner: {
+    id: 'spades_partner',
+    image: '/src/assets/images/game_spades_partner_1796388008949.jpg',
+    defaultCategory: 'partnership',
+    categoryEn: 'Partnership Cards',
+    categoryBn: 'পার্টনারশিপ কার্ড',
+    defaultNameEn: 'Spades Partnership',
+    defaultNameBn: 'স্পেডস পার্টনারশিপ',
+    defaultMetaEn: '2v2 Team Contract · Nil Bonus · 2.3x–2.8x',
+    defaultMetaBn: '২v২ টিম কনট্র্যাক্ট · Nil বোনাস · ২.৩x–২.৮x',
+    defaultSortOrder: 7
+  },
+  court_piece: {
+    id: 'court_piece',
+    image: '/src/assets/images/game_court_piece_1796388009982.jpg',
+    defaultCategory: 'partnership',
+    categoryEn: 'Partnership Cards',
+    categoryBn: 'পার্টনারশিপ কার্ড',
+    defaultNameEn: 'Court Piece (Rang)',
+    defaultNameBn: 'কোর্ট পিস / রং পার্টনারশিপ',
+    defaultMetaEn: '2v2 7-Trick Race · Kot 2.6x',
+    defaultMetaBn: '২v২ ৭-হাত রেস · কোট ২.৬x',
+    defaultSortOrder: 8
+  },
+  mendicot: {
+    id: 'mendicot',
+    image: '/src/assets/images/game_mendicot_1796388010624.jpg',
+    defaultCategory: 'partnership',
+    categoryEn: 'Partnership Cards',
+    categoryBn: 'পার্টনারশিপ কার্ড',
+    defaultNameEn: 'Mendicot (Dehla Pakad)',
+    defaultNameBn: 'মেন্দিকোট / দেহলা পাকড়',
+    defaultMetaEn: '2v2 Capture 10s · Sweep 2.7x',
+    defaultMetaBn: '২v২ দেহলা (১০) দখল · মেন্দিকোট ২.৭x',
+    defaultSortOrder: 9
+  },
   rummy: {
     id: 'rummy',
     image: '/src/assets/images/game_rummy_royal_1796137085885.jpg',
@@ -114,7 +151,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'রামি রয়্যাল (১৩ কার্ড)',
     defaultMetaEn: 'Pure Sequence & Sets · Up to 2.4x',
     defaultMetaBn: 'পিওর সিকোয়েন্স ও সেট · ২.৪x পর্যন্ত',
-    defaultSortOrder: 7
+    defaultSortOrder: 10
   },
   teen_patti: {
     id: 'teen_patti',
@@ -126,7 +163,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'তিন পাত্তি ক্লাসিক',
     defaultMetaEn: 'Boot, Blind & Sideshow · Up to 2.5x',
     defaultMetaBn: 'বুট, ব্লাইন্ড ও সাইড শো · ২.৫x পর্যন্ত',
-    defaultSortOrder: 8
+    defaultSortOrder: 11
   },
   hazari: {
     id: 'hazari',
@@ -138,7 +175,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'হাজারী (৯ তাস)',
     defaultMetaEn: '3x3 Set Showdown · Up to 2.4x',
     defaultMetaBn: '৩x৩ সেট শোডাউন · ২.৪x পর্যন্ত',
-    defaultSortOrder: 9
+    defaultSortOrder: 12
   },
   cards21: {
     id: 'cards21',
@@ -150,7 +187,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'কার্ডস ২১',
     defaultMetaEn: 'Card Table · Up to 2.5x',
     defaultMetaBn: 'কার্ড টেবিল · ২.৫x পর্যন্ত',
-    defaultSortOrder: 10
+    defaultSortOrder: 13
   },
   treasure_grid: {
     id: 'treasure_grid',
@@ -162,7 +199,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'ট্রেজার গ্রিড',
     defaultMetaEn: '5x5 Grid · Instant Cashout',
     defaultMetaBn: '৫x৫ গ্রিড · ইনস্ট্যান্ট ক্যাশআউট',
-    defaultSortOrder: 11
+    defaultSortOrder: 14
   },
   mosaic_2048: {
     id: 'mosaic_2048',
@@ -174,7 +211,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'মোসাইক ২০৪৮',
     defaultMetaEn: 'Skill Puzzle · Up to 2.2x',
     defaultMetaBn: 'স্কিল পাজল · ২.২x পর্যন্ত',
-    defaultSortOrder: 12
+    defaultSortOrder: 15
   },
   memory_flip: {
     id: 'memory_flip',
@@ -186,7 +223,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'মেমোরি ফ্লিপ',
     defaultMetaEn: '4x4 Matrix · Up to 2.2x',
     defaultMetaBn: '৪x৪ মেমোরি · ২.২x পর্যন্ত',
-    defaultSortOrder: 13
+    defaultSortOrder: 16
   },
   dice_duel: {
     id: 'dice_duel',
@@ -198,7 +235,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'ডাইস ডুয়েল',
     defaultMetaEn: 'Tactical Dice · Up to 3.5x',
     defaultMetaBn: 'ট্যাকটিক্যাল ডাইস · ৩.৫x পর্যন্ত',
-    defaultSortOrder: 14
+    defaultSortOrder: 17
   },
   color_reflex: {
     id: 'color_reflex',
@@ -210,7 +247,7 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'কালার রিফ্লেক্স',
     defaultMetaEn: '25s Reflex · Up to 2.4x',
     defaultMetaBn: '২৫ সে. রিফ্লেক্স · ২.৪x পর্যন্ত',
-    defaultSortOrder: 15
+    defaultSortOrder: 18
   },
   speed_blitz: {
     id: 'speed_blitz',
@@ -222,7 +259,151 @@ export const GAME_CATALOG: Record<GameId, GameCatalogEntry> = {
     defaultNameBn: 'স্পিড ব্লিটজ',
     defaultMetaEn: '30s Sprint · Up to 2.5x',
     defaultMetaBn: '৩০ সে. স্প্রিন্ট · ২.৫x পর্যন্ত',
-    defaultSortOrder: 16
+    defaultSortOrder: 19
+  },
+  ring_toss: {
+    id: 'ring_toss',
+    image: '/src/assets/images/game_ring_toss_1796388931243.jpg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Ring Toss Stall',
+    defaultNameBn: 'রিং টস স্টল',
+    defaultMetaEn: '5 Rings · Up to 2.5x',
+    defaultMetaBn: '৫ রিং · ২.৫x পর্যন্ত',
+    defaultSortOrder: 20
+  },
+  can_knockdown: {
+    id: 'can_knockdown',
+    image: '/src/assets/images/game_can_knockdown_1796388931147.jpg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Can Knockdown',
+    defaultNameBn: 'ক্যান নকডাউন',
+    defaultMetaEn: '6-Can Pyramid · Up to 2.5x',
+    defaultMetaBn: '৬ ক্যান পিরামিড · ২.৫x পর্যন্ত',
+    defaultSortOrder: 21
+  },
+  balloon_dart: {
+    id: 'balloon_dart',
+    image: '/src/assets/images/game_balloon_dart_1796388932399.jpg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Balloon Dart Pop',
+    defaultNameBn: 'বেলুন ডার্ট স্টল',
+    defaultMetaEn: '6 Darts · Up to 2.4x',
+    defaultMetaBn: '৬ ডার্ট · ২.৪x পর্যন্ত',
+    defaultSortOrder: 22
+  },
+  wheel_fortune: {
+    id: 'wheel_fortune',
+    image: '/src/assets/images/game_wheel_fortune_1796388933166.jpg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Lucky Fair Wheel',
+    defaultNameBn: 'ভাগ্যচক্র স্টল (Wheel)',
+    defaultMetaEn: '8-Slice Wheel · Up to 3.0x',
+    defaultMetaBn: '৮-ঘর চাকা · ৩.০x পর্যন্ত',
+    defaultSortOrder: 23
+  },
+  cup_shell: {
+    id: 'cup_shell',
+    image: '/src/assets/images/game_cup_shell_1796388933470.jpg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Three-Cup Shell',
+    defaultNameBn: 'তিন বাটি খেলা (Shell)',
+    defaultMetaEn: '3 Rounds · Up to 2.8x',
+    defaultMetaBn: '৩ রাউন্ড · ২.৮x পর্যন্ত',
+    defaultSortOrder: 24
+  },
+  coin_pusher: {
+    id: 'coin_pusher',
+    image: '/src/assets/images/game_coin_pusher_1796388933299.jpg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Coin Drop Board',
+    defaultNameBn: 'কয়েন ড্রপ বোর্ড (৮/১৬/৩২ লেয়ার)',
+    defaultMetaEn: '8 / 16 / 32 Layers · Continuous',
+    defaultMetaBn: '৮/১৬/৩২ লেয়ার · কন্টিনিউ',
+    defaultSortOrder: 25
+  },
+  duck_shoot: {
+    id: 'duck_shoot',
+    image: '/stall/duck_shoot.svg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Duck Shoot Gallery',
+    defaultNameBn: 'হাঁস শুটিং গ্যালারি',
+    defaultMetaEn: '18s Gallery · Up to 2.4x',
+    defaultMetaBn: '১৮ সে. শুটিং · ২.৪x পর্যন্ত',
+    defaultSortOrder: 26
+  },
+  hammer_bell: {
+    id: 'hammer_bell',
+    image: '/stall/hammer_bell.svg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Hammer Bell Striker',
+    defaultNameBn: 'হাতুড়ি বেল স্ট্রাইকার',
+    defaultMetaEn: '3 Swings · Up to 2.5x',
+    defaultMetaBn: '৩ হাতুড়ি · ২.৫x পর্যন্ত',
+    defaultSortOrder: 27
+  },
+  marble_jar: {
+    id: 'marble_jar',
+    image: '/stall/marble_jar.svg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Marble Strike Ring',
+    defaultNameBn: 'গুলি ও মার্বেল রিং',
+    defaultMetaEn: '4 Shots · Up to 2.4x',
+    defaultMetaBn: '৪ শট · ২.৪x পর্যন্ত',
+    defaultSortOrder: 28
+  },
+  claw_grabber: {
+    id: 'claw_grabber',
+    image: '/stall/claw_grabber.svg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Prize Claw Machine',
+    defaultNameBn: 'প্রাইজ ক্ল মেশিন',
+    defaultMetaEn: '3 Grabs · Up to 2.5x',
+    defaultMetaBn: '৩ ট্রাই · ২.৫x পর্যন্ত',
+    defaultSortOrder: 29
+  },
+  hook_duck: {
+    id: 'hook_duck',
+    image: '/stall/hook_duck.svg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Hook-a-Duck Pond',
+    defaultNameBn: 'হাঁস হুকিং পুকুর',
+    defaultMetaEn: '3 Hooks · Up to 2.4x',
+    defaultMetaBn: '৩ হুক · ২.৪x পর্যন্ত',
+    defaultSortOrder: 30
+  },
+  whack_mole: {
+    id: 'whack_mole',
+    image: '/stall/whack_mole.svg',
+    defaultCategory: 'stall',
+    categoryEn: 'Stall & Carnival',
+    categoryBn: 'স্টল ও মেলা',
+    defaultNameEn: 'Whack-a-Mole Stall',
+    defaultNameBn: 'হোয়াক-এ-মোল স্টল',
+    defaultMetaEn: '18s Arcade · Up to 2.3x',
+    defaultMetaBn: '১৮ সে. আর্কেড · ২.৩x পর্যন্ত',
+    defaultSortOrder: 31
   }
 };
 
@@ -267,8 +448,11 @@ export function sanitizeGameControlConfig(
     ? (raw!.category as GameCategory)
     : fallbackCategory;
 
+  const deleted = Boolean(raw?.deleted);
+
   return {
-    enabled: raw?.enabled !== undefined ? Boolean(raw.enabled) : true,
+    enabled: deleted ? false : raw?.enabled !== undefined ? Boolean(raw.enabled) : true,
+    deleted,
     maintenance: Boolean(raw?.maintenance),
     practiceOnly: Boolean(raw?.practiceOnly),
     featured: Boolean(raw?.featured),
@@ -342,6 +526,21 @@ export function mergeGameSettings(raw?: Partial<GameControlSettings> | null): Ga
     updatedBy: raw?.updatedBy || 'system',
     updatedAt: raw?.updatedAt
   };
+}
+
+export function isGameDeleted(
+  settings: Pick<GameControlSettings, 'games'> | undefined | null,
+  gameId: GameId | string | undefined | null
+): boolean {
+  if (!settings || !gameId) return false;
+  return Boolean(settings.games?.[gameId as GameId]?.deleted);
+}
+
+export function getActiveGameIds(
+  settings: Pick<GameControlSettings, 'games'> | undefined | null
+): GameId[] {
+  if (!settings) return [...ALL_GAME_IDS];
+  return ALL_GAME_IDS.filter((gId) => !settings.games?.[gId]?.deleted);
 }
 
 export function parseCustomStakePresets(

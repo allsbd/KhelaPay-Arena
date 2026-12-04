@@ -176,7 +176,7 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
   const [localPlayerCount, setLocalPlayerCount] = useState<number>(
     Math.max(2, Math.min(4, botPlayerCount))
   );
-  const [phase, setPhase] = useState<'MENU' | 'PLAYING' | 'GAME_OVER'>('PLAYING');
+  const [phase, setPhase] = useState<'MENU' | 'PLAYING' | 'GAME_OVER'>('MENU');
   const [tokensBySeat, setTokensBySeat] = useState<number[][]>(() =>
     Array.from({ length: Math.max(2, Math.min(4, botPlayerCount)) }, () => [-1, -1])
   );
@@ -200,17 +200,26 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
 
   useEffect(() => {
     if (!multiplayer) {
-      const p = Math.max(2, Math.min(4, botPlayerCount));
-      setLocalPlayerCount(p);
-      setTokensBySeat(Array.from({ length: p }, () => Array.from({ length: tokenMode }, () => -1)));
-      setCapturesBySeat(Array.from({ length: p }, () => 0));
-      setTurnSeat(0);
-      setDice(null);
-      setWinnerSeat(null);
-      setPhase('PLAYING');
-      setStatusMsg(isBn ? 'আপনার চাল! ডাইস রোল বাটনে চাপুন।' : 'Your turn! Tap Roll Die.');
+      setPhase('MENU');
     }
-  }, [botPlayerCount, multiplayer, isBn, tokenMode]);
+  }, [multiplayer]);
+
+  const handleStartMenuGame = () => {
+    clearTimers();
+    soundFx.click();
+    const p = localPlayerCount;
+    const mode = tokenMode;
+    const initial = Array.from({ length: p }, () => Array.from({ length: mode }, () => -1));
+    setTokensBySeat(initial);
+    setCapturesBySeat(Array.from({ length: p }, () => 0));
+    setTurnSeat(0);
+    setDice(null);
+    setRolling(false);
+    setAwaitingMove(false);
+    setWinnerSeat(null);
+    setStatusMsg(isBn ? 'আপনার চাল! ছক্কা (Dice) রোল করুন।' : 'Your turn! Roll the die.');
+    setPhase('PLAYING');
+  };
 
   const schedule = (fn: () => void, ms: number) => {
     const id = window.setTimeout(fn, ms);
@@ -755,6 +764,81 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
 
   return (
     <div className="rounded-2xl border-2 border-[#6a3c1d] bg-gradient-to-br from-[#2b170b] via-[#1c0f08] to-[#120904] text-slate-100 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+      {!isMp && phase === 'MENU' ? (
+        <div className="p-8 sm:p-12 text-center max-w-lg mx-auto space-y-6">
+          <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-400/40 mx-auto flex items-center justify-center text-amber-300 shadow-lg">
+            <Crown className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <h3 className="font-display font-extrabold text-2xl text-amber-100">
+              {isBn ? 'রয়্যাল লুডু - খেলা শুরু করুন' : 'Royal Ludo - Pre-Game Setup'}
+            </h3>
+            <p className="text-xs text-amber-200/70">
+              {isBn
+                ? 'খেলা শুরু হওয়ার আগেই মোট খেলোয়াড় সংখ্যা এবং গুটি সংখ্যা সিলেক্ট করুন। একবার খেলা শুরু হলে এগুলো আর পরিবর্তন করা যাবে না।'
+                : 'Select total players and token mode before starting the game. Once started, settings cannot be changed.'}
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-black/40 border border-amber-500/20 space-y-3 text-left">
+            <label className="block text-xs font-semibold text-amber-200">
+              {isBn ? 'মোট খেলোয়াড় সংখ্যা (Total Players):' : 'Total Players:'}
+            </label>
+            <div className="grid grid-cols-3 gap-2.5">
+              {[2, 3, 4].map((pCnt) => (
+                <button
+                  key={pCnt}
+                  type="button"
+                  onClick={() => setLocalPlayerCount(pCnt)}
+                  className={`py-3 rounded-xl border text-sm font-bold transition-all cursor-pointer ${
+                    localPlayerCount === pCnt
+                      ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-md ring-2 ring-amber-400/50'
+                      : 'bg-black/50 text-white/80 border-white/15 hover:bg-black/70'
+                  }`}
+                >
+                  {pCnt} {isBn ? 'জন খেলোয়াড়' : 'Players'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-black/40 border border-amber-500/20 space-y-3 text-left">
+            <label className="block text-xs font-semibold text-amber-200">
+              {isBn ? 'প্রতি খেলোয়াড়ের গুটি সংখ্যা (Tokens):' : 'Tokens Per Player:'}
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                { mode: 2, labelEn: '2 Tokens (Fast)', labelBn: '২ গুটি (দ্রুত)' },
+                { mode: 4, labelEn: '4 Tokens (Classic)', labelBn: '৪ গুটি (ক্লাসিক)' }
+              ].map((item) => (
+                <button
+                  key={item.mode}
+                  type="button"
+                  onClick={() => setTokenMode(item.mode as TokenMode)}
+                  className={`py-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    tokenMode === item.mode
+                      ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-md ring-2 ring-amber-400/50'
+                      : 'bg-black/50 text-white/80 border-white/15 hover:bg-black/70'
+                  }`}
+                >
+                  {isBn ? item.labelBn : item.labelEn}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={handleStartMenuGame}
+              className="w-full py-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 border-b-4 border-amber-800 text-slate-950 font-extrabold text-base shadow-xl hover:brightness-110 active:translate-y-0.5 transition-all cursor-pointer"
+            >
+              {isBn ? 'খেলা শুরু করুন (Start Match)' : 'Start Match'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
       <div className="px-5 py-3.5 bg-black/45 border-b border-amber-500/20 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 text-sm">
           <div className="w-7 h-7 rounded-lg bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-amber-300">
@@ -775,28 +859,6 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
 
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums text-amber-100/80">
           <GameBalanceBadge balance={userBalance} lang={lang} />
-          {canSwitchMode && (
-            <div className="inline-flex rounded-lg bg-black/50 border border-white/15 p-0.5 gap-0.5">
-              <button
-                type="button"
-                onClick={() => setTokenMode(2)}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                  tokenMode === 2 ? 'bg-amber-400 text-slate-950' : 'text-white/70'
-                }`}
-              >
-                {isBn ? '২ গুটি (দ্রুত)' : '2 Tokens'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTokenMode(4)}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                  tokenMode === 4 ? 'bg-amber-400 text-slate-950' : 'text-white/70'
-                }`}
-              >
-                {isBn ? '৪ গুটি (ক্লাসিক)' : '4 Tokens'}
-              </button>
-            </div>
-          )}
           {Array.from({ length: activeSeatCount }).map((_, idx) => {
             const geom = SEAT_GEOMETRY[idx % SEAT_GEOMETRY.length];
             const homeCount = (activeTokensBySeat[idx] || []).filter((v) => v >= 56).length;
@@ -1137,7 +1199,7 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => startLocalGame(tokenMode, localPlayerCount)}
+                onClick={() => setPhase('MENU')}
                 className="w-full py-2.5 px-4 rounded-lg bg-white text-slate-900 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -1147,6 +1209,8 @@ export const LudoArenaGame: React.FC<LudoArenaGameProps> = ({
           )}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

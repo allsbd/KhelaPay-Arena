@@ -153,9 +153,9 @@ class VoiceoverEngine {
     try {
       const utter = new SpeechSynthesisUtterance(cleanText);
       utter.lang = lang === 'bn' ? 'bn-BD' : 'en-US';
-      utter.rate = lang === 'bn' ? 1.0 : 1.02;
-      utter.pitch = 1.0;
-      utter.volume = 0.95;
+      utter.rate = lang === 'bn' ? 0.94 : 0.98;
+      utter.pitch = lang === 'bn' ? 1.05 : 1.03;
+      utter.volume = 1.0;
 
       const preferred = this.pickVoice(lang);
       if (preferred) {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { Language, Tournament, TournamentParticipant, UserProfile } from '../types';
+import { GameControlSettings, Language, Tournament, TournamentParticipant, UserProfile } from '../types';
 import { useT } from '../i18n/translations';
 import { joinTournament } from '../services/firestoreService';
 import { AvatarDisplay } from './AvatarDisplay';
@@ -12,6 +12,7 @@ interface TournamentsViewProps {
   user: UserProfile;
   lang: Language;
   tournaments: Tournament[];
+  gameSettings?: GameControlSettings;
   onPlayTournament: (tournament: Tournament) => void;
   onNotifyToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -20,6 +21,7 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
   user,
   lang,
   tournaments,
+  gameSettings,
   onPlayTournament,
   onNotifyToast
 }) => {
@@ -68,7 +70,11 @@ export const TournamentsView: React.FC<TournamentsViewProps> = ({
     return () => unsub();
   }, [activeLeaderboard]);
 
-  const filtered = tournaments.filter((cup) => (filter === 'all' ? true : cup.status === filter));
+  const filtered = tournaments.filter(
+    (cup) =>
+      !gameSettings?.games?.[cup.gameId]?.deleted &&
+      (filter === 'all' ? true : cup.status === filter)
+  );
 
   const handleJoin = async (cup: Tournament) => {
     if (user.status === 'blocked') {

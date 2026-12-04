@@ -408,7 +408,7 @@ export async function seedInitialPlatformData(adminUid: string) {
           globalCommissionPercent: merged.globalCommissionPercent,
           globalBotWinRatePercent: merged.globalBotWinRatePercent ?? 50,
           commissionMode: merged.commissionMode,
-          adminCommissionRecipientUid: merged.adminCommissionRecipientUid || adminUid,
+          adminCommissionRecipientUid: (merged.adminCommissionRecipientUid || adminUid).slice(0, 50),
           games: merged.games,
           updatedBy: adminUid,
           updatedAt: serverTimestamp()
@@ -1058,6 +1058,228 @@ export async function deductTeenPattiBet(params: {
     return { balanceAfter };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+    throw error;
+  }
+}
+
+export async function deductCoinDropBet(params: {
+  uid: string;
+  username: string;
+  dropId: string;
+  amount: number;
+  layers: 8 | 16 | 32;
+  riskMode: 'low' | 'medium' | 'high';
+}): Promise<{ balanceAfter: number }> {
+  const { uid, username, dropId, amount, layers, riskMode } = params;
+  const cleanAmount = Number(Math.max(0, Math.min(10000, amount)).toFixed(2));
+  const userRef = doc(db, 'users', uid);
+
+  try {
+    if (cleanAmount <= 0) {
+      const uSnap = await getDoc(userRef);
+      const u = uSnap.exists() ? (uSnap.data() as UserProfile) : null;
+      if (u && u.status !== 'active') throw new Error('Account is blocked');
+      if (u) {
+        await updateDoc(userRef, {
+          gamesPlayed: increment(1),
+          updatedAt: serverTimestamp()
+        });
+      }
+      return { balanceAfter: u?.balance || 0 };
+    }
+
+    const txId = makeId('cdp');
+    let balanceAfter = 0;
+
+    await runTransaction(db, async (trx) => {
+      const uSnap = await trx.get(userRef);
+      if (!uSnap.exists()) throw new Error('User profile not found');
+      const u = uSnap.data() as UserProfile;
+      if (u.status !== 'active') throw new Error('Account is blocked');
+      if (u.balance < cleanAmount) {
+        throw new Error(`পর্যাপ্ত ব্যালেন্স নেই (প্রয়োজন ৳${cleanAmount}, আছে ৳${u.balance.toFixed(2)})`);
+      }
+
+      const balanceBefore = u.balance;
+      balanceAfter = Number((u.balance - cleanAmount).toFixed(2));
+
+      trx.update(userRef, {
+        balance: balanceAfter,
+        gamesPlayed: increment(1),
+        updatedAt: serverTimestamp()
+      });
+
+      trx.set(doc(db, 'transactions', txId), {
+        txId,
+        userId: uid,
+        username: username.slice(0, 30),
+        type: 'game_entry',
+        amount: cleanAmount,
+        gateway: 'wallet',
+        referenceId: dropId.slice(0, 64),
+        status: 'completed',
+        balanceBefore,
+        balanceAfter,
+        note: `Coin Drop (${layers}L · ${riskMode}) ড্রপ বাজি (-৳${cleanAmount})`.slice(0, 240),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+
+    return { balanceAfter };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+    throw error;
+  }
+}
+
+export async function settleCoinDropLanding(params: {
+  uid: string;
+  username: string;
+  dropId: string;
+  bet: number;
+  grossPayout: number;
+  netPayout: number;
+  adminCommission?: number;
+  commissionRate?: number;
+  multiplier: number;
+  slotIndex: number;
+  layers: 8 | 16 | 32;
+  riskMode: 'low' | 'medium' | 'high';
+  score: number;
+  tournamentId?: string;
+}): Promise<{ netCredit: number; newBalance: number }> {
+  const {
+    uid,
+    username,
+    dropId,
+    bet,
+    grossPayout,
+    netPayout,
+    adminCommission = 0,
+    commissionRate = 0,
+    multiplier,
+    layers,
+    riskMode,
+    score,
+    tournamentId
+  } = params;
+
+  const cleanBet = Number(Math.max(0, Math.min(10000, bet)).toFixed(2));
+  const safeGross = Number(Math.max(0, Math.min(100000, grossPayout)).toFixed(2));
+  const safeComm = Number(Math.max(0, Math.min(50000, adminCommission)).toFixed(2));
+  const netCredit = cleanBet > 0 ? Number(Math.max(0, Math.min(100000, netPayout)).toFixed(2)) : 0;
+  const isProfit = cleanBet > 0 && netCredit >= cleanBet;
+  const netProfit = cleanBet > 0 ? Math.max(0, Number((netCredit - cleanBet).toFixed(2))) : 0;
+  const netResult =
+    cleanBet > 0
+      ? Number(Math.max(-10000, Math.min(100000, netCredit - cleanBet)).toFixed(2))
+      : 0;
+  const outcome: 'win' | 'loss' = cleanBet > 0 ? (netCredit >= cleanBet ? 'win' : 'loss') : multiplier >= 1 ? 'win' : 'loss';
+
+  const userRef = doc(db, 'users', uid);
+  const gameTitle = GAME_CATALOG.coin_pusher?.defaultNameEn || 'Coin Drop Board';
+
+  try {
+    let newBalance = 0;
+
+    if (cleanBet > 0 && netCredit > 0) {
+      const winTxId = makeId('cdw');
+      await runTransaction(db, async (trx) => {
+        const uSnap = await trx.get(userRef);
+        if (!uSnap.exists()) throw new Error('User not found');
+        const u = uSnap.data() as UserProfile;
+        const balanceBefore = u.balance;
+        newBalance = Number((u.balance + netCredit).toFixed(2));
+
+        trx.update(userRef, {
+          balance: newBalance,
+          totalGameWins: Number(((u.totalGameWins || 0) + netProfit).toFixed(2)),
+          currentWinStreak: isProfit ? (u.currentWinStreak || 0) + 1 : 0,
+          bestWinStreak: isProfit
+            ? Math.max(u.bestWinStreak || 0, (u.currentWinStreak || 0) + 1)
+            : u.bestWinStreak || 0,
+          updatedAt: serverTimestamp()
+        });
+
+        trx.set(doc(db, 'transactions', winTxId), {
+          txId: winTxId,
+          userId: uid,
+          username: username.slice(0, 30),
+          type: 'game_win',
+          amount: netCredit,
+          gateway: 'wallet',
+          referenceId: dropId.slice(0, 64),
+          status: 'completed',
+          balanceBefore,
+          balanceAfter: newBalance,
+          note: `Coin Drop (${layers}L · ${riskMode}) ${multiplier}x (+৳${netCredit}${safeComm > 0 ? ` · ফি ৳${safeComm}` : ''})`.slice(0, 240),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      });
+    } else if (cleanBet > 0) {
+      const uSnap = await getDoc(userRef);
+      const u = uSnap.exists() ? (uSnap.data() as UserProfile) : null;
+      newBalance = u?.balance || 0;
+      await updateDoc(userRef, {
+        currentWinStreak: 0,
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      const uSnap = await getDoc(userRef);
+      const u = uSnap.exists() ? (uSnap.data() as UserProfile) : null;
+      newBalance = u?.balance || 0;
+    }
+
+    await setDoc(doc(db, 'gameSessions', dropId), {
+      id: dropId,
+      userId: uid,
+      gameId: 'coin_pusher',
+      stake: cleanBet,
+      payout: netCredit,
+      ...(cleanBet > 0 ? { grossPayout: safeGross } : {}),
+      ...(safeComm > 0 ? { adminCommission: safeComm } : {}),
+      ...(commissionRate > 0 ? { commissionRate: Number(Math.min(50, commissionRate).toFixed(2)) } : {}),
+      netResult,
+      score: Math.max(0, Math.round(score)),
+      outcome,
+      ...(tournamentId ? { tournamentId } : {}),
+      createdAt: serverTimestamp()
+    });
+
+    if (safeComm > 0 && cleanBet > 0) {
+      await recordAdminCommission({
+        amount: safeComm,
+        sourceType: 'game_session',
+        sourceId: dropId,
+        userId: uid,
+        username,
+        gameId: 'coin_pusher',
+        gameTitle,
+        ratePercent: commissionRate,
+        stake: cleanBet,
+        note: `Coin Drop (${layers}L) ${multiplier}x fee (+৳${safeComm})`
+      });
+      await depositAdminCommissionToRecipient(safeComm, dropId, gameTitle);
+    }
+
+    if (tournamentId) {
+      const partRef = doc(db, 'tournaments', tournamentId, 'participants', uid);
+      const partSnap = await getDoc(partRef);
+      if (partSnap.exists()) {
+        const prev = partSnap.data();
+        await updateDoc(partRef, {
+          bestScore: Math.max(prev.bestScore || 0, Math.max(0, Math.round(score))),
+          matchesPlayed: (prev.matchesPlayed || 0) + 1,
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+
+    return { netCredit, newBalance };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `gameSessions/${dropId}`);
     throw error;
   }
 }
@@ -2175,7 +2397,7 @@ export async function adminSaveGameSettings(
   settings: Omit<GameControlSettings, 'updatedBy' | 'updatedAt'>,
   adminUid: string,
   adminUsername: string,
-  options?: { skipAuditLog?: boolean }
+  options?: { skipAuditLog?: boolean; auditAction?: string; auditDetails?: string; auditSeverity?: 'info' | 'warning' | 'critical' }
 ) {
   const sanitizedGames = { ...DEFAULT_GAME_SETTINGS.games };
   ALL_GAME_IDS.forEach((gId) => {
@@ -2223,9 +2445,10 @@ export async function adminSaveGameSettings(
       await logActivity(
         adminUid,
         adminUsername,
-        'admin_game_controls_updated',
-        `Updated arena game controls (globalMaintenance=${Boolean(settings.globalMaintenance)}, commission=${safeGlobalCommission}% ${safeCommissionMode}, botWinRate=${safeGlobalBotWinRate}%).`,
-        settings.globalMaintenance ? 'warning' : 'info'
+        options?.auditAction || 'admin_game_controls_updated',
+        options?.auditDetails ||
+          `Updated arena game controls (globalMaintenance=${Boolean(settings.globalMaintenance)}, commission=${safeGlobalCommission}% ${safeCommissionMode}, botWinRate=${safeGlobalBotWinRate}%).`,
+        options?.auditSeverity || (settings.globalMaintenance ? 'warning' : 'info')
       );
     } catch {
       // Secondary audit log should not fail or mask an already persisted gameSettings write

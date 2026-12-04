@@ -1169,6 +1169,163 @@ const ReelScreenStage: React.FC<{
           </div>
         );
       }
+
+      case 'spades_partner': {
+        return (
+          <div className="flex-1 p-3.5 flex flex-col justify-between relative bg-blue-950/85">
+            <div className="flex items-center justify-between text-[11px] font-mono text-sky-200">
+              <span>{isBn ? 'স্পেডস (২v২ টিম)' : 'Spades (2v2 Team)'}</span>
+              <span className="text-amber-300 font-bold">{step >= 2 ? 'Nil +100 ✓' : 'Team Bid: 5'}</span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-black/35 border border-white/15 text-center space-y-2 my-2">
+              <div className="text-[10px] text-sky-300 font-semibold">
+                {isBn ? 'পার্টনার Nil বিড করেছে · আপনি A♠ দিয়ে বাঁচান' : 'Partner bid Nil · Shield with A♠'}
+              </div>
+              <div className="flex justify-center gap-2">
+                {['A♠', 'K♠', '4♥', '2♣'].map((c, idx) => (
+                  <div
+                    key={c}
+                    className={`w-10 h-14 rounded-lg border font-mono text-xs font-extrabold flex items-center justify-center ${
+                      idx === 0 ? 'bg-amber-300 text-slate-950 border-white scale-105 shadow-lg' : 'bg-white text-slate-900 border-slate-300'
+                    }`}
+                  >
+                    {c}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="py-2 rounded-lg bg-amber-400 text-slate-950 text-center text-xs font-bold">
+              {step >= 2 ? (isBn ? 'Nil সফল · ২.৮x বোনাস!' : 'Nil Bonus · 2.8x Win!') : isBn ? 'টিম কনট্র্যাক্ট পূরণ করুন' : 'Meet Your Team Contract'}
+            </div>
+            <TouchPointer xPct={50} yPct={88} pressing={pressing} />
+          </div>
+        );
+      }
+
+      case 'court_piece': {
+        return (
+          <div className="flex-1 p-3.5 flex flex-col justify-between relative bg-emerald-950/85">
+            <div className="flex items-center justify-between text-[11px] font-mono text-emerald-200">
+              <span>{isBn ? 'কোর্ট পিস / রং (২v২)' : 'Court Piece / Rang'}</span>
+              <span className="text-amber-300 font-bold">{step >= 2 ? '7–0 Kot! 🔥' : 'Race to 7'}</span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-black/35 border border-white/15 space-y-2 my-2">
+              <div className="text-[10px] text-emerald-300 font-semibold text-center">
+                {isBn ? 'প্রথম ৫ তাস দেখে রং: ♥ Hearts' : 'First 5 cards → Trump: ♥ Hearts'}
+              </div>
+              <div className="flex justify-center gap-2">
+                {['A♥', 'K♥', 'Q♥', 'J♠'].map((c, idx) => (
+                  <div
+                    key={c}
+                    className={`w-10 h-14 rounded-lg border font-mono text-xs font-extrabold flex items-center justify-center ${
+                      idx === 0 ? 'bg-amber-300 text-slate-950 border-white scale-105 shadow-lg' : 'bg-white text-slate-900 border-slate-300'
+                    }`}
+                  >
+                    {c}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="py-2 rounded-lg bg-amber-400 text-slate-950 text-center text-xs font-bold">
+              {step >= 2 ? (isBn ? 'রয়্যাল কোট · ২.৬x জয়!' : 'Royal Kot · 2.6x Win!') : isBn ? 'প্রথম ৭ হাত জিতুন' : 'First to 7 Tricks Wins'}
+            </div>
+            <TouchPointer xPct={50} yPct={88} pressing={pressing} />
+          </div>
+        );
+      }
+
+      case 'mendicot': {
+        return (
+          <div className="flex-1 p-3.5 flex flex-col justify-between relative bg-rose-950/85">
+            <div className="flex items-center justify-between text-[11px] font-mono text-rose-200">
+              <span>{isBn ? 'মেন্দিকোট / দেহলা পাকড়' : 'Mendicot / Dehla Pakad'}</span>
+              <span className="text-amber-300 font-bold">{step >= 2 ? '4/4 Tens!' : '3 Tens Lead'}</span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-black/35 border border-white/15 space-y-2 my-2">
+              <div className="text-[10px] text-rose-200 font-semibold text-center">
+                {isBn ? 'টার্গেট: ৪টি ১০ (দেহলা) দখল করুন' : 'Goal: Capture all four 10s'}
+              </div>
+              <div className="flex justify-center gap-2">
+                {['10♠', '10♥', '10♦', '10♣'].map((c) => (
+                  <div
+                    key={c}
+                    className="w-10 h-14 rounded-lg border bg-amber-300 text-slate-950 border-white font-mono text-xs font-extrabold flex items-center justify-center shadow-lg"
+                  >
+                    {c}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="py-2 rounded-lg bg-amber-400 text-slate-950 text-center text-xs font-bold">
+              {step >= 2 ? (isBn ? 'মেন্দিকোট! ২.৭x সুইপ জয়' : 'MENDICOT! 2.7x Sweep') : isBn ? 'কাট করে গোপন হুকুম খুলুন' : 'Cut Void Suit to Set Trump'}
+            </div>
+            <TouchPointer xPct={50} yPct={88} pressing={pressing} />
+          </div>
+        );
+      }
+
+      case 'ring_toss':
+      case 'can_knockdown':
+      case 'balloon_dart':
+      case 'wheel_fortune':
+      case 'cup_shell':
+      case 'coin_pusher':
+      case 'duck_shoot':
+      case 'hammer_bell':
+      case 'marble_jar':
+      case 'claw_grabber':
+      case 'hook_duck':
+      case 'whack_mole': {
+        const badgeMap: Record<string, { emoji: string; labelBn: string; labelEn: string; mult: string }> = {
+          ring_toss: { emoji: '⭕🍾', labelBn: 'বোতলের গলায় রিং পরান', labelEn: 'Ring the center +50 bottle', mult: '2.5x' },
+          can_knockdown: { emoji: '🥫⚾', labelBn: 'নিচের ক্যান আগে ফেলুন', labelEn: 'Hit bottom cans to collapse all', mult: '2.5x' },
+          balloon_dart: { emoji: '🎈🎯', labelBn: 'সোনালী বেলুনে +৩০ ডার্ট', labelEn: 'Snipe Gold +30 balloons', mult: '2.4x' },
+          wheel_fortune: { emoji: '🎡✨', labelBn: 'সোনালী ৩.০x স্লাইসে স্পিন', labelEn: 'Spin for 3.0x Golden Wedge', mult: '3.0x' },
+          cup_shell: { emoji: '🥣🟡', labelBn: 'সোনালী মুক্তার গতি দেখুন', labelEn: 'Track the golden pearl', mult: '2.8x' },
+          coin_pusher: { emoji: '🪙⬇️', labelBn: '৮/১৬/৩২ লেয়ার · প্রতি চাপে কন্টিনিউ ড্রপ', labelEn: '8/16/32 Layers · Continuous Instant Drops', mult: '100x' },
+          duck_shoot: { emoji: '🦆🎯', labelBn: 'চলমান সোনালী হাঁস শট', labelEn: 'Hit moving Golden Ducks (+30)', mult: '2.4x' },
+          hammer_bell: { emoji: '🔨🔔', labelBn: '৯০%+ সোনালী জোনে হাতুড়ি', labelEn: 'Strike 90%+ Gold Bell Zone', mult: '2.5x' },
+          marble_jar: { emoji: '🔵🟢', labelBn: 'রিং থেকে ৩+ গুলি আউট', labelEn: 'Knock 3+ marbles outside ring', mult: '2.4x' },
+          claw_grabber: { emoji: '🦾👑', labelBn: 'ক্রাউন ক্যাপসুলে ক্ল ড্রপ', labelEn: 'Drop claw onto 👑 Crown capsule', mult: '2.5x' },
+          hook_duck: { emoji: '🦆🪝', labelBn: 'পুকুর থেকে ৩টি হাঁস হুক', labelEn: 'Hook 3 floating prize ducks', mult: '2.4x' },
+          whack_mole: { emoji: '🐹👑', labelBn: 'দ্রুত ক্রাউন ও ক্রিটার ট্যাপ', labelEn: 'Tap popping Crowns (+25) fast', mult: '2.3x' }
+        };
+        const info = badgeMap[gameId];
+        return (
+          <div className="flex-1 p-3.5 flex flex-col justify-between relative bg-amber-950/90">
+            <div className="flex items-center justify-between text-[11px] font-mono text-amber-200">
+              <span>{isBn ? 'মেলা স্টল গেম' : 'Carnival Stall'}</span>
+              <span className="text-emerald-300 font-bold">{info.mult} Max</span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-black/40 border border-amber-300/30 text-center space-y-2 my-2">
+              <div className="text-3xl leading-none">{info.emoji}</div>
+              <div className="text-xs font-semibold text-amber-100">
+                {isBn ? info.labelBn : info.labelEn}
+              </div>
+              <div className="h-2.5 rounded-full bg-slate-900 overflow-hidden">
+                <div
+                  style={{ width: `${step >= 2 ? 92 : 62}%` }}
+                  className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all"
+                />
+              </div>
+            </div>
+
+            <div className="py-2 rounded-lg bg-amber-400 text-slate-950 text-center text-xs font-bold">
+              {step >= 2
+                ? isBn ? `দারুণ স্ট্রাইক! ${info.mult} জয়` : `Clean Stall Win · ${info.mult}`
+                : isBn ? 'সঠিক সময়ে ট্যাপ করুন' : 'Time Your Action in the Green Zone'}
+            </div>
+            <TouchPointer xPct={50} yPct={88} pressing={pressing} />
+          </div>
+        );
+      }
     }
   };
 

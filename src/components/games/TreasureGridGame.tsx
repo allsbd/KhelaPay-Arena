@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Language } from '../../types';
 import { soundFx } from '../../utils/sound';
-import { Gem, ShieldAlert, Play, Banknote } from 'lucide-react';
+import { Gem, Play, Banknote } from 'lucide-react';
 import { GameBalanceBadge } from './GameBalanceBadge';
 
 interface TreasureGridGameProps {
@@ -195,10 +195,25 @@ export const TreasureGridGame: React.FC<TreasureGridGameProps> = ({
                           : 'bg-gradient-to-b from-[#3b332b] to-[#231e19] border-amber-200/20 border-b-black hover:from-[#4b4034] hover:to-[#2e261f] hover:border-amber-400/65 active:translate-y-0.5 cursor-pointer shadow-md'
                   }`}
                 >
-                  {isRevealed && <Gem className="w-6 h-6 text-emerald-300 drop-shadow-[0_2px_6px_rgba(52,211,153,0.65)]" />}
-                  {showEndMine && <ShieldAlert className="w-6 h-6" />}
+                  {isRevealed && (
+                    <svg viewBox="0 0 40 40" className="w-7 h-7 drop-shadow-[0_2px_8px_rgba(52,211,153,0.75)]">
+                      <polygon points="20,4 34,14 28,35 12,35 6,14" fill="#10b981" stroke="#a7f3d0" strokeWidth="1.5" />
+                      <polygon points="20,4 28,14 20,35 12,14" fill="#34d399" />
+                      <polygon points="12,14 28,14 20,4" fill="#6ee7b7" />
+                    </svg>
+                  )}
+                  {showEndMine && (
+                    <svg viewBox="0 0 40 40" className="w-7 h-7 drop-shadow-[0_2px_6px_rgba(244,63,94,0.65)]">
+                      <line x1="20" y1="5" x2="20" y2="35" stroke="#fb7185" strokeWidth="2.5" strokeLinecap="round" />
+                      <line x1="5" y1="20" x2="35" y2="20" stroke="#fb7185" strokeWidth="2.5" strokeLinecap="round" />
+                      <line x1="9" y1="9" x2="31" y2="31" stroke="#fb7185" strokeWidth="2" strokeLinecap="round" />
+                      <line x1="31" y1="9" x2="9" y2="31" stroke="#fb7185" strokeWidth="2" strokeLinecap="round" />
+                      <circle cx="20" cy="20" r="10" fill="#1e293b" stroke="#fda4af" strokeWidth="1.8" />
+                      <circle cx="17" cy="17" r="2.5" fill="#f43f5e" />
+                    </svg>
+                  )}
                   {!isRevealed && !showEndMine && (
-                    <span className="w-3.5 h-3.5 rotate-45 rounded-[2px] border border-amber-300/25 bg-black/30" />
+                    <span className="w-4 h-4 rotate-45 rounded-[3px] border border-amber-300/35 bg-gradient-to-br from-amber-500/15 to-black/45 shadow-inner" />
                   )}
                 </button>
               );

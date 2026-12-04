@@ -446,10 +446,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [gameSaveStatus, setGameSaveStatus] = useState<LiveSaveStatus>('idle');
   const [expandedGameIds, setExpandedGameIds] = useState<Partial<Record<GameId, boolean>>>({});
   const [failedGameIcons, setFailedGameIcons] = useState<Record<string, boolean>>({});
+  const [gameDeleteTarget, setGameDeleteTarget] = useState<GameId | null>(null);
+  const [deletingGame, setDeletingGame] = useState(false);
   const gameDebounceRef = useRef<number | null>(null);
   const gameLocalGuardUntilRef = useRef<number>(0);
   const gameLatestRef = useRef(gameForm);
   gameLatestRef.current = gameForm;
+
+  const activeGameIds = ALL_GAME_IDS.filter((gId) => !gameForm.games[gId]?.deleted);
 
   useEffect(() => {
     if (Date.now() < gameLocalGuardUntilRef.current || gameDebounceRef.current) return;
@@ -464,6 +468,12 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       games: merged.games
     });
   }, [gameSettings]);
+
+  useEffect(() => {
+    if (gameForm.games[cupGame]?.deleted && activeGameIds.length > 0) {
+      setCupGame(activeGameIds[0]);
+    }
+  }, [activeGameIds, cupGame, gameForm.games]);
 
   // Public landing panel form
   const [publicForm, setPublicForm] = useState<Omit<PublicPanelSettings, 'updatedBy' | 'updatedAt'>>(() => {
@@ -1143,6 +1153,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     hazari: t.games.hazari.name,
     twenty_nine: t.games.twentyNine.name,
     call_bridge: t.games.callBridge.name,
+    spades_partner: t.games.spadesPartner.name,
+    court_piece: t.games.courtPiece.name,
+    mendicot: t.games.mendicot.name,
     treasure_grid: t.games.treasureGrid.name,
     mosaic_2048: t.games.mosaic2048.name,
     speed_blitz: t.games.speedBlitz.name,
@@ -1152,7 +1165,19 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     ludo_arena: t.games.ludoArena.name,
     sholo_guti: t.games.sholoGuti.name,
     carrom_clash: t.games.carromClash.name,
-    snakes_ladders: t.games.snakesLadders.name
+    snakes_ladders: t.games.snakesLadders.name,
+    ring_toss: t.games.ringToss.name,
+    can_knockdown: t.games.canKnockdown.name,
+    balloon_dart: t.games.balloonDart.name,
+    wheel_fortune: t.games.wheelFortune.name,
+    cup_shell: t.games.cupShell.name,
+    coin_pusher: t.games.coinPusher.name,
+    duck_shoot: t.games.duckShoot.name,
+    hammer_bell: t.games.hammerBell.name,
+    marble_jar: t.games.marbleJar.name,
+    claw_grabber: t.games.clawGrabber.name,
+    hook_duck: t.games.hookDuck.name,
+    whack_mole: t.games.whackMole.name
   };
 
   const sanitizeGameDraft = useCallback((draft: typeof gameForm): GameControlSettings => {
@@ -1188,7 +1213,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const persistGameForm = useCallback(
     async (
       nextForm: typeof gameForm,
-      opts?: { immediate?: boolean; skipAuditLog?: boolean; toastMsg?: string }
+      opts?: {
+        immediate?: boolean;
+        skipAuditLog?: boolean;
+        toastMsg?: string;
+        auditAction?: string;
+        auditDetails?: string;
+        auditSeverity?: 'info' | 'warning' | 'critical';
+      }
     ) => {
       const sanitized = sanitizeGameDraft(nextForm);
       gameLocalGuardUntilRef.current = Date.now() + 2000;
@@ -1204,7 +1236,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         setSavingGames(true);
         try {
           await adminSaveGameSettings(sanitized, currentUser.uid, currentUser.username, {
-            skipAuditLog: opts?.skipAuditLog
+            skipAuditLog: opts?.skipAuditLog,
+            auditAction: opts?.auditAction,
+            auditDetails: opts?.auditDetails,
+            auditSeverity: opts?.auditSeverity
           });
           setGameSaveStatus('saved');
           setLastUpdatedAt(Date.now());
@@ -1509,6 +1544,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     const prev = gameLatestRef.current;
     const nextGames = { ...prev.games };
     ALL_GAME_IDS.forEach((gId) => {
+      if (nextGames[gId]?.deleted) return;
       nextGames[gId] = { ...nextGames[gId], enabled };
     });
     const next = { ...prev, games: nextGames };
@@ -1535,6 +1571,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         ...prev.games,
         [gId]: {
           ...DEFAULT_GAME_CONFIG,
+          deleted: false,
           category: GAME_CATALOG[gId].defaultCategory,
           featured: DEFAULT_GAME_SETTINGS.games[gId].featured,
           sortOrder: GAME_CATALOG[gId].defaultSortOrder
@@ -1550,6 +1587,58 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           ? `${gameNames[gId]} ডিফল্ট সেটিংসে রিসেট ও কার্যকর হয়েছে`
           : `${gameNames[gId]} reset to defaults & applied`
     });
+  };
+
+  const handleConfirmDeleteGame = async () => {
+    if (!gameDeleteTarget || deletingGame) return;
+    const targetId = gameDeleteTarget;
+    const targetTitle =
+      (lang === 'bn'
+        ? gameLatestRef.current.games[targetId]?.customNameBn?.trim()
+        : gameLatestRef.current.games[targetId]?.customNameEn?.trim()) ||
+      gameNames[targetId] ||
+      GAME_CATALOG[targetId].defaultNameEn;
+
+    setDeletingGame(true);
+    try {
+      const prev = gameLatestRef.current;
+      const next = {
+        ...prev,
+        games: {
+          ...prev.games,
+          [targetId]: {
+            ...prev.games[targetId],
+            deleted: true,
+            enabled: false,
+            featured: false
+          }
+        }
+      };
+      gameLatestRef.current = next;
+      setGameForm(next);
+      setExpandedGameIds((exp) => {
+        const copy = { ...exp };
+        delete copy[targetId];
+        return copy;
+      });
+      if (cupGame === targetId) {
+        const remaining = ALL_GAME_IDS.filter((id) => id !== targetId && !next.games[id]?.deleted);
+        if (remaining.length > 0) setCupGame(remaining[0]);
+      }
+      await persistGameForm(next, {
+        immediate: true,
+        auditAction: 'admin_game_deleted',
+        auditDetails: `Deleted game "${targetTitle}" (${targetId}) from platform.`,
+        auditSeverity: 'warning',
+        toastMsg:
+          lang === 'bn'
+            ? `${targetTitle} সব জায়গা থেকে সম্পূর্ণ ডিলিট করা হয়েছে!`
+            : `${targetTitle} permanently deleted from everywhere!`
+      });
+      setGameDeleteTarget(null);
+    } finally {
+      setDeletingGame(false);
+    }
   };
 
   const openUserInspectModal = async (u: UserProfile) => {
@@ -1665,6 +1754,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     const rate = Math.max(0, Math.min(50, Number(Number(rawRate || 0).toFixed(2))));
     const nextGames = { ...prev.games };
     ALL_GAME_IDS.forEach((gId) => {
+      if (nextGames[gId]?.deleted) return;
       nextGames[gId] = { ...nextGames[gId], adminCommissionPercent: rate };
     });
     const next = { ...prev, globalCommissionPercent: rate, games: nextGames };
@@ -1686,6 +1776,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     );
     const nextGames = { ...prev.games };
     ALL_GAME_IDS.forEach((gId) => {
+      if (nextGames[gId]?.deleted) return;
       if (isBotCapableGame(gId)) {
         nextGames[gId] = {
           ...nextGames[gId],
@@ -1712,7 +1803,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const toggleExpandAllGames = (expand: boolean) => {
     const next: Partial<Record<GameId, boolean>> = {};
     ALL_GAME_IDS.forEach((gId) => {
-      next[gId] = expand;
+      if (!gameLatestRef.current.games[gId]?.deleted) {
+        next[gId] = expand;
+      }
     });
     setExpandedGameIds(next);
   };
@@ -2456,8 +2549,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {lang === 'bn'
-                    ? `সকল ${ALL_GAME_IDS.length}টি গেমের ক্যাটাগরি, নাম, বিবরণ, আইকন, স্টেক সীমা, পেআউট স্কেল এবং এডমিন কমিশন (%) রিয়েল-টাইমে কাস্টমাইজ করুন।`
-                    : `Customize categories, titles, descriptions, icons, stake limits, payout scale, sort order, and admin commission (%) across all ${ALL_GAME_IDS.length} games in real time.`}
+                    ? `সকল ${activeGameIds.length}টি গেমের ক্যাটাগরি, নাম, বিবরণ, আইকন, স্টেক সীমা, পেআউট স্কেল এবং এডমিন কমিশন (%) রিয়েল-টাইমে কাস্টমাইজ করুন।`
+                    : `Customize categories, titles, descriptions, icons, stake limits, payout scale, sort order, and admin commission (%) across all ${activeGameIds.length} games in real time.`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2485,6 +2578,17 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    const preservedGames = { ...DEFAULT_GAME_SETTINGS.games };
+                    ALL_GAME_IDS.forEach((gId) => {
+                      if (gameLatestRef.current.games[gId]?.deleted) {
+                        preservedGames[gId] = {
+                          ...DEFAULT_GAME_SETTINGS.games[gId],
+                          deleted: true,
+                          enabled: false,
+                          featured: false
+                        };
+                      }
+                    });
                     const next = {
                       globalMaintenance: DEFAULT_GAME_SETTINGS.globalMaintenance,
                       globalNotice: DEFAULT_GAME_SETTINGS.globalNotice,
@@ -2492,7 +2596,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       globalBotWinRatePercent: DEFAULT_GAME_SETTINGS.globalBotWinRatePercent ?? 50,
                       commissionMode: DEFAULT_GAME_SETTINGS.commissionMode,
                       adminCommissionRecipientUid: DEFAULT_GAME_SETTINGS.adminCommissionRecipientUid || '',
-                      games: DEFAULT_GAME_SETTINGS.games
+                      games: preservedGames
                     };
                     gameLatestRef.current = next;
                     setGameForm(next);
@@ -2704,13 +2808,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const anyOpen = ALL_GAME_IDS.some((id) => expandedGameIds[id]);
+                    const anyOpen = activeGameIds.some((id) => expandedGameIds[id]);
                     toggleExpandAllGames(!anyOpen);
                   }}
                   className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex items-center gap-1.5"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  {ALL_GAME_IDS.some((id) => expandedGameIds[id])
+                  {activeGameIds.some((id) => expandedGameIds[id])
                     ? lang === 'bn'
                       ? 'সব কাস্টমাইজার বন্ধ'
                       : 'Collapse All'
@@ -2784,13 +2888,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   <div>
                     <h4 className="font-display font-semibold text-sm text-slate-900 dark:text-white">
                       {lang === 'bn'
-                        ? 'বট ম্যাচ উইন রেট কন্ট্রোল (ইউজারের জেতার হার %)'
-                        : 'Bot Match Win Rate Control (User Win Probability %)'}
+                        ? 'প্রতিটি গেমের গ্লোবাল উইন রেট / জেতার হার কন্ট্রোল (%)'
+                        : 'Global Game Win Rate / RTP Control (%)'}
                     </h4>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
                       {lang === 'bn'
-                        ? 'ইউজাররা যখন বটের সাথে খেলবে তখন কত শতাংশ ম্যাচে জেতার সুযোগ পাবে তা নিয়ন্ত্রণ করুন (0% = বট জিতবে, 50% = সমান সুযোগ, 100% = ইউজার জিতবে)।'
-                        : 'Control what percentage of matches users win against bots (0% = Bot favored, 50% = Fair 50/50, 100% = User favored).'}
+                        ? 'সকল গেমে ইউজাররা কত শতাংশ জিতবে বা কত শতাংশ পেআউট পাবে তার গ্লোবাল ডিফল্ট নিয়ন্ত্রণ করুন (0% = হাউজ ফেভারড, 50% = নিরপেক্ষ, 100% = ইউজার জিতবে)।'
+                        : 'Control the global default percentage of wins/payouts users get across all games (0% = House favored, 50% = Neutral, 100% = User favored).'}
                     </p>
                   </div>
                 </div>
@@ -2896,8 +3000,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             </div>
           </div>
 
+          {activeGameIds.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+              {lang === 'bn' ? 'কোনো সক্রিয় গেম অবশিষ্ট নেই। সব গেম ডিলিট করা হয়েছে।' : 'No active games remaining.'}
+            </div>
+          ) : (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
-            {[...ALL_GAME_IDS]
+            {[...activeGameIds]
               .sort(
                 (a, b) =>
                   (gameForm.games[a]?.sortOrder ?? GAME_CATALOG[a].defaultSortOrder) -
@@ -2965,6 +3074,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             >
                               <RotateCcw className="w-2.5 h-2.5" />
                               {lang === 'bn' ? 'রিসেট' : 'Reset'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setGameDeleteTarget(gId)}
+                              className="px-2 py-0.5 rounded border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/30 text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/60 cursor-pointer flex items-center gap-1"
+                            >
+                              <Trash2 className="w-2.5 h-2.5" />
+                              {lang === 'bn' ? 'ডিলিট' : 'Delete'}
                             </button>
                           </div>
                           <h4 className="font-display font-semibold text-base mt-0.5 truncate">
@@ -3129,8 +3246,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Per-Game Bot Win Rate Control (for Bot-playable games) */}
-                    {isBotCapableGame(gId) && (() => {
+                    {/* Per-Game User Win Rate / RTP Control (for Every Game) */}
+                    {(() => {
                       const hasOverride = typeof cfg.botWinRatePercent === 'number' && cfg.botWinRatePercent >= 0;
                       const effectiveRate = hasOverride
                         ? clampBotWinRate(cfg.botWinRatePercent)
@@ -3139,11 +3256,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         <div className="p-3 rounded-lg border border-indigo-500/25 bg-indigo-50/60 dark:bg-indigo-950/20 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-                              <Bot className="w-3.5 h-3.5 shrink-0" />
+                              <Percent className="w-3.5 h-3.5 shrink-0" />
                               <span>
                                 {lang === 'bn'
-                                  ? 'বটের বিপক্ষে ইউজারের জেতার হার (%)'
-                                  : 'User Win Rate vs Bot (%)'}
+                                  ? 'এই গেমে ইউজারের জেতার হার / উইন রেট (%)'
+                                  : 'User Win Rate / RTP (%)'}
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
@@ -3465,6 +3582,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 );
               })}
           </div>
+          )}
 
           {/* Live Multiplayer Rooms Inspector & Force Cancel */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
@@ -4201,7 +4319,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               onChange={(e) => setCupGame(e.target.value as GameId)}
               className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
             >
-              {ALL_GAME_IDS.map((gId) => (
+              {activeGameIds.map((gId) => (
                 <option key={gId} value={gId}>
                   {gameNames[gId] || GAME_CATALOG[gId].defaultNameEn}
                 </option>
@@ -4232,7 +4350,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             </div>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+              disabled={activeGameIds.length === 0}
+              className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
             >
               Launch Tournament
             </button>
@@ -4241,7 +4360,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
             <h3 className="font-display font-semibold text-base">Manage Tournaments</h3>
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {tournaments.map((cup) => {
+              {tournaments
+                .filter((cup) => !gameForm.games[cup.gameId]?.deleted)
+                .map((cup) => {
                 const cupImg =
                   gameForm.games[cup.gameId]?.customImageUrl?.trim() ||
                   GAME_CATALOG[cup.gameId]?.image;
@@ -4903,8 +5024,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       className="font-sans font-semibold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
                     >
                       {lang === 'bn'
-                        ? `সব ${ALL_GAME_IDS.length}টি গেমেও এই হার প্রয়োগ করুন →`
-                        : `Also sync rate to all ${ALL_GAME_IDS.length} games →`}
+                        ? `সব ${activeGameIds.length}টি গেমেও এই হার প্রয়োগ করুন →`
+                        : `Also sync rate to all ${activeGameIds.length} games →`}
                     </button>
                   </div>
                 );
@@ -5187,7 +5308,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   onChange={(e) => setCupEditDraft((d) => ({ ...d, gameId: e.target.value as GameId }))}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                 >
-                  {ALL_GAME_IDS.map((gId) => (
+                  {activeGameIds.map((gId) => (
                     <option key={gId} value={gId}>
                       {gameNames[gId] || GAME_CATALOG[gId].defaultNameEn}
                     </option>
@@ -5380,6 +5501,78 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           </form>
         </div>
       )}
+
+      {/* Delete Game Confirmation Modal */}
+      {gameDeleteTarget && (() => {
+        const targetCfg = gameForm.games[gameDeleteTarget];
+        const targetCatalog = GAME_CATALOG[gameDeleteTarget];
+        const targetTitle =
+          (lang === 'bn' ? targetCfg?.customNameBn?.trim() : targetCfg?.customNameEn?.trim()) ||
+          (lang === 'bn' ? targetCfg?.customNameEn?.trim() : targetCfg?.customNameBn?.trim()) ||
+          gameNames[gameDeleteTarget] ||
+          targetCatalog.defaultNameEn;
+        const targetImg = targetCfg?.customImageUrl?.trim() || targetCatalog.image;
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-800 shrink-0 flex items-center justify-center">
+                  {targetImg ? (
+                    <img
+                      src={targetImg}
+                      alt={targetTitle}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Trash2 className="w-5 h-5 text-rose-500" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-display font-bold text-base text-slate-900 dark:text-white truncate">
+                    {lang === 'bn' ? 'গেম ডিলিট নিশ্চিত করুন' : 'Confirm Game Deletion'}
+                  </h3>
+                  <div className="text-xs font-mono text-slate-500 truncate">
+                    {targetTitle} ({gameDeleteTarget})
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {lang === 'bn'
+                  ? `আপনি কি নিশ্চিতভাবে "${targetTitle}" গেমটি ডিলিট করতে চান? ডিলিট করলে এটি হোম পেজ, ড্যাশবোর্ড, গেমস হাব, টুর্নামেন্ট এবং অ্যাডমিন তালিকা—সব জায়গা থেকে সম্পূর্ণ মুছে যাবে।`
+                  : `Are you sure you want to delete "${targetTitle}"? It will be completely removed from the Landing page, Dashboard, Games Hub, Tournaments, and Admin lists everywhere.`}
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={deletingGame}
+                  onClick={() => setGameDeleteTarget(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                >
+                  {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingGame}
+                  onClick={() => void handleConfirmDeleteGame()}
+                  className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>
+                    {deletingGame
+                      ? t.common.loading
+                      : lang === 'bn'
+                      ? 'হ্যাঁ, সম্পূর্ণ ডিলিট করুন'
+                      : 'Yes, Delete Completely'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Commission Ledger Modal */}
       {isCommissionLedgerOpen && (

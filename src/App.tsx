@@ -61,7 +61,7 @@ import {
   saveOfflineSnapshot
 } from './utils/offlineCache';
 import { soundFx } from './utils/sound';
-import { mergeGameSettings } from './utils/gameCatalog';
+import { mergeGameSettings, isGameDeleted } from './utils/gameCatalog';
 import {
   Bell,
   CheckCircle2,
@@ -632,7 +632,9 @@ function AppContent() {
     (a, b) => extractTimestampMillis(b.createdAt) - extractTimestampMillis(a.createdAt)
   );
 
-  const visiblePendingInvites = pendingInvites.filter((inv) => !dismissedInviteIds.includes(inv.id));
+  const visiblePendingInvites = pendingInvites.filter(
+    (inv) => !dismissedInviteIds.includes(inv.id) && !isGameDeleted(gameSettings, inv.gameId)
+  );
 
   const lastReadMs = userProfile?.lastReadBroadcastMs || 0;
   const unreadNotifsCount = mergedNotifications.filter((n) => {
@@ -1061,6 +1063,13 @@ function AppContent() {
               onNavigate={setView}
               onOpenKpiModal={(tab) => setActiveKpiModal(tab)}
               onQuickPlay={(gId, launchParams) => {
+                if (isGameDeleted(gameSettings, gId)) {
+                  pushToast(
+                    lang === 'bn' ? 'এই গেমটি বর্তমানে উপলব্ধ নেই।' : 'This game is no longer available.',
+                    'error'
+                  );
+                  return;
+                }
                 setActiveTournament(null);
                 setQuickGameId(gId);
                 if (launchParams) {
@@ -1106,7 +1115,15 @@ function AppContent() {
               user={userProfile}
               lang={lang}
               tournaments={tournaments}
+              gameSettings={gameSettings}
               onPlayTournament={(cup) => {
+                if (isGameDeleted(gameSettings, cup.gameId)) {
+                  pushToast(
+                    lang === 'bn' ? 'এই টুর্নামেন্টের গেমটি মুছে ফেলা হয়েছে।' : 'This tournament game is no longer available.',
+                    'error'
+                  );
+                  return;
+                }
                 setActiveTournament(cup);
                 setQuickGameId(cup.gameId);
                 setView('games');

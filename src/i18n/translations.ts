@@ -333,6 +333,190 @@ export const translations = {
           tip: 'পার্টনার যদি হাত জিততে চলেছে তবে ছোট কার্ড ফেলে ট্রাম্প বাঁচিয়ে রাখুন পরবর্তী কঠিন রাউন্ডের জন্য।'
         }
       },
+      spadesPartner: {
+        name: 'স্পেডস পার্টনারশিপ (২v২)',
+        desc: 'ক্লাসিক ৪-প্লেয়ার ২v২ টিম গেম। Nil (০) বিডে +১০০ বোনাস, স্পেডস স্থায়ী ট্রাম্প এবং যৌথ কনট্র্যাক্টে ২.৩x–২.৮x জয়।',
+        tutorial: {
+          steps: [
+            '৪ জন মিলে ২v২ পার্টনারশিপ: আপনার ও নর্থ পার্টনারের বিড যোগ হয়ে টিম কনট্র্যাক্ট তৈরি হয়।',
+            'একদম দুর্বল হাতে সাহসী Nil (০ হাত) বিড করলে ০ হাত রাখলে +১০০ বোনাস ও ২.৮x পেআউট পাবেন।',
+            '♠ (Spades) সবসময় ট্রাম্প, তবে একবার না ভাঙা (Broken) পর্যন্ত স্পেডস দিয়ে লিড করা যাবে না।',
+            'প্রতিপক্ষের চেয়ে বেশি টিম স্কোর গড়ে ২.৩x পর্যন্ত ম্যাচ পুরস্কার জিতুন।'
+          ],
+          tip: 'পার্টনার Nil বিড করলে তার স্যুটের চেয়ে বড় কার্ড খেলে তাকে ঝুঁকি থেকে বাঁচান।'
+        }
+      },
+      courtPiece: {
+        name: 'কোর্ট পিস / রং পার্টনারশিপ',
+        desc: 'প্রথম ৫ তাস দেখে রং (Trump) নির্ধারণ করুন! ৭টি হাত জিতলে বিজয় এবং একটানা ৭ হাতে কোট (Kot) ২.৬x বোনাস।',
+        tutorial: {
+          steps: [
+            'প্রথমে ৫টি করে তাস ডিল হবে—সেরা স্যুট দেখে রং (Trump) নির্ধারণ করুন, এরপর বাকি ৮ তাস পাবেন।',
+            'চলাকালীন স্যুট থাকলে ফলো করুন; না থাকলে রং কার্ড দিয়ে হাত কেটে নিজের টিমে নিন।',
+            'যেই পার্টনারশিপ টিম আগে ৭টি হাত জিতবে, সেই টিমই ম্যাচ বিজয়ী (২.২x পেআউট)।',
+            'প্রতিপক্ষকে ১টিও হাত না দিয়ে একটানা প্রথম ৭ হাত জিতলে রয়্যাল কোট (Kot) ২.৬x পাবেন।'
+          ],
+          tip: '৫ তাসের সময় যে স্যুটে A/K বা ৩+ কার্ড আছে সেটিকে রং বানানো সবচেয়ে নিরাপদ।'
+        }
+      },
+      mendicot: {
+        name: 'মেন্দিকোট / দেহলা পাকড় (২v২)',
+        desc: '৪টি ১০ (দেহলা) দখলের লড়াই! গোপন কাট-হুকুম উন্মোচন করে ৩–৪টি দেহলা জিতে ২.২x–২.৭x পুরস্কার পান।',
+        tutorial: {
+          steps: [
+            '৫২ তাসের ২v২ পার্টনারশিপ: মূল লক্ষ্য হলো টেবিলের ৪টি ১০ (10♠, 10♥, 10♦, 10♣) দখল করা।',
+            'শুরুতে হুকুম (Trump) গোপন থাকে—প্রথমবার কোনো খেলোয়াড়ের স্যুট শেষ হলে যে কার্ড কাটবে সেটিই হুকুম।',
+            '৩ বা ৪টি ১০ জিতলে সরাসরি বিজয়; ২–২ সমতায় ৭+ হাত জেতা টিম জয়ী হবে।',
+            'চারটি ১০-ই দখল করলে পূর্ণ মেন্দিকোট (Mendicot Sweep) হিসেবে ২.৭x পেআউট পাবেন!'
+          ],
+          tip: 'পার্টনার যখন হাত জিতছে নিশ্চিত হবেন, কেবল তখনই নিরাপদে আপনার ১০ কার্ড পার্টনারকে পাস করুন।'
+        }
+      },
+      ringToss: {
+        name: 'রিং টস স্টল (Ring Toss)',
+        desc: 'মেলার রিং স্টল! ৫টি রিং ছুড়ে রঙিন বোতলের গলায় পরান এবং ৭০+ পয়েন্টে ২.৫x পুরস্কার জিতুন।',
+        tutorial: {
+          steps: [
+            'টার্গেট লাইন এবং পাওয়ার বার লক্ষ্য করুন।',
+            'থ্রো পাওয়ার সবুজ জোনে (৪০–৮২%) এলে রিং ছুড়ুন।',
+            'মাঝের সোনালী বোতলে (+৫০ পয়েন্ট) রিং পরলে সবচেয়ে বেশি স্কোর হয়।',
+            '৫ রিংয়ে ৭০+ পয়েন্টে ১.৮x ও ১১০+ পয়েন্টে ২.৫x জয়।'
+          ],
+          tip: 'মাঝের সোনালী +৫০ বোতলের দিকে রিং লাইন আপ করে সবুজ পাওয়ারে ট্যাপ করুন।'
+        }
+      },
+      canKnockdown: {
+        name: 'ক্যান নকডাউন (Can Pyramid)',
+        desc: '৩টি বেসবল দিয়ে ৬-ক্যানের পিরামিড ফেলে দিন! সব ক্যান ফেললে ২.৫x পর্যন্ত মেগা পেআউট।',
+        tutorial: {
+          steps: [
+            '৪টি পাওয়ার জোনে ঘড়ির মিটার উঠা-নামা করবে।',
+            'সবচেয়ে নিচের সারির ক্যানে বল মারলে উপরের ক্যানও ধসে পড়ে।',
+            '৩ বলে ৪+ ক্যান ফেললে ১.৭x এবং ৬টি ফেললে ২.৫x জিতবেন।'
+          ],
+          tip: 'সবচেয়ে বেশি ক্যান একবারে ফেলতে বটম-সেন্টার ক্যান টার্গেট করুন।'
+        }
+      },
+      balloonDart: {
+        name: 'বেলুন ডার্ট স্টল (Balloon Dart)',
+        desc: 'রঙিন বেলুনের দেয়ালে ৬টি ডার্ট ছুড়ুন! সোনালী বেলুন ফাটিয়ে ৮০+ পয়েন্টে ২.৪x জিতুন।',
+        tutorial: {
+          steps: [
+            '১২টি রঙিন বেলুনের বোর্ডে আপনার ডার্ট দিয়ে নিশানা করুন।',
+            'সোনালী (+৩০) ও লাল (+২০) বেলুন সর্বোচ্চ পয়েন্ট দেয়।',
+            'কালো (-১৫) বেলুন এড়িয়ে চলুন; ৮০+ পয়েন্টে পুরস্কার নিশ্চিত।'
+          ],
+          tip: 'পাওয়ার/লক্ষ্য স্থির রেখে সবসময় সোনালী +৩০ বেলুনে টার্গেট করুন।'
+        }
+      },
+      wheelFortune: {
+        name: 'ভাগ্যচক্র স্টল (Lucky Wheel)',
+        desc: 'মেলার ৮-রঙা ভাগ্যচক্র ঘুরিয়ে ৩.০x পর্যন্ত গ্র্যান্ড প্রাইজ অথবা ফ্রি রিস্পিন জিতুন!',
+        tutorial: {
+          steps: [
+            'স্টার্টার পাওয়ার/স্পিড বেছে চাকা ঘোরান।',
+            '১.৩x, ১.৭x, ২.২x অথবা ৩.০x সোনালী স্লাইসে দাঁড়ালে তাৎক্ষণিক জয়।',
+            'রিস্পিন স্লাইসে পরলে বিনা খরচে পুনরায় চাকা ঘোরানোর সুযোগ!'
+          ],
+          tip: 'প্রয়োজন অনুযায়ী পূর্ণ গতিতে বা মাঝারি গতিতে চাকা থামান।'
+        }
+      },
+      cupShell: {
+        name: 'তিন বাটি খেলা (Cup Shell)',
+        desc: 'পিতলের ৩টি বাটির নিচে সোনালী মুক্তা লুকানো আছে! ৩ রাউন্ড পার করলে ২.৮x জয়।',
+        tutorial: {
+          steps: [
+            'শাফল শুরু হওয়ার আগে মাঝের বাটির নিচে মুক্তাটি দেখে নিন।',
+            'শাফল শেষে সঠিক বাটিটি বেছে নিন।',
+            'প্রতিটি সঠিক অনুমানে পরবর্তী রাউন্ড আনলক হয় অথবা ১.৪৫x/২.০৫x ক্যাশআউট নেওয়া যায়।'
+          ],
+          tip: 'কোন বাটি কোথায় যাচ্ছে এক দৃষ্টিতে সেটির গতি অনুসরণ করুন।'
+        }
+      },
+      coinPusher: {
+        name: 'কয়েন ড্রপ বোর্ড (Coin Drop)',
+        desc: 'উপরের মাঝখান থেকে কয়েন ফেলুন! ৮, ১৬ ও ৩২ লেয়ার, ৩টি পার্সেন্ট/গুণের সিস্টেম এবং প্রতি চাপে বাজি — একটানা কন্টিনিউ খেলুন।',
+        tutorial: {
+          steps: [
+            '৮, ১৬ অথবা ৩২ লেয়ার এবং Low / Medium / High গুণের সিস্টেম সিলেক্ট করুন।',
+            'প্রতি চাপে যত টাকা বাজি ধরতে চান তা বেছে ড্রপ চাপুন — উপরের মাঝখান থেকে কয়েন পড়বে।',
+            'নিচের পার্সেন্ট ও গুণ স্লটে কয়েন পড়া মাত্রই জয়ের টাকা সাথে সাথে ওয়ালেটে যোগ হবে এবং বের না হয়ে একটানা খেলতে পারবেন।'
+          ],
+          tip: 'হাই লেয়ার (১৬ বা ৩২) ও হাই রিস্কে দুই পাশের কোণায় বিশাল ৫০x–১০০x জ্যাকপট রয়েছে, আর Low রিস্কে নিরাপদ রিটার্ন পাওয়া যায়।'
+        }
+      },
+      duckShoot: {
+        name: 'হাঁস শুটিং গ্যালারি (Duck Shoot)',
+        desc: '১৮ সেকেন্ডের মধ্যে ২ লাইনে চলমান হাঁস ও টার্গেটে ১০টি শট নিন! ৭৫+ পয়েন্টে ২.৪x পর্যন্ত জয়।',
+        tutorial: {
+          steps: [
+            'দুটো লাইনে সোনালী হাঁস (+৩০), টার্গেট (+২০) ও বোমা (-১৫) চলছে।',
+            'টার্গেটের উপর সরাসরি ট্যাপ করে শট নিন।',
+            'বোমা এড়িয়ে ৭৫+ পয়েন্ট করলেই পুরস্কার নিশ্চিত!'
+          ],
+          tip: 'সবচেয়ে বেশি পয়েন্ট পেতে দ্রুতগতির সোনালী হাঁসে (+৩০) টার্গেট করুন।'
+        }
+      },
+      hammerBell: {
+        name: 'হাতুড়ি বেল স্ট্রাইকার (Hammer Bell)',
+        desc: '৩টি হাতুড়ি আঘাতে টাওয়ারের ঘন্টা বাজান! ৯০%+ সোনালী জোনে মারলে ২.৫x পুরস্কার।',
+        tutorial: {
+          steps: [
+            'শক্তি মিটার দ্রুত ওঠা-নামা করছে।',
+            'মিটার ৯০%+ সোনালী জোনে উঠলেই হাতুড়ি বাটনে ট্যাপ করুন।',
+            '৭৫%+ এ ১.৭x এবং ৯০%+ এ ঘন্টা বেজে ২.৫x জয়!'
+          ],
+          tip: 'মিটারের গতি বুঝে ৯০% দাগ ছোঁয়ার ঠিক আগেই ট্যাপ করুন।'
+        }
+      },
+      marbleJar: {
+        name: 'গুলি ও মার্বেল রিং (Marble Strike)',
+        desc: 'গ্রামবাংলার মেলা স্টাইল মার্বেল স্ট্রাইক! ৪ শটে ৩+টি গুলি রিংয়ের বাইরে বের করে ২.৪x জিতুন।',
+        tutorial: {
+          steps: [
+            'রিংয়ের ভেতর থাকা রঙিন মার্বেলগুলোর সাথে নিশানা মেলান।',
+            'স্ট্রাইক পাওয়ার সবুজ জোনে (৪৮–৮৮%) এলে শট নিন।',
+            '৪ শটে ৩+টি মার্বেল বের হলে ১.৮x ও ৪+টিতে ২.৪x জয়!'
+          ],
+          tip: 'মাঝখানের +৫০ পয়েন্ট মার্বেল আগে আউট করার চেষ্টা করুন।'
+        }
+      },
+      clawGrabber: {
+        name: 'প্রাইজ ক্ল মেশিন (Claw Grabber)',
+        desc: 'কাঁচের বক্সের ভেতর ক্ল সরিয়ে ক্রাউন (২.৫x) ও জেম (২.০x) ক্যাপসুল তুলে নিন!',
+        tutorial: {
+          steps: [
+            'বামে/ডানে বাটন চেপে ক্যাপসুলের ঠিক উপরে ক্ল নিয়ে আসুন।',
+            'মোট ৩টি ড্রপ ট্রাই পাবেন—সবচেয়ে বড় ধরা ক্যাপসুলের গুণিতকে পেমেন্ট হবে।',
+            'সোনালী ক্রাউন ক্যাপসুলে সরাসরি ২.৫x মেগা জয়!'
+          ],
+          tip: 'ক্ল যত নিখুঁত সেন্টারে থাকবে, গ্রিপ করার সম্ভাবনা তত বেশি।'
+        }
+      },
+      hookDuck: {
+        name: 'হাঁস হুকিং পুকুর (Hook a Duck)',
+        desc: 'মেলার পুকুরের ৬টি ভাসমান হাঁস থেকে ৩টি হুক করুন! মোট ৯৫+ পয়েন্ট পেলে ২.৪x জয়।',
+        tutorial: {
+          steps: [
+            'পুকুরের প্রতিটি হাঁসের নিচে গোপন পয়েন্ট (+১০ থেকে +৫৫) লুকানো আছে।',
+            'আপনার পছন্দের ৩টি হাঁসে ট্যাপ করে হুক তুলে আনুন।',
+            '৩ হাঁসে মোট ৯৫+ হলে ১.৮৫x এবং ১২০+ হলে ২.৪x পেআউট।'
+          ],
+          tip: 'প্রতি রাউন্ডে পয়েন্টগুলো নতুনভাবে সাজানো হয়—আত্মবিশ্বাসের সাথে ৩টি বেছে নিন!'
+        }
+      },
+      whackMole: {
+        name: 'হোয়াক-এ-মোল স্টল (Whack-a-Mole)',
+        desc: '১৮ সেকেন্ডে ৩×৩ গর্ত থেকে উঁকি দেওয়া ক্রিটার ও ক্রাউন ট্যাপ করুন! ৯৫+ স্কোরে ২.৩x জয়।',
+        tutorial: {
+          steps: [
+            'গর্ত থেকে হ্যামস্টার (+১০) এবং সোনালী ক্রাউন (+২৫) উঁকি দেবে।',
+            'দ্রুত ট্যাপ করুন, তবে লাল বোমা (-২০) থেকে সাবধান!',
+            '১৮ সেকেন্ড শেষে ৯৫+ স্কোর হলে ১.৭৫x ও ১৪০+ এ ২.৩x জয়।'
+          ],
+          tip: 'ক্রাউন (+২৫) দেখা মাত্র সবার আগে ওটাতে ট্যাপ করুন।'
+        }
+      },
       maintenanceNotice: 'এই গেমটি বর্তমানে অ্যাডমিন কর্তৃক মেইনটেন্যান্সে রয়েছে।',
       practiceOnlyNotice: 'অ্যাডমিন সেটিংস অনুযায়ী এই গেমে এখন শুধুমাত্র ফ্রি প্র্যাকটিস মোড চালু আছে।',
       globalMaintenanceNotice: 'প্ল্যাটফর্মের গেমিং মোড সাময়িকভাবে অ্যাডমিন কর্তৃক সীমিত করা হয়েছে।'
@@ -826,6 +1010,190 @@ export const translations = {
             'Fulfill your team or solo bid without going set to win the 2.2x payout.'
           ],
           tip: 'In 2v2 mode, dump low off-suit cards whenever your partner is already winning the trick.'
+        }
+      },
+      spadesPartner: {
+        name: 'Spades Partnership (2v2)',
+        desc: 'Classic 2v2 team contract Spades with Nil (0-trick) +100 bonus, permanent Spades trump, and 2.3x–2.8x payouts.',
+        tutorial: {
+          steps: [
+            '2v2 Partnership: Your bid and your North partner’s bid combine into your Team Contract.',
+            'Call a bold Nil (0 tricks) on a weak hand for a +100 bonus and 2.8x payout if you take zero tricks.',
+            '♠ Spades are permanent trump and cannot be led until broken on a void cut.',
+            'Outscore the rival team without getting set to win up to 2.8x payout.'
+          ],
+          tip: 'If your partner bids Nil, step in with high cards to protect them from accidentally winning a trick.'
+        }
+      },
+      courtPiece: {
+        name: 'Court Piece / Rang (2v2)',
+        desc: 'Pick Trump (Rang) from your first 5 cards! First partnership to 7 tricks wins 2.2x; 7 straight wins Kot (2.6x).',
+        tutorial: {
+          steps: [
+            'First 5 cards are dealt so you can inspect them and lock the Trump (Rang) suit before receiving the remaining 8.',
+            'Follow the led suit when able, or cut with Trump when void.',
+            'First partnership to capture 7 tricks wins the round immediately (2.2x).',
+            'Sweep the first 7 consecutive tricks without dropping one for a Royal Kot (2.6x)!'
+          ],
+          tip: 'Choose a suit with A/K honor control or 3+ cards in your initial 5-card hand as Rang.'
+        }
+      },
+      mendicot: {
+        name: 'Mendicot / Dehla Pakad (2v2)',
+        desc: 'Capture the four 10s (Dehlas)! First off-suit cut sets Trump; win 3+ Tens for 2.2x or all 4 for 2.7x Mendicot.',
+        tutorial: {
+          steps: [
+            '2v2 Partnership battle focused on capturing the four 10 cards (10♠, 10♥, 10♦, 10♣).',
+            'Trump begins hidden—the very first time someone cannot follow suit, the suit played becomes Trump (Hukum).',
+            'Team with 3 or 4 Tens wins; on a 2–2 tie, the team with 7+ total tricks wins.',
+            'Capture all four 10s for a full Mendicot sweep worth 2.7x!'
+          ],
+          tip: 'Hold your 10s safe and feed them into tricks only when your partner clearly holds the winning card.'
+        }
+      },
+      ringToss: {
+        name: 'Ring Toss Stall',
+        desc: 'Carnival bottle toss! Throw 5 rope rings onto colorful prize bottles and score 70+ pts for up to 2.5x.',
+        tutorial: {
+          steps: [
+            'Watch the oscillating crosshair and power gauge.',
+            'Tap Toss Ring when throw power hits the 40–82% green zone.',
+            'Center Gold bottles pay +50 pts for fast progress.',
+            'Score 70+ for 1.8x or 110+ for 2.5x.'
+          ],
+          tip: 'Line up the +50 center bottle while power sweeps through the middle green zone.'
+        }
+      },
+      canKnockdown: {
+        name: 'Can Knockdown',
+        desc: 'Knock down a 6-can carnival pyramid with 3 fastballs! Clear all 6 cans for up to 2.5x payout.',
+        tutorial: {
+          steps: [
+            'Time the moving aim arc across the pyramid rows.',
+            'Bottom-row strikes trigger chain collapses for upper cans.',
+            'Knock 4+ cans for 1.7x or clear all 6 cans for 2.5x!'
+          ],
+          tip: 'Aim at bottom-center cans first to topple the stacked top cans together.'
+        }
+      },
+      balloonDart: {
+        name: 'Balloon Dart Pop',
+        desc: 'Throw 6 sharp darts across a 12-balloon carnival wall! Pop golden balloons for up to 2.4x.',
+        tutorial: {
+          steps: [
+            'Pick targets across the 12-balloon fairground wall.',
+            'Gold (+30) and Red (+20) balloons boost your score fast.',
+            'Avoid Black decoy balloons (-15); score 80+ pts to win.'
+          ],
+          tip: 'Focus on Gold +30 balloons first to cross the 80-pt target early.'
+        }
+      },
+      wheelFortune: {
+        name: 'Lucky Fair Wheel',
+        desc: 'Spin the 8-wedge carnival prize wheel for up to 3.0x instant multipliers or bonus free respins!',
+        tutorial: {
+          steps: [
+            'Tap Spin Wheel to launch the glowing carnival dial.',
+            'Land on 1.3x, 1.7x, 2.2x, or 3.0x prize wedges to win.',
+            'Hit a Respin wedge to earn another spin automatically.'
+          ],
+          tip: 'Enjoy crisp timing and pure fairground excitement on every spin.'
+        }
+      },
+      cupShell: {
+        name: 'Three-Cup Shell',
+        desc: 'Follow the golden pearl hidden beneath 3 brass cups across 3 shuffle speeds for up to 2.8x!',
+        tutorial: {
+          steps: [
+            'Spot the golden pearl under the center cup before shuffling.',
+            'Track its exact path through rapid swaps.',
+            'Clear all 3 rounds for 2.8x, or Cash Out early after Round 1 or 2!'
+          ],
+          tip: 'Keep your eyes locked on only the pearl cup during swaps.'
+        }
+      },
+      coinPusher: {
+        name: 'Coin Drop Board',
+        desc: 'Drop gold tokens from top center across 8, 16, or 32 peg layers! Per-drop betting, 3 multiplier tiers, and continuous instant payouts.',
+        tutorial: {
+          steps: [
+            'Choose 8, 16, or 32 pyramid layers and pick Low, Medium, or High multiplier system.',
+            'Select your per-drop bet and tap Drop (or Auto Drop) — coins fall from the top center.',
+            'When a coin lands in a bottom multiplier/percentage slot, winnings credit immediately without exiting.'
+          ],
+          tip: 'Use Low risk for steady returns or 16/32-Layer High mode to chase 50x–100x outer edge multipliers.'
+        }
+      },
+      duckShoot: {
+        name: 'Duck Shoot Gallery',
+        desc: '18-second carnival shooting gallery! Hit moving ducks & bullseyes across 2 lanes for up to 2.4x.',
+        tutorial: {
+          steps: [
+            'Golden Ducks (+30) and Bullseyes (+20) glide across 2 lanes.',
+            'Tap directly onto moving targets using your 10 gallery shots.',
+            'Dodge bombs (-15) and reach 75+ points to win!'
+          ],
+          tip: 'Lead fast Golden Ducks slightly by tapping their moving edge.'
+        }
+      },
+      hammerBell: {
+        name: 'Hammer Bell Striker',
+        desc: 'Ring the high-striker carnival bell! Time your 3 swings in the 90%+ gold zone for 2.5x.',
+        tutorial: {
+          steps: [
+            'Watch the high-speed power timing bar sweep upward.',
+            'Strike in the 75%+ Emerald zone (1.7x) or 90%+ Gold Bell zone (2.5x).',
+            'You get 3 swings — hitting 90%+ rings the bell immediately!'
+          ],
+          tip: 'Tap just a split-second before the bar reaches the 90% gold marker.'
+        }
+      },
+      marbleJar: {
+        name: 'Marble Strike Ring',
+        desc: 'Knock 3+ prized glass marbles out of the carnival ring in 4 precision striker shots for 2.4x.',
+        tutorial: {
+          steps: [
+            'Watch the aim guide sweep across the 5 marbles inside the ring.',
+            'Strike when force hits the 48–88% Emerald sweet zone.',
+            'Knock out 3 marbles for 1.8x or 4+ marbles for 2.4x!'
+          ],
+          tip: 'Prioritize the +50 center marble when the guide lines up squarely.'
+        }
+      },
+      clawGrabber: {
+        name: 'Prize Claw Machine',
+        desc: 'Steer the arcade crane above 👑 2.5x & 💎 2.0x capsules and drop the claw within 3 tries!',
+        tutorial: {
+          steps: [
+            'Use Left/Right buttons to center the claw over a prize capsule.',
+            'You get 3 drops — your best grabbed capsule determines your payout.',
+            'Grabbing the 👑 Crown pays an instant 2.5x win!'
+          ],
+          tip: 'Center the steel claw directly over the capsule midpoint for strong grip.'
+        }
+      },
+      hookDuck: {
+        name: 'Hook-a-Duck Pond',
+        desc: 'Pick 3 floating prize ducks from the fairground pond! Score 95+ total points for up to 2.4x.',
+        tutorial: {
+          steps: [
+            '6 floating ducks conceal randomized prize values (+10 to +55).',
+            'Hook 3 ducks from the pond before the round settles.',
+            'Score 95+ for 1.85x or 120+ total pts for 2.4x payout!'
+          ],
+          tip: 'Every pond refreshes duck values dynamically between rounds.'
+        }
+      },
+      whackMole: {
+        name: 'Whack-a-Mole Stall',
+        desc: 'Fast 18-second 3×3 carnival reflex booth! Whack critters & golden crowns to hit 95+ pts (2.3x).',
+        tutorial: {
+          steps: [
+            'Whack popping Critters (+10) and Golden Crowns (+25).',
+            'Stay clear of red Bomb decoys (-20) mixed into the holes.',
+            'Finish the 18s sprint with 95+ pts (1.75x) or 140+ pts (2.3x)!'
+          ],
+          tip: 'Always snipe Golden Crowns (+25) immediately whenever they appear.'
         }
       },
       maintenanceNotice: 'This game is currently under maintenance by an administrator.',

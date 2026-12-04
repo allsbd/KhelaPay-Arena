@@ -524,20 +524,22 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
         </div>
 
         {/* Realistic Wooden Ladders & Curved Patterned Snakes SVG */}
-        <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full pointer-events-none z-10 opacity-90">
+        <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full pointer-events-none z-10 opacity-95">
           {Object.entries(LADDERS).map(([fromStr, to]) => {
             const a = squareToCoords(Number(fromStr));
             const b = squareToCoords(to);
             const dx = b.cx - a.cx;
             const dy = b.cy - a.cy;
             const len = Math.hypot(dx, dy) || 1;
-            const nx = (-dy / len) * 1.3;
-            const ny = (dx / len) * 1.3;
-            const steps = Math.max(3, Math.floor(len / 5));
+            const nx = (-dy / len) * 1.45;
+            const ny = (dx / len) * 1.45;
+            const steps = Math.max(3, Math.floor(len / 4.8));
             return (
               <g key={`lad_${fromStr}`}>
-                <line x1={a.cx - nx} y1={a.cy - ny} x2={b.cx - nx} y2={b.cy - ny} stroke="#92400e" strokeWidth="0.9" strokeLinecap="round" />
-                <line x1={a.cx + nx} y1={a.cy + ny} x2={b.cx + nx} y2={b.cy + ny} stroke="#92400e" strokeWidth="0.9" strokeLinecap="round" />
+                <line x1={a.cx - nx + 0.4} y1={a.cy - ny + 0.5} x2={b.cx - nx + 0.4} y2={b.cy - ny + 0.5} stroke="rgba(0,0,0,0.3)" strokeWidth="1.2" strokeLinecap="round" />
+                <line x1={a.cx + nx + 0.4} y1={a.cy + ny + 0.5} x2={b.cx + nx + 0.4} y2={b.cy + ny + 0.5} stroke="rgba(0,0,0,0.3)" strokeWidth="1.2" strokeLinecap="round" />
+                <line x1={a.cx - nx} y1={a.cy - ny} x2={b.cx - nx} y2={b.cy - ny} stroke="#78350f" strokeWidth="1.05" strokeLinecap="round" />
+                <line x1={a.cx + nx} y1={a.cy + ny} x2={b.cx + nx} y2={b.cy + ny} stroke="#78350f" strokeWidth="1.05" strokeLinecap="round" />
                 {Array.from({ length: steps - 1 }).map((_, idx) => {
                   const t = (idx + 1) / steps;
                   const rx = a.cx + dx * t;
@@ -549,8 +551,8 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
                       y1={ry - ny}
                       x2={rx + nx}
                       y2={ry + ny}
-                      stroke="#b45309"
-                      strokeWidth="0.7"
+                      stroke="#d97706"
+                      strokeWidth="0.75"
                     />
                   );
                 })}
@@ -560,30 +562,39 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({
           {Object.entries(SNAKES).map(([fromStr, to]) => {
             const a = squareToCoords(Number(fromStr));
             const b = squareToCoords(to);
-            const c1x = a.cx + (b.cx - a.cx) * 0.3 + 5.5;
+            const c1x = a.cx + (b.cx - a.cx) * 0.3 + 6.2;
             const c1y = a.cy + (b.cy - a.cy) * 0.3;
-            const c2x = a.cx + (b.cx - a.cx) * 0.7 - 5.5;
+            const c2x = a.cx + (b.cx - a.cx) * 0.7 - 6.2;
             const c2y = a.cy + (b.cy - a.cy) * 0.7;
             return (
               <g key={`snk_${fromStr}`}>
                 <path
+                  d={`M ${a.cx + 0.4} ${a.cy + 0.6} C ${c1x + 0.4} ${c1y + 0.6}, ${c2x + 0.4} ${c2y + 0.6}, ${b.cx + 0.4} ${b.cy + 0.6}`}
+                  fill="none"
+                  stroke="rgba(0,0,0,0.32)"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+                <path
                   d={`M ${a.cx} ${a.cy} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${b.cx} ${b.cy}`}
                   fill="none"
-                  stroke="#9f1239"
-                  strokeWidth="2.1"
+                  stroke="#881337"
+                  strokeWidth="2.35"
                   strokeLinecap="round"
                 />
                 <path
                   d={`M ${a.cx} ${a.cy} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${b.cx} ${b.cy}`}
                   fill="none"
                   stroke="#fb7185"
-                  strokeWidth="1.05"
-                  strokeDasharray="1.5 1.8"
+                  strokeWidth="1.25"
+                  strokeDasharray="1.6 1.6"
                   strokeLinecap="round"
                 />
-                <circle cx={a.cx} cy={a.cy} r="2.1" fill="#be123c" stroke="#881337" strokeWidth="0.5" />
-                <circle cx={a.cx - 0.6} cy={a.cy - 0.5} r="0.45" fill="#fef08a" />
-                <circle cx={a.cx + 0.6} cy={a.cy - 0.5} r="0.45" fill="#fef08a" />
+                <line x1={a.cx} y1={a.cy - 2} x2={a.cx - 0.6} y2={a.cy - 3.6} stroke="#ef4444" strokeWidth="0.4" />
+                <line x1={a.cx} y1={a.cy - 2} x2={a.cx + 0.6} y2={a.cy - 3.6} stroke="#ef4444" strokeWidth="0.4" />
+                <ellipse cx={a.cx} cy={a.cy} rx="2.4" ry="2.1" fill="#be123c" stroke="#4c0519" strokeWidth="0.55" />
+                <circle cx={a.cx - 0.75} cy={a.cy - 0.55} r="0.5" fill="#fef08a" />
+                <circle cx={a.cx + 0.75} cy={a.cy - 0.55} r="0.5" fill="#fef08a" />
               </g>
             );
           })}

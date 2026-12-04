@@ -48,7 +48,7 @@ function validateGameControlPayload(cfg: Record<string, unknown>): boolean {
   const scale = cfg.payoutMultiplierScale;
   const commission = cfg.adminCommissionPercent ?? 0;
   const category = cfg.category;
-  const allowedCategories = new Set(['partnership', 'card', 'board', 'puzzle', 'reflex']);
+  const allowedCategories = new Set(['stall', 'partnership', 'card', 'board', 'puzzle', 'reflex']);
   if (category !== undefined && (typeof category !== 'string' || !allowedCategories.has(category))) {
     return false;
   }

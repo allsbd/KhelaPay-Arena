@@ -16,6 +16,7 @@ import {
   ChevronDown,
   Coins,
   DollarSign,
+  Film,
   Gamepad2,
   Lock,
   Plus,
@@ -27,6 +28,7 @@ import {
   X,
   Zap
 } from 'lucide-react';
+import { GameTutorialReels } from './GameTutorialReels';
 
 interface MatchStakeModalProps {
   isOpen: boolean;
@@ -72,6 +74,7 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [showRules, setShowRules] = useState<boolean>(false);
+  const [showReelModal, setShowReelModal] = useState<boolean>(false);
 
   const gameTutorial = useMemo(() => {
     if (!gameId) return null;
@@ -91,7 +94,22 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
       teen_patti: t.games.teenPatti.tutorial,
       hazari: t.games.hazari.tutorial,
       twenty_nine: t.games.twentyNine.tutorial,
-      call_bridge: t.games.callBridge.tutorial
+      call_bridge: t.games.callBridge.tutorial,
+      spades_partner: t.games.spadesPartner.tutorial,
+      court_piece: t.games.courtPiece.tutorial,
+      mendicot: t.games.mendicot.tutorial,
+      ring_toss: t.games.ringToss.tutorial,
+      can_knockdown: t.games.canKnockdown.tutorial,
+      balloon_dart: t.games.balloonDart.tutorial,
+      wheel_fortune: t.games.wheelFortune.tutorial,
+      cup_shell: t.games.cupShell.tutorial,
+      coin_pusher: t.games.coinPusher.tutorial,
+      duck_shoot: t.games.duckShoot.tutorial,
+      hammer_bell: t.games.hammerBell.tutorial,
+      marble_jar: t.games.marbleJar.tutorial,
+      claw_grabber: t.games.clawGrabber.tutorial,
+      hook_duck: t.games.hookDuck.tutorial,
+      whack_mole: t.games.whackMole.tutorial
     };
     return map[gameId] || null;
   }, [gameId, t]);
@@ -129,7 +147,17 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
       setCustomInput('');
       setPlayerMode('bot');
       if (caps && caps.supportsFriends) {
-        setBotCount(gameId === 'twenty_nine' || gameId === 'call_bridge' ? 4 : caps.maxPlayers === 2 ? 2 : 2);
+        setBotCount(
+          gameId === 'twenty_nine' ||
+            gameId === 'call_bridge' ||
+            gameId === 'spades_partner' ||
+            gameId === 'court_piece' ||
+            gameId === 'mendicot'
+            ? 4
+            : caps.maxPlayers === 2
+              ? 2
+              : 2
+        );
       } else {
         setBotCount(1);
       }
@@ -161,6 +189,21 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
   else if (gameId === 'hazari') baseMult = 2.2;
   else if (gameId === 'twenty_nine') baseMult = 2.1;
   else if (gameId === 'call_bridge') baseMult = 2.2;
+  else if (gameId === 'spades_partner') baseMult = 2.3;
+  else if (gameId === 'court_piece') baseMult = 2.2;
+  else if (gameId === 'mendicot') baseMult = 2.2;
+  else if (gameId === 'ring_toss') baseMult = 2.5;
+  else if (gameId === 'can_knockdown') baseMult = 2.5;
+  else if (gameId === 'balloon_dart') baseMult = 2.4;
+  else if (gameId === 'wheel_fortune') baseMult = 3.0;
+  else if (gameId === 'cup_shell') baseMult = 2.8;
+  else if (gameId === 'coin_pusher') baseMult = 50.0;
+  else if (gameId === 'duck_shoot') baseMult = 2.4;
+  else if (gameId === 'hammer_bell') baseMult = 2.5;
+  else if (gameId === 'marble_jar') baseMult = 2.4;
+  else if (gameId === 'claw_grabber') baseMult = 2.5;
+  else if (gameId === 'hook_duck') baseMult = 2.4;
+  else if (gameId === 'whack_mole') baseMult = 2.3;
 
   const totalMult = Number((baseMult * payoutMultiplier).toFixed(2));
   const potentialGross = effectiveStake > 0 ? Number((effectiveStake * totalMult).toFixed(2)) : 0;
@@ -256,7 +299,11 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
   const botCountOptions =
     gameId === 'sholo_guti'
       ? [2]
-      : gameId === 'twenty_nine' || gameId === 'call_bridge'
+      : gameId === 'twenty_nine' ||
+          gameId === 'call_bridge' ||
+          gameId === 'spades_partner' ||
+          gameId === 'court_piece' ||
+          gameId === 'mendicot'
         ? [4]
         : gameId === 'cards21' || gameId === 'dice_duel'
           ? [1, 2, 3, 4]
@@ -400,7 +447,11 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <DollarSign className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>{isBn ? 'কত টাকা দিয়ে খেলবেন সিলেক্ট করুন:' : 'Select Stake Amount:'}</span>
+                    <span>
+                      {gameId === 'coin_pusher'
+                        ? isBn ? 'প্রতি ড্রপ বাজি সিলেক্ট করুন (বোর্ডেও বদলানো যাবে):' : 'Select Per-Drop Bet (adjustable in game):'
+                        : isBn ? 'কত টাকা দিয়ে খেলবেন সিলেক্ট করুন:' : 'Select Stake Amount:'}
+                    </span>
                   </span>
                   <span className="font-mono text-slate-500 text-[11px]">
                     {isBn ? `সীমা: ৳${minStake}–৳${maxStake}` : `Limits: ৳${minStake}–৳${maxStake}`}
@@ -514,7 +565,9 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {isBn ? 'বাজি কাটা হবে' : 'Stake Deducted'}
+                      {gameId === 'coin_pusher'
+                        ? isBn ? 'প্রতি চাপে (ড্রপে) কাটবে' : 'Deducted Per Drop'
+                        : isBn ? 'বাজি কাটা হবে' : 'Stake Deducted'}
                     </div>
                     <div className="font-mono text-base font-bold text-rose-600 dark:text-rose-400 tabular-nums">
                       -৳{effectiveStake}
@@ -670,6 +723,18 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
                       {gameTutorial.tip}
                     </div>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFx.click();
+                      setShowReelModal(true);
+                    }}
+                    className="w-full mt-2 py-2.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <Film className="w-4 h-4 text-emerald-400" />
+                    <span>{isBn ? 'রিলস ভিডিও টিউটোরিয়াল দেখুন' : 'Watch Video Reel'}</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -682,7 +747,25 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
               <span>{isBn ? 'স্বচ্ছ গেমিং ও ব্যালেন্স পলিসি:' : 'Fair Play & Wallet Policy:'}</span>
             </div>
             <ul className="space-y-1 pl-4 list-disc text-slate-600 dark:text-slate-400 leading-relaxed">
-              {gameId === 'teen_patti' && !isPractice ? (
+              {gameId === 'coin_pusher' && !isPractice ? (
+                <>
+                  <li>
+                    {isBn
+                      ? `গেমে ঢোকার সময় কোনো টাকা কাটা হবে না — ভেতরে প্রতিবার কয়েন ড্রপ চাপে ৳${effectiveStake} (অথবা আপনার সিলেক্ট করা অংক) কাটবে।`
+                      : `No upfront deduction on entry — ৳${effectiveStake} (or your chosen drop bet) is deducted each time you tap Drop Coin.`}
+                  </li>
+                  <li>
+                    {isBn
+                      ? '৮, ১৬ অথবা ৩২ লেয়ার ও Low/Medium/High গুণের সিস্টেম বেছে একটানা কন্টিনিউ খেলতে পারবেন (এক চাপ পর পর বের হতে হবে না)।'
+                      : 'Switch between 8, 16, or 32 Layers and Low/Medium/High multiplier modes while playing continuously without leaving the board.'}
+                  </li>
+                  <li>
+                    {isBn
+                      ? 'নিচের পার্সেন্ট/গুণ স্লটে কয়েন পড়া মাত্রই জয়ের টাকা সরাসরি ওয়ালেটে যোগ হবে।'
+                      : 'As soon as a coin lands in a bottom multiplier slot, the payout credits directly to your wallet.'}
+                  </li>
+                </>
+              ) : gameId === 'teen_patti' && !isPractice ? (
                 <>
                   <li>
                     {isBn
@@ -782,11 +865,20 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
               }`}
             >
               {submitting ? (
-                <span>{isBn ? 'বাজি কাটা হচ্ছে...' : 'Locking Stake...'}</span>
+                <span>{isBn ? 'বোর্ড চালু হচ্ছে...' : 'Opening Board...'}</span>
               ) : isPractice ? (
                 <>
                   <Gamepad2 className="w-4 h-4" />
                   <span>{isBn ? 'ফ্রি প্র্যাকটিস শুরু করুন' : 'Start Practice Match'}</span>
+                </>
+              ) : gameId === 'coin_pusher' ? (
+                <>
+                  <Coins className="w-4 h-4" />
+                  <span>
+                    {isBn
+                      ? `কয়েন ড্রপ বোর্ডে ঢুকুন (৳${effectiveStake}/ড্রপ)`
+                      : `Enter Coin Drop (৳${effectiveStake}/drop)`}
+                  </span>
                 </>
               ) : (
                 <>
@@ -802,6 +894,40 @@ export const MatchStakeModal: React.FC<MatchStakeModalProps> = ({
           </div>
         </div>
       </div>
+
+      {showReelModal && (
+        <div className="fixed inset-0 z-65 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="relative w-full max-w-sm h-[680px] rounded-3xl overflow-hidden border border-slate-700 shadow-2xl bg-slate-950 flex flex-col">
+            <button
+              type="button"
+              onClick={() => {
+                soundFx.click();
+                setShowReelModal(false);
+              }}
+              className="absolute top-4 right-4 z-40 w-9 h-9 rounded-full bg-black/60 hover:bg-black/90 text-white border border-white/20 flex items-center justify-center cursor-pointer shadow-lg"
+              aria-label="Close Reel"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <GameTutorialReels
+              games={[{
+                id: gameId,
+                name: gameTitle,
+                meta: gameMeta.defaultMetaBn || '',
+                img: gameMeta.image,
+                tutorial: gameTutorial || { steps: [], tip: '' }
+              }]}
+              initialGameId={gameId}
+              lang={lang}
+              onClose={() => setShowReelModal(false)}
+              onPlayGame={() => {
+                setShowReelModal(false);
+                onClose();
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

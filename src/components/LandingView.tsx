@@ -192,11 +192,116 @@ export const LandingView: React.FC<LandingViewProps> = ({
         desc: t.games.callBridge.desc,
         meta: isBn ? GAME_CATALOG.call_bridge.defaultMetaBn : GAME_CATALOG.call_bridge.defaultMetaEn,
         img: GAME_CATALOG.call_bridge.image
+      },
+      {
+        id: 'spades_partner',
+        title: t.games.spadesPartner.name,
+        desc: t.games.spadesPartner.desc,
+        meta: isBn ? GAME_CATALOG.spades_partner.defaultMetaBn : GAME_CATALOG.spades_partner.defaultMetaEn,
+        img: GAME_CATALOG.spades_partner.image
+      },
+      {
+        id: 'court_piece',
+        title: t.games.courtPiece.name,
+        desc: t.games.courtPiece.desc,
+        meta: isBn ? GAME_CATALOG.court_piece.defaultMetaBn : GAME_CATALOG.court_piece.defaultMetaEn,
+        img: GAME_CATALOG.court_piece.image
+      },
+      {
+        id: 'mendicot',
+        title: t.games.mendicot.name,
+        desc: t.games.mendicot.desc,
+        meta: isBn ? GAME_CATALOG.mendicot.defaultMetaBn : GAME_CATALOG.mendicot.defaultMetaEn,
+        img: GAME_CATALOG.mendicot.image
+      },
+      {
+        id: 'ring_toss',
+        title: t.games.ringToss.name,
+        desc: t.games.ringToss.desc,
+        meta: isBn ? GAME_CATALOG.ring_toss.defaultMetaBn : GAME_CATALOG.ring_toss.defaultMetaEn,
+        img: GAME_CATALOG.ring_toss.image
+      },
+      {
+        id: 'can_knockdown',
+        title: t.games.canKnockdown.name,
+        desc: t.games.canKnockdown.desc,
+        meta: isBn ? GAME_CATALOG.can_knockdown.defaultMetaBn : GAME_CATALOG.can_knockdown.defaultMetaEn,
+        img: GAME_CATALOG.can_knockdown.image
+      },
+      {
+        id: 'balloon_dart',
+        title: t.games.balloonDart.name,
+        desc: t.games.balloonDart.desc,
+        meta: isBn ? GAME_CATALOG.balloon_dart.defaultMetaBn : GAME_CATALOG.balloon_dart.defaultMetaEn,
+        img: GAME_CATALOG.balloon_dart.image
+      },
+      {
+        id: 'wheel_fortune',
+        title: t.games.wheelFortune.name,
+        desc: t.games.wheelFortune.desc,
+        meta: isBn ? GAME_CATALOG.wheel_fortune.defaultMetaBn : GAME_CATALOG.wheel_fortune.defaultMetaEn,
+        img: GAME_CATALOG.wheel_fortune.image
+      },
+      {
+        id: 'cup_shell',
+        title: t.games.cupShell.name,
+        desc: t.games.cupShell.desc,
+        meta: isBn ? GAME_CATALOG.cup_shell.defaultMetaBn : GAME_CATALOG.cup_shell.defaultMetaEn,
+        img: GAME_CATALOG.cup_shell.image
+      },
+      {
+        id: 'coin_pusher',
+        title: t.games.coinPusher.name,
+        desc: t.games.coinPusher.desc,
+        meta: isBn ? GAME_CATALOG.coin_pusher.defaultMetaBn : GAME_CATALOG.coin_pusher.defaultMetaEn,
+        img: GAME_CATALOG.coin_pusher.image
+      },
+      {
+        id: 'duck_shoot',
+        title: t.games.duckShoot.name,
+        desc: t.games.duckShoot.desc,
+        meta: isBn ? GAME_CATALOG.duck_shoot.defaultMetaBn : GAME_CATALOG.duck_shoot.defaultMetaEn,
+        img: GAME_CATALOG.duck_shoot.image
+      },
+      {
+        id: 'hammer_bell',
+        title: t.games.hammerBell.name,
+        desc: t.games.hammerBell.desc,
+        meta: isBn ? GAME_CATALOG.hammer_bell.defaultMetaBn : GAME_CATALOG.hammer_bell.defaultMetaEn,
+        img: GAME_CATALOG.hammer_bell.image
+      },
+      {
+        id: 'marble_jar',
+        title: t.games.marbleJar.name,
+        desc: t.games.marbleJar.desc,
+        meta: isBn ? GAME_CATALOG.marble_jar.defaultMetaBn : GAME_CATALOG.marble_jar.defaultMetaEn,
+        img: GAME_CATALOG.marble_jar.image
+      },
+      {
+        id: 'claw_grabber',
+        title: t.games.clawGrabber.name,
+        desc: t.games.clawGrabber.desc,
+        meta: isBn ? GAME_CATALOG.claw_grabber.defaultMetaBn : GAME_CATALOG.claw_grabber.defaultMetaEn,
+        img: GAME_CATALOG.claw_grabber.image
+      },
+      {
+        id: 'hook_duck',
+        title: t.games.hookDuck.name,
+        desc: t.games.hookDuck.desc,
+        meta: isBn ? GAME_CATALOG.hook_duck.defaultMetaBn : GAME_CATALOG.hook_duck.defaultMetaEn,
+        img: GAME_CATALOG.hook_duck.image
+      },
+      {
+        id: 'whack_mole',
+        title: t.games.whackMole.name,
+        desc: t.games.whackMole.desc,
+        meta: isBn ? GAME_CATALOG.whack_mole.defaultMetaBn : GAME_CATALOG.whack_mole.defaultMetaEn,
+        img: GAME_CATALOG.whack_mole.image
       }
     ];
 
     return allCatalog
-      .filter((g) => gameSettings.games[g.id]?.enabled !== false)
+      .filter((g) => !gameSettings.games[g.id]?.deleted && gameSettings.games[g.id]?.enabled !== false)
       .map((item) => {
         const cfg = gameSettings.games[item.id];
         if (!cfg) return item;

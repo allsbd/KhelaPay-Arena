@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3f1d0b"/><stop offset="100%" stop-color="#1c0b04"/></linearGradient></defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="115" y="75" width="410" height="235" rx="24" fill="#78350f" stroke="#fbbf24" stroke-width="5"/>
+  <ellipse cx="215" cy="150" rx="44" ry="18" fill="#1c1917"/><ellipse cx="320" cy="150" rx="44" ry="18" fill="#1c1917"/><ellipse cx="425" cy="150" rx="44" ry="18" fill="#1c1917"/>
+  <ellipse cx="215" cy="235" rx="44" ry="18" fill="#1c1917"/><ellipse cx="320" cy="235" rx="44" ry="18" fill="#1c1917"/><ellipse cx="425" cy="235" rx="44" ry="18" fill="#1c1917"/>
+  <path d="M292 150 C292 104 348 104 348 150 Z" fill="#d97706" stroke="#fde047" stroke-width="3"/>
+  <circle cx="309" cy="126" r="4" fill="#1c1917"/><circle cx="331" cy="126" r="4" fill="#1c1917"/>
+  <polygon points="304,108 312,92 320,104 328,92 336,108" fill="#fbbf24"/>
+  <rect x="440" y="95" width="76" height="40" rx="8" fill="#ef4444" stroke="#fca5a5" stroke-width="3" transform="rotate(24 478 115)"/>
+  <rect x="470" y="132" width="14" height="82" rx="5" fill="#f59e0b" transform="rotate(-18 477 173)"/>
+</svg>
