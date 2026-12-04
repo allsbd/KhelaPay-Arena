@@ -113,9 +113,7 @@ service cloud.firestore {
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll([
           'uid', 'displayName', 'username', 'avatarUrl', 'language', 'theme',
-          'role', 'status', 'balance', 'lockedBalance', 'totalDeposited',
-          'totalWithdrawn', 'totalGameWins', 'totalTournamentPrizes',
-          'totalReferralBonus', 'gamesPlayed', 'twoFactorEnabled',
+          'role', 'status', 'balance', 'lockedBalance', 'twoFactorEnabled',
           'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
@@ -140,14 +138,14 @@ service cloud.firestore {
         (!('blockReason' in data) || (data.blockReason is string && data.blockReason.size() <= 200)) &&
         data.balance is number && data.balance >= 0 && data.balance <= 10000000 &&
         data.lockedBalance is number && data.lockedBalance >= 0 && data.lockedBalance <= 10000000 &&
-        data.totalDeposited is number && data.totalDeposited >= 0 &&
-        data.totalWithdrawn is number && data.totalWithdrawn >= 0 &&
-        data.totalGameWins is number && data.totalGameWins >= 0 &&
-        data.totalTournamentPrizes is number && data.totalTournamentPrizes >= 0 &&
-        data.totalReferralBonus is number && data.totalReferralBonus >= 0 &&
-        data.gamesPlayed is number && data.gamesPlayed >= 0 &&
-        data.currentWinStreak is int && data.currentWinStreak >= 0 && data.currentWinStreak <= 100000 &&
-        data.bestWinStreak is int && data.bestWinStreak >= 0 && data.bestWinStreak <= 100000 &&
+        (!('totalDeposited' in data) || (data.totalDeposited is number && data.totalDeposited >= 0)) &&
+        (!('totalWithdrawn' in data) || (data.totalWithdrawn is number && data.totalWithdrawn >= 0)) &&
+        (!('totalGameWins' in data) || (data.totalGameWins is number && data.totalGameWins >= 0)) &&
+        (!('totalTournamentPrizes' in data) || (data.totalTournamentPrizes is number && data.totalTournamentPrizes >= 0)) &&
+        (!('totalReferralBonus' in data) || (data.totalReferralBonus is number && data.totalReferralBonus >= 0)) &&
+        (!('gamesPlayed' in data) || (data.gamesPlayed is number && data.gamesPlayed >= 0)) &&
+        (!('currentWinStreak' in data) || (data.currentWinStreak is int && data.currentWinStreak >= 0 && data.currentWinStreak <= 100000)) &&
+        (!('bestWinStreak' in data) || (data.bestWinStreak is int && data.bestWinStreak >= 0 && data.bestWinStreak <= 100000)) &&
         data.twoFactorEnabled is bool &&
         (!('lastReadBroadcastMs' in data) || (data.lastReadBroadcastMs is number && data.lastReadBroadcastMs >= 0)) &&
         (!('lastCheckInAt' in data) || data.lastCheckInAt == null || data.lastCheckInAt is timestamp) &&
@@ -761,14 +759,14 @@ service cloud.firestore {
                   'balance', 'totalGameWins', 'totalTournamentPrizes', 'gamesPlayed', 'currentWinStreak', 'bestWinStreak', 'updatedAt'
                 ]) &&
                 (incoming().balance - existing().balance) <= 50000 &&
-                incoming().totalGameWins >= existing().totalGameWins &&
-                (incoming().totalGameWins - existing().totalGameWins) <= 50000 &&
-                incoming().totalTournamentPrizes >= existing().totalTournamentPrizes &&
-                (incoming().totalTournamentPrizes - existing().totalTournamentPrizes) <= 50000 &&
-                incoming().gamesPlayed >= existing().gamesPlayed &&
-                (incoming().gamesPlayed - existing().gamesPlayed) <= 5 &&
-                incoming().currentWinStreak is int && incoming().currentWinStreak >= 0 &&
-                incoming().bestWinStreak is int && incoming().bestWinStreak >= 0
+                (!('totalGameWins' in existing()) || incoming().totalGameWins >= existing().totalGameWins) &&
+                (!('totalGameWins' in existing()) || (incoming().totalGameWins - existing().totalGameWins) <= 50000) &&
+                (!('totalTournamentPrizes' in existing()) || incoming().totalTournamentPrizes >= existing().totalTournamentPrizes) &&
+                (!('totalTournamentPrizes' in existing()) || (incoming().totalTournamentPrizes - existing().totalTournamentPrizes) <= 50000) &&
+                (!('gamesPlayed' in existing()) || incoming().gamesPlayed >= existing().gamesPlayed) &&
+                (!('gamesPlayed' in existing()) || (incoming().gamesPlayed - existing().gamesPlayed) <= 5) &&
+                (!('currentWinStreak' in incoming()) || (incoming().currentWinStreak is int && incoming().currentWinStreak >= 0)) &&
+                (!('bestWinStreak' in incoming()) || (incoming().bestWinStreak is int && incoming().bestWinStreak >= 0))
               ) ||
               // Action 4: 24-Hour Daily Check-In Reward Claim
               (
@@ -779,12 +777,17 @@ service cloud.firestore {
                 (
                   !('lastCheckInAt' in existing()) ||
                   existing().lastCheckInAt == null ||
-                  request.time >= existing().lastCheckInAt + duration.value(24, 'h')
+                  request.time >= existing().lastCheckInAt + duration.value(23, 'h') + duration.value(55, 'm')
                 ) &&
                 incoming().balance > existing().balance &&
-                (incoming().balance - existing().balance) <= 20.01 &&
-                incoming().totalReferralBonus > existing().totalReferralBonus &&
-                (incoming().totalReferralBonus - existing().totalReferralBonus) <= 20.01 &&
+                (incoming().balance - existing().balance) <= 50.01 &&
+                (
+                  !('totalReferralBonus' in existing()) ||
+                  (
+                    incoming().totalReferralBonus > existing().totalReferralBonus &&
+                    (incoming().totalReferralBonus - existing().totalReferralBonus) <= 50.01
+                  )
+                ) &&
                 incoming().checkInStreak is int &&
                 incoming().checkInStreak >= 1 &&
                 (
@@ -1255,11 +1258,11 @@ service cloud.firestore {
                 incoming().type == 'bonus' &&
                 incoming().gateway == 'wallet' &&
                 incoming().amount >= 1 &&
-                incoming().amount <= 20 &&
+                incoming().amount <= 50 &&
                 incoming().status == 'completed' &&
                 getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastCheckInAt == request.time &&
                 (getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance - get(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance) >= 1 &&
-                (getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance - get(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance) <= 20.01
+                (getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance - get(/databases/$(database)/documents/users/$(request.auth.uid)).data.balance) <= 50.01
               ) ||
               // Invitee Referral Bonus ledger record (atomically paired with /referrals/{inviteeUid})
               (
@@ -1271,8 +1274,8 @@ service cloud.firestore {
                 !exists(/databases/$(database)/documents/referrals/$(request.auth.uid)) &&
                 existsAfter(/databases/$(database)/documents/referrals/$(request.auth.uid))
               ) ||
-              // Game or Tournament entry/win recorded atomically as completed
-              (incoming().type in ['game_win', 'game_entry', 'tournament_entry'] && incoming().status == 'completed' && incoming().amount <= 50000)
+              // Game or Tournament entry/win/refund recorded atomically as completed
+              (incoming().type in ['game_win', 'game_entry', 'tournament_entry', 'refund'] && incoming().status == 'completed' && incoming().amount <= 50000)
             )
           )
         );

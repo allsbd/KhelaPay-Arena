@@ -39,9 +39,7 @@
       },
       "required": [
         "uid", "displayName", "username", "avatarUrl", "language", "theme",
-        "role", "status", "balance", "lockedBalance", "totalDeposited",
-        "totalWithdrawn", "totalGameWins", "totalTournamentPrizes",
-        "totalReferralBonus", "gamesPlayed", "currentWinStreak", "bestWinStreak", "twoFactorEnabled",
+        "role", "status", "balance", "lockedBalance", "twoFactorEnabled",
         "createdAt", "updatedAt"
       ]
     },

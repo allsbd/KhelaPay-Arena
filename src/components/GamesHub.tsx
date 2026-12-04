@@ -203,6 +203,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
         return;
       }
       setSelectedGame(initialGame);
+      setStakeModalGame(initialGame);
       setShowActiveTutorial(false);
       onClearInitialGame?.();
     }
@@ -1413,26 +1414,6 @@ export const GamesHub: React.FC<GamesHubProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {activeGameMeta && (
-              <button
-                type="button"
-                onClick={() => {
-                  soundFx.click();
-                  setShowActiveTutorial((prev) => !prev);
-                }}
-                aria-expanded={showActiveTutorial}
-                aria-controls="active-game-tutorial"
-                className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>{showActiveTutorial ? t.games.tutorialHide : t.games.tutorialToggle}</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
-                    showActiveTutorial ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-            )}
             <button
               onClick={toggleSound}
               className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer"
@@ -1446,49 +1427,6 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             </button>
           </div>
         </div>
-
-        {showActiveTutorial && activeGameMeta && (
-          <div
-            id="active-game-tutorial"
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>
-                  {activeGameMeta.name} — {t.games.tutorialHeading}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => openReel(activeGameMeta.id)}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
-                <span>{t.games.watchReel}</span>
-              </button>
-            </div>
-            <ol className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {activeGameMeta.tutorial.steps.map((step, idx) => (
-                <li
-                  key={idx}
-                  className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300"
-                >
-                  <span className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400 shrink-0 pt-0.5">
-                    0{idx + 1}.
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
-            <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              <strong className="text-slate-800 dark:text-slate-200 font-semibold">
-                {t.games.tutorialTipLabel}:
-              </strong>{' '}
-              {activeGameMeta.tutorial.tip}
-            </div>
-          </div>
-        )}
 
 
 
@@ -1597,38 +1535,6 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                       : `${cnt}P`}
                   </button>
                 ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeGameMeta?.tutorial && (
-          <div className="max-w-lg mx-auto text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800 pb-2">
-              <div className="flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>{lang === 'bn' ? 'খেলার নিয়ম ও নির্দেশনা' : 'How to Play & Rules'}</span>
-              </div>
-              <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-                {activeGameMeta.meta}
-              </span>
-            </div>
-            <ol className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
-              {activeGameMeta.tutorial.steps.map((st, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                    {idx + 1}.
-                  </span>
-                  <span>{st}</span>
-                </li>
-              ))}
-            </ol>
-            {activeGameMeta.tutorial.tip && (
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-                <strong className="text-slate-700 dark:text-slate-300">
-                  {lang === 'bn' ? 'কৌশল টিপ:' : 'Tip:'}
-                </strong>{' '}
-                {activeGameMeta.tutorial.tip}
               </div>
             )}
           </div>
@@ -2309,7 +2215,26 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 className="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/45 dark:hover:border-emerald-500/40 rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-xl transition-all duration-200"
               >
                 {g.img && !failedImages[g.id] ? (
-                  <div className="aspect-[16/9] bg-slate-900 overflow-hidden relative">
+                  <div
+                    role={inMaint ? undefined : 'button'}
+                    tabIndex={inMaint ? undefined : 0}
+                    onClick={() => {
+                      if (!inMaint) {
+                        soundFx.click();
+                        setStakeModalGame(g.id);
+                        setShowActiveTutorial(false);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (!inMaint && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        soundFx.click();
+                        setStakeModalGame(g.id);
+                        setShowActiveTutorial(false);
+                      }
+                    }}
+                    className={`aspect-[16/9] bg-slate-900 overflow-hidden relative ${inMaint ? '' : 'cursor-pointer'}`}
+                  >
                     <img
                       src={g.img}
                       alt={g.name}
@@ -2328,7 +2253,18 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="aspect-[16/9] bg-slate-900 flex items-center justify-center p-6 border-b border-slate-800">
+                  <div
+                    role={inMaint ? undefined : 'button'}
+                    tabIndex={inMaint ? undefined : 0}
+                    onClick={() => {
+                      if (!inMaint) {
+                        soundFx.click();
+                        setStakeModalGame(g.id);
+                        setShowActiveTutorial(false);
+                      }
+                    }}
+                    className={`aspect-[16/9] bg-slate-900 flex items-center justify-center p-6 border-b border-slate-800 ${inMaint ? '' : 'cursor-pointer'}`}
+                  >
                     <div className="text-center space-y-2">
                       <Calculator className="w-10 h-10 text-emerald-400 mx-auto" />
                       <div className="font-mono text-lg font-bold text-white tracking-tight">
@@ -2352,7 +2288,16 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                       {cfg.featured && (lang === 'bn' ? ' · জনপ্রিয়' : ' · Featured')}
                       {cfg.practiceOnly && (lang === 'bn' ? ' · ফ্রি প্র্যাকটিস' : ' · Practice Only')}
                     </div>
-                    <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                    <h3
+                      onClick={() => {
+                        if (!inMaint) {
+                          soundFx.click();
+                          setStakeModalGame(g.id);
+                          setShowActiveTutorial(false);
+                        }
+                      }}
+                      className={`font-display text-lg font-bold text-slate-900 dark:text-white tracking-tight ${inMaint ? '' : 'cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors'}`}
+                    >
                       {g.name}
                     </h3>
                     <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">

@@ -84,10 +84,18 @@ export const DailyCheckInView: React.FC<DailyCheckInViewProps> = ({
         'success'
       );
     } catch (err) {
-      onNotifyToast(
-        err instanceof Error ? err.message : lang === 'bn' ? 'বোনাস সংগ্রহ ব্যর্থ হয়েছে।' : 'Failed to claim bonus.',
-        'error'
-      );
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      let userFriendlyMsg = rawMsg;
+      if (rawMsg.includes('already claimed')) {
+        userFriendlyMsg = lang === 'bn' ? 'গত ২৪ ঘণ্টার মধ্যে দৈনিক বোনাস ইতোমধ্যে সংগ্রহ করা হয়েছে।' : 'Daily bonus already claimed within the last 24 hours.';
+      } else if (rawMsg.includes('blocked') || rawMsg.includes('Account is blocked')) {
+        userFriendlyMsg = lang === 'bn' ? 'আপনার অ্যাকাউন্ট সাময়িকভাবে বন্ধ রয়েছে।' : 'Account is blocked.';
+      } else if (rawMsg.includes('permission') || rawMsg.includes('permission-denied')) {
+        userFriendlyMsg = lang === 'bn' ? 'সার্ভার সংযোগ সমস্যা। অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Permission or network issue. Please retry.';
+      } else if (lang === 'bn') {
+        userFriendlyMsg = 'বোনাস সংগ্রহ ব্যর্থ হয়েছে, অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।';
+      }
+      onNotifyToast(userFriendlyMsg, 'error');
     } finally {
       setClaimingCheckIn(false);
     }

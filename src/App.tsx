@@ -375,9 +375,22 @@ function AppContent() {
           (snap) => {
             if (snap.exists()) {
               const p = snap.data() as UserProfile;
-              setUserProfile(p);
-              setLang(p.language);
-              setTheme(p.theme);
+              const sanitized: UserProfile = {
+                ...p,
+                balance: typeof p.balance === 'number' ? p.balance : 100,
+                lockedBalance: typeof p.lockedBalance === 'number' ? p.lockedBalance : 0,
+                currentWinStreak: typeof p.currentWinStreak === 'number' ? p.currentWinStreak : 0,
+                bestWinStreak: typeof p.bestWinStreak === 'number' ? p.bestWinStreak : 0,
+                totalReferralBonus: typeof p.totalReferralBonus === 'number' ? p.totalReferralBonus : 0,
+                totalTournamentPrizes: typeof p.totalTournamentPrizes === 'number' ? p.totalTournamentPrizes : 0,
+                totalGameWins: typeof p.totalGameWins === 'number' ? p.totalGameWins : 0,
+                gamesPlayed: typeof p.gamesPlayed === 'number' ? p.gamesPlayed : 0,
+                checkInStreak: typeof p.checkInStreak === 'number' ? p.checkInStreak : 0,
+                referralCount: typeof p.referralCount === 'number' ? p.referralCount : 0
+              };
+              setUserProfile(sanitized);
+              if (p.language) setLang(p.language);
+              if (p.theme) setTheme(p.theme);
             }
           },
           (err) => safeHandleSnapshotError(err, OperationType.GET, `users/${fbUser.uid}`)

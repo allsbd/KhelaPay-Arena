@@ -325,9 +325,23 @@ export async function ensureUserProvisioned(fbUser: FirebaseUser): Promise<{
 
   const finalProfileSnap = await getDoc(userRef);
   const finalPrivSnap = await getDoc(privRef);
+  const pData = (finalProfileSnap.data() || {}) as UserProfile;
+  const sanitizedProfile: UserProfile = {
+    ...pData,
+    balance: typeof pData.balance === 'number' ? pData.balance : 100,
+    lockedBalance: typeof pData.lockedBalance === 'number' ? pData.lockedBalance : 0,
+    currentWinStreak: typeof pData.currentWinStreak === 'number' ? pData.currentWinStreak : 0,
+    bestWinStreak: typeof pData.bestWinStreak === 'number' ? pData.bestWinStreak : 0,
+    totalReferralBonus: typeof pData.totalReferralBonus === 'number' ? pData.totalReferralBonus : 0,
+    totalTournamentPrizes: typeof pData.totalTournamentPrizes === 'number' ? pData.totalTournamentPrizes : 0,
+    totalGameWins: typeof pData.totalGameWins === 'number' ? pData.totalGameWins : 0,
+    gamesPlayed: typeof pData.gamesPlayed === 'number' ? pData.gamesPlayed : 0,
+    checkInStreak: typeof pData.checkInStreak === 'number' ? pData.checkInStreak : 0,
+    referralCount: typeof pData.referralCount === 'number' ? pData.referralCount : 0
+  };
 
   return {
-    profile: finalProfileSnap.data() as UserProfile,
+    profile: sanitizedProfile,
     privateInfo: finalPrivSnap.data() as UserPrivateInfo,
     adminRecord
   };
@@ -553,9 +567,10 @@ export async function claimDailyCheckIn(user: UserProfile): Promise<{ amount: nu
       const dayIndex = (nextStreak - 1) % DAILY_CHECKIN_REWARDS.length;
       const reward = DAILY_CHECKIN_REWARDS[dayIndex];
 
-      const balanceBefore = uData.balance;
+      const balanceBefore = typeof uData.balance === 'number' ? uData.balance : 0;
       const balanceAfter = Number((balanceBefore + reward).toFixed(2));
-      const newBonusTotal = Number(((uData.totalReferralBonus || 0) + reward).toFixed(2));
+      const currentBonus = typeof uData.totalReferralBonus === 'number' ? uData.totalReferralBonus : 0;
+      const newBonusTotal = Number((currentBonus + reward).toFixed(2));
 
       awardedAmount = reward;
       awardedStreak = nextStreak;

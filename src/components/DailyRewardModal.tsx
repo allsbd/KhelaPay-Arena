@@ -1,14 +1,23 @@
-import React, { useState } from 'react';
-import { DAILY_CHECKIN_REWARDS, Language, UserProfile } from '../types';
+import React, { useEffect, useState } from 'react';
+import { CHECKIN_COOLDOWN_MS, DAILY_CHECKIN_REWARDS, Language, UserProfile } from '../types';
 import { claimDailyCheckIn } from '../services/firestoreService';
+import { extractTimestampMillis } from '../utils/offlineCache';
 import { soundFx } from '../utils/sound';
-import { CalendarCheck2, Check, Flame, Gift, Sparkles, X } from 'lucide-react';
+import { CalendarCheck2, Check, Clock, Flame, Gift, Sparkles, X } from 'lucide-react';
 
 interface DailyRewardModalProps {
   user: UserProfile;
   lang: Language;
   onClose: () => void;
   onNotifyToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
+}
+
+function formatCountdown(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
 export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
@@ -18,31 +27,72 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
   onNotifyToast
 }) => {
   const [claiming, setClaiming] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const lastCheckInMs = extractTimestampMillis(user.lastCheckInAt);
+  const remainingMs = lastCheckInMs > 0 ? Math.max(0, lastCheckInMs + CHECKIN_COOLDOWN_MS - nowMs) : 0;
+  const canClaimCheckIn = remainingMs === 0;
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    if (lastCheckInMs <= 0) return;
+    const targetMs = lastCheckInMs + CHECKIN_COOLDOWN_MS;
+    if (Date.now() >= targetMs) return;
+
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= targetMs) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lastCheckInMs]);
 
   const currentStreak = user.checkInStreak || 0;
-  // If streak is at 0 or starting new cycle
-  const nextStreak = currentStreak + 1;
-  const dayIndex = (currentStreak % DAILY_CHECKIN_REWARDS.length);
+  const withinStreakWindow = lastCheckInMs > 0 && nowMs - lastCheckInMs <= 48 * 60 * 60 * 1000;
+  const nextClaimStreak = canClaimCheckIn
+    ? (withinStreakWindow ? currentStreak + 1 : 1)
+    : Math.max(1, currentStreak);
+  const dayIndex = (nextClaimStreak - 1) % DAILY_CHECKIN_REWARDS.length;
   const rewardAmount = DAILY_CHECKIN_REWARDS[dayIndex];
 
   const handleClaim = async () => {
     if (claiming) return;
+    if (!canClaimCheckIn) {
+      onNotifyToast(
+        lang === 'bn'
+          ? `আজকের বোনাস ইতোমধ্যেই সংগৃহীত। পরবর্তী বোনাস ${formatCountdown(remainingMs)} পর পাবেন।`
+          : `Bonus already claimed today. Next reward available in ${formatCountdown(remainingMs)}.`,
+        'info'
+      );
+      return;
+    }
+
     setClaiming(true);
     try {
       const res = await claimDailyCheckIn(user);
       soundFx.cash();
       onNotifyToast(
         lang === 'bn'
-          ? `অভিনন্দন! দৈনিক চেক-ইন বোনাস ৳${res.amount} ওয়ালেটে যোগ হয়েছে (স্ট্রিক: ${res.streak} দিন)।`
-          : `Success! Claimed ৳${res.amount} daily check-in bonus (${res.streak}-day streak).`,
+          ? `অভিনন্দন! দৈনিক বোনাস ৳${res.amount} আপনার মূল ওয়ালেটে যোগ হয়েছে (স্ট্রিক: ${res.streak} দিন)।`
+          : `Success! Claimed ৳${res.amount} daily bonus (${res.streak}-day streak).`,
         'success'
       );
       onClose();
     } catch (err) {
-      onNotifyToast(
-        err instanceof Error ? err.message : lang === 'bn' ? 'বোনাস সংগ্রহ ব্যর্থ হয়েছে।' : 'Failed to claim daily reward.',
-        'error'
-      );
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      let userFriendlyMsg = rawMsg;
+      if (rawMsg.includes('already claimed')) {
+        userFriendlyMsg = lang === 'bn' ? 'গত ২৪ ঘণ্টার মধ্যে দৈনিক বোনাস ইতোমধ্যে সংগ্রহ করা হয়েছে।' : 'Daily bonus already claimed within the last 24 hours.';
+      } else if (rawMsg.includes('blocked') || rawMsg.includes('Account is blocked')) {
+        userFriendlyMsg = lang === 'bn' ? 'আপনার অ্যাকাউন্ট সাময়িকভাবে বন্ধ রয়েছে।' : 'Account is blocked.';
+      } else if (rawMsg.includes('permission') || rawMsg.includes('permission-denied')) {
+        userFriendlyMsg = lang === 'bn' ? 'সার্ভার সংযোগ সমস্যা। অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Permission or network issue. Please retry.';
+      } else if (lang === 'bn') {
+        userFriendlyMsg = 'বোনাস সংগ্রহ ব্যর্থ হয়েছে, অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।';
+      }
+      onNotifyToast(userFriendlyMsg, 'error');
     } finally {
       setClaiming(false);
     }
@@ -89,7 +139,9 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
           </div>
           <div className="text-right">
             <div className="text-xs text-slate-500 dark:text-slate-400">
-              {lang === 'bn' ? 'আজকের পুরস্কার' : 'Today Reward'}
+              {canClaimCheckIn
+                ? (lang === 'bn' ? 'আজকের পুরস্কার' : 'Today Reward')
+                : (lang === 'bn' ? 'পরবর্তী পুরস্কার' : 'Next Reward')}
             </div>
             <div className="font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
               ৳{rewardAmount}
@@ -97,11 +149,24 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
           </div>
         </div>
 
+        {/* Cooldown Alert Banner if already claimed */}
+        {!canClaimCheckIn && (
+          <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+              <Clock className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{lang === 'bn' ? 'পরবর্তী বোনাস উপলব্ধ হবে:' : 'Next bonus available in:'}</span>
+            </div>
+            <div className="font-mono font-bold text-sm text-slate-900 dark:text-white tabular-nums">
+              {formatCountdown(remainingMs)}
+            </div>
+          </div>
+        )}
+
         {/* 7-Day Cycle Grid */}
         <div className="grid grid-cols-7 gap-2">
           {DAILY_CHECKIN_REWARDS.map((amt, idx) => {
-            const isToday = idx === dayIndex;
-            const isClaimedBefore = idx < dayIndex;
+            const isToday = canClaimCheckIn ? idx === dayIndex : false;
+            const isClaimedBefore = canClaimCheckIn ? idx < dayIndex : idx <= dayIndex;
             return (
               <div
                 key={idx}
@@ -132,26 +197,43 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
         <div className="space-y-3 pt-2">
           <button
             onClick={handleClaim}
-            disabled={claiming || user.status !== 'active'}
-            className="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            disabled={claiming || !canClaimCheckIn || user.status !== 'active'}
+            className={`w-full py-3.5 px-4 rounded-xl font-semibold text-sm shadow-lg transition-all flex items-center justify-center gap-2 ${
+              canClaimCheckIn && user.status === 'active'
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/30 cursor-pointer active:scale-98'
+                : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shadow-none cursor-not-allowed'
+            }`}
           >
-            <CalendarCheck2 className="w-5 h-5" />
-            <span>
-              {claiming
-                ? lang === 'bn'
-                  ? 'সংগ্রহ হচ্ছে...'
-                  : 'Claiming...'
-                : lang === 'bn'
-                ? `আজকের ৳${rewardAmount} বোনাস সংগ্রহ করুন`
-                : `Claim Today's ৳${rewardAmount} Bonus`}
-            </span>
+            {canClaimCheckIn ? (
+              <>
+                <CalendarCheck2 className="w-5 h-5" />
+                <span>
+                  {claiming
+                    ? lang === 'bn'
+                      ? 'সংগ্রহ হচ্ছে...'
+                      : 'Claiming...'
+                    : lang === 'bn'
+                    ? `আজকের ৳${rewardAmount} বোনাস সংগ্রহ করুন`
+                    : `Claim Today's ৳${rewardAmount} Bonus`}
+                </span>
+              </>
+            ) : (
+              <>
+                <Check className="w-5 h-5 text-emerald-500" />
+                <span>
+                  {lang === 'bn'
+                    ? 'আজকের বোনাস ইতোমধ্যে সংগৃহীত'
+                    : 'Already Claimed for Today'}
+                </span>
+              </>
+            )}
           </button>
 
           <button
             onClick={onClose}
             className="w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-400 transition-colors cursor-pointer"
           >
-            {lang === 'bn' ? 'পরে সংগ্রহ করুন' : 'Claim Later'}
+            {lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
           </button>
         </div>
       </div>
